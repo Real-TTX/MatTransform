@@ -43,6 +43,9 @@ public static class Limits
     /// <summary>The largest request, apart from pages that take files.</summary>
     public const long Request = 1024 * 1024;
 
+    /// <summary>The largest request of a rule. It carries its steps along and, while a long word list is open, the list a second time.</summary>
+    public const long RuleRequest = 8 * 1024 * 1024;
+
     /// <summary>What is too large is still received up to here, so that the browser gets to see the answer.</summary>
     public const long Dropped = 64 * 1024 * 1024;
 

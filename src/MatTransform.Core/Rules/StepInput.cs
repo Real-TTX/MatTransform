@@ -60,13 +60,14 @@ public sealed record StepInput
     }
 
     /// <summary>Makes the step.</summary>
+    /// <param name="language">The one in which the numbers were typed.</param>
     /// <exception cref="RuleException">Something is missing or does not fit.</exception>
     /// <exception cref="NotFoundException">There is no such kind of step.</exception>
-    public Step Read() => Kind switch
+    public Step Read(string language) => Kind switch
     {
         nameof(TidySpaces) => new TidySpaces(),
         nameof(RemoveText) => new RemoveText(Needed(Text, nameof(Text), "Rule.WhichCharacter")),
-        nameof(CutOff) => new CutOff(Side, Whole(Count, nameof(Count), 1, MostCut)),
+        nameof(CutOff) => new CutOff(Side, Whole(Count, nameof(Count), 1, MostCut, language)),
         nameof(DigitsOnly) => new DigitsOnly(),
         nameof(ReplaceText) => new ReplaceText(Needed(Text, nameof(Text), "Rule.WhatToReplace"), Typed.Exactly(With, nameof(With))),
         nameof(ChangeCase) => new ChangeCase(Case),
@@ -74,9 +75,9 @@ public sealed record StepInput
         nameof(Translate) => new Translate(ReadPairs()),
         nameof(ReadNumber) => new ReadNumber(Numbers),
         nameof(FirstNumber) => new FirstNumber(),
-        nameof(Calculate) => new Calculate(Calculation, ReadBy()),
-        nameof(RoundTo) => new RoundTo(Whole(Places, nameof(Places), 0, MostPlaces)),
-        nameof(KeepBetween) => ReadBetween(),
+        nameof(Calculate) => new Calculate(Calculation, ReadBy(language)),
+        nameof(RoundTo) => new RoundTo(Whole(Places, nameof(Places), 0, MostPlaces, language)),
+        nameof(KeepBetween) => ReadBetween(language),
         nameof(ReadDate) => new ReadDate(Dates),
         nameof(ReadYesNo) => new ReadYesNo(),
         nameof(EmptyWhen) => new EmptyWhen(Needed(Text?.Trim(), nameof(Text), "Rule.ValueMissing")),
@@ -86,21 +87,24 @@ public sealed record StepInput
     };
 
     /// <summary>A blank is a text too: somebody may want to remove it.</summary>
-    private static string Needed(string? typed, string field, string missing) => Typed.Exactly(typed, field) is { Length: > 0 } text ? text : throw new RuleException(missing, field);
+    private static string Needed(string? typed, string field, string missing) => Typed.Exactly(typed, field) is { Length: > 0 } text ? text : throw new RuleException(missing, field) { OnlyMissing = true };
 
-    private static int Whole(string? typed, string field, int from, int to) =>
-        Typed.Number(typed, field) is { } number && decimal.IsInteger(number) && number >= from && number <= to ? (int)number : throw new RuleException("Rule.Between", field, from, to);
-
-    private decimal ReadBy()
+    private static int Whole(string? typed, string field, int from, int to, string language) => Typed.Number(typed, field, language) switch
     {
-        var by = Typed.Number(By, nameof(By)) ?? throw new RuleException("Rule.ValueMissing", nameof(By));
+        { } number when decimal.IsInteger(number) && number >= from && number <= to => (int)number,
+        var other => throw new RuleException("Rule.Between", field, from, to) { OnlyMissing = other is null },
+    };
+
+    private decimal ReadBy(string language)
+    {
+        var by = Typed.Number(By, nameof(By), language) ?? throw new RuleException("Rule.ValueMissing", nameof(By)) { OnlyMissing = true };
         return by == 0 && Calculation == Calculation.DividedBy ? throw new RuleException("Rule.DivideByZero", nameof(By)) : by;
     }
 
-    private KeepBetween ReadBetween()
+    private KeepBetween ReadBetween(string language)
     {
-        var (minimum, maximum) = (Typed.Number(Minimum, nameof(Minimum)), Typed.Number(Maximum, nameof(Maximum)));
-        return minimum is null && maximum is null ? throw new RuleException("Rule.LimitMissing", nameof(Minimum))
+        var (minimum, maximum) = (Typed.Number(Minimum, nameof(Minimum), language), Typed.Number(Maximum, nameof(Maximum), language));
+        return minimum is null && maximum is null ? throw new RuleException("Rule.LimitMissing", nameof(Minimum)) { OnlyMissing = true }
             : maximum < minimum ? throw new RuleException("Rule.BelowMinimum", nameof(Maximum))
             : new KeepBetween(minimum, maximum);
     }
@@ -112,7 +116,7 @@ public sealed record StepInput
             .Where(pair => pair.From is not null).Select(pair => new WordPair(pair.From!, pair.To ?? "")).ToList();
         return pairs.Count switch
         {
-            0 => throw new RuleException("Rule.NoWords", nameof(From)),
+            0 => throw new RuleException("Rule.NoWords", nameof(From)) { OnlyMissing = true },
             > Limits.WordPairs => throw new RuleException("Rule.TooManyWords", nameof(From), Limits.WordPairs),
             _ => pairs,
         };

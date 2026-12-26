@@ -13,6 +13,9 @@ public static class EngineText
     /// <summary>More of a value from the file helps nobody to find it.</summary>
     private const int LongestValue = 60;
 
+    /// <summary>All places a number can have: what stands in a form is stored again.</summary>
+    private const string Places = ".############################";
+
     public static string Of<T>(string language, T choice, params object?[] values)
         where T : struct, Enum => TextCatalog.Get(language, typeof(T).Name + "." + choice, values);
 
@@ -77,9 +80,9 @@ public static class EngineText
     };
 
     /// <summary>A number for a field of a form.</summary>
-    public static string? Number(string language, decimal? number) => number?.ToString("0.############", CultureInfo.GetCultureInfo(language));
+    public static string? Number(string language, decimal? number) => number?.ToString("0" + Places, CultureInfo.GetCultureInfo(language));
 
-    private static string Grouped(string language, decimal number) => number.ToString("#,##0.############", CultureInfo.GetCultureInfo(language));
+    private static string Grouped(string language, decimal number) => number.ToString("#,##0" + Places, CultureInfo.GetCultureInfo(language));
 
     private static string Short(string text) => CleanText.Cut(text, LongestValue);
 

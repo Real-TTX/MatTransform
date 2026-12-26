@@ -8,6 +8,9 @@ public sealed class RuleException(string key, string? field = null, params objec
     public string? Field { get; } = field;
 
     public IReadOnlyList<object> Values { get; } = values;
+
+    /// <summary>Nothing is wrong yet, there is only something still to be typed. While somebody is typing nobody has to hear about it.</summary>
+    public bool OnlyMissing { get; init; }
 }
 
 /// <summary>Somebody else has changed the same thing in the meantime.</summary>

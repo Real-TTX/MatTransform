@@ -5,6 +5,7 @@ using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Targets;
+using MatTransform.Engine.Writing;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
 using Microsoft.EntityFrameworkCore;
@@ -82,13 +83,19 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
     /// <param name="field">Nothing for a new field.</param>
     /// <param name="seen">What the form has carried along.</param>
     /// <returns>The field behind it, for going on there.</returns>
+    /// <exception cref="RuleException">Something does not fit, or a file of the target could not be written any more.</exception>
     public async Task<string?> SaveFieldAsync(Person actor, long id, string? field, FieldInput input, string seen, CancellationToken cancel = default)
     {
         var next = (string?)null;
         await ChangeAsync(actor, id, async (target, parts) =>
         {
-            var xml = (await OutputLines.ReadAsync(db, id, cancel)).Any(output => output.Format == OutputKind.Xml);
-            var (after, saved) = parts.SaveField(field, input, seen, xml);
+            var outputs = await db.Outputs.AsNoTracking().Where(x => x.TargetId == id).OrderBy(x => x.Place).ToListAsync(cancel);
+            var (after, saved) = parts.SaveField(field, input, seen, actor.Language, outputs.Any(output => output.Content.Format is XmlFormat));
+            if (Uses.BrokenBy(saved.Field.Id, outputs, parts.Fields, after.Fields, actor.Language) is { } broken)
+            {
+                throw new RuleException("Rule.NameTwiceIn", nameof(input.TechnicalName), broken.Name);
+            }
+
             next = after.Fields.Rows.SkipWhile(row => row != saved).Skip(1).FirstOrDefault()?.Field.Id;
             if (after.SeenField(saved.Field.Id) != seen) // whoever only looks through the fields changes nothing
             {

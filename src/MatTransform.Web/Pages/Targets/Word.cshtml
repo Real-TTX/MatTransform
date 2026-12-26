@@ -10,7 +10,7 @@
   var question = row is null ? null : new DeleteQuestion(row.Word!.Word, T["Words.Delete.Then"]);
 }
 <form class="mat-form" method="post" action="@Model.Form?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
-  <partial name="_MatFormSummary" model="ViewData.ModelState" />
+  <partial name="_FormNotes" model="Model" />
   <input type="hidden" name="Seen" value="@Model.Seen" />
   <div class="mat-card">
     <div class="mat-card__body mat-form__grid">

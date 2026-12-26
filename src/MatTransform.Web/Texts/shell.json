@@ -45,6 +45,8 @@
   "Page.Leave": { "de": "Änderungen verwerfen?", "en": "Discard your changes?" },
   "Page.Leave.Text": { "de": "Du hast noch nicht gespeichert.", "en": "You have not saved yet." },
   "Page.Leave.Go": { "de": "Verwerfen", "en": "Discard" },
+  "Page.Newer": { "de": "Das hat gerade jemand anders geändert. Speichern überschreibt es.", "en": "Somebody else has just changed this. Saving overwrites it." },
+  "Page.Newer.Load": { "de": "Neuen Stand laden", "en": "Load the new version" },
   "Page.Conflict": { "de": "Das wurde gerade an anderer Stelle geändert. Versuch es noch einmal.", "en": "This has just been changed somewhere else. Try again." },
   "Home.Morning": { "de": "Guten Morgen", "en": "Good morning" },
   "Home.Day": { "de": "Guten Tag", "en": "Hello" },

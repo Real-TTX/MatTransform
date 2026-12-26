@@ -8,11 +8,12 @@
   var others = Model.Others.Select(row => new Choice(row.Field.Id, row.Field.Name, row.Field.TechnicalName)).Prepend(new Choice(OutputModel.AllOthers, T["Outputs.AllOthers"]));
 }
 <form class="mat-form" id="output" method="post" action="@Model.Here?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved" data-live="@Model.Here?handler=Preview" data-live-parts="preview">
-  <partial name="_MatFormSummary" model="ViewData.ModelState" />
+  <partial name="_EnterSaves" />
+  <partial name="_FormNotes" model="Model" />
   <input type="hidden" name="Seen" value="@Model.Seen" />
   <div class="tf-split tf-output">
     <div class="mat-card tf-output__settings"><div class="mat-card__body"><partial name="_OutputFields" model="@((Model.Input, Model.FocusOn(Model.Stored is null ? "Name" : null)))" /></div></div>
-    <section class="mat-card tf-output__preview tf-preview" aria-label="@T["Preview.Title"]" data-part="preview"><partial name="_FormPreview" model="Model.Preview" /></section>
+    <section class="mat-card tf-output__preview tf-preview" aria-label="@T["Preview.Title"]" data-part="preview" data-keep="@Model.Preview.Waiting"><partial name="_FormPreview" model="Model.Preview" /></section>
     <section class="mat-card tf-output__fields" id="Fields" aria-labelledby="fields-title" data-part="fields">
       <div class="mat-card__head"><h2 class="mat-card__title" id="fields-title">@T["Outputs.Fields"]</h2><span class="mat-card__sub">@T["Outputs.Fields.Count", Model.Chosen.Count, Model.View.Fields.Rows.Count]</span></div>
       @if (Model.Chosen.Count > 0)
@@ -21,10 +22,10 @@
           @foreach (var row in Model.Chosen)
           {
             <li class="mat-item" data-item-key="@row.Field.Id">
-              <div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@row.Field.Name</span></span><span class="mat-item__end tf-field"><code class="tf-field__name">@row.Field.TechnicalName</code></span></div>
+              <div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title" title="@row.Field.Name">@row.Field.Name</span></span><span class="mat-item__end tf-field"><code class="tf-field__name" title="@row.Field.TechnicalName">@row.Field.TechnicalName</code></span></div>
               <div class="mat-item__aside">
                 <input type="hidden" name="Fields" value="@row.Field.Id" />
-                <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" name="Remove" value="@row.Field.Id" formnovalidate formaction="@Model.Here?handler=Remove" data-fetch aria-label="@T["Outputs.Remove", row.Field.Name]" data-tip="@T["Page.Remove"]">@UiHtml.Icon("x")</button>
+                <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="remove-@row.Field.Id" name="Remove" value="@row.Field.Id" formnovalidate formaction="@Model.Here?handler=Remove" data-fetch aria-label="@T["Outputs.Remove", row.Field.Name]" data-tip="@T["Page.Remove"]">@UiHtml.Icon("x")</button>
                 <button type="button" class="mat-item__handle" id="move-@row.Field.Id">@UiHtml.Icon("menu")</button>
               </div>
             </li>

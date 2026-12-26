@@ -45,7 +45,7 @@ public sealed class FieldModel(TargetService targets) : TargetPage(targets)
 
     public async Task<IActionResult> OnPostDeleteAsync(long id, string field)
     {
-        if (await TryAsync(() => Targets.DeleteFieldAsync(Person, id, field, Seen, Ct)))
+        if (await TryAsync(() => Targets.DeleteFieldAsync(Person, id, field, Seen, Ct), keepTyped: true))
         {
             Flash(T("Fields.Deleted"));
             return Redirect($"/targets/{id}");
@@ -57,7 +57,7 @@ public sealed class FieldModel(TargetService targets) : TargetPage(targets)
     private async Task<IActionResult> SaveAsync(long id, string field, bool goOn)
     {
         var next = (string?)null;
-        if (await TryAsync(async () => next = await Targets.SaveFieldAsync(Person, id, field == New ? null : field, Input, Seen, Ct)))
+        if (await TryAsync(async () => next = await Targets.SaveFieldAsync(Person, id, field == New ? null : field, Input, Seen, Ct), keepTyped: true))
         {
             Flash(T("Fields.Saved"));
             return Redirect(goOn && next is not null ? $"/targets/{id}/fields/{next}" : $"/targets/{id}");
@@ -70,9 +70,9 @@ public sealed class FieldModel(TargetService targets) : TargetPage(targets)
     private async Task<IActionResult> ShowAsync(long id, string field)
     {
         await FindAsync(id, field);
-        if (Overtaken)
+        if (Newer)
         {
-            Fill();
+            Seen = Target.Parts.SeenField(field);
         }
 
         return Page();

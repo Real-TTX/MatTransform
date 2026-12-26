@@ -22,5 +22,12 @@
 else
 {
   <div class="mat-card__head tf-preview__head">@UiHtml.Icon("file-text")<h2 class="mat-card__title">@T["Preview.Title"]</h2></div>
-  <p class="tf-preview__problem">@UiHtml.Icon("alert")<span>@Model.Problem</span></p>
+  @if (Model.Waiting)
+  {
+    <p class="tf-none">@Model.Problem</p>
+  }
+  else
+  {
+    <p class="tf-preview__problem">@UiHtml.Icon("alert")<span>@Model.Problem</span></p>
+  }
 }

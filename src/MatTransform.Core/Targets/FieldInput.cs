@@ -48,12 +48,13 @@ public sealed record FieldInput
     /// <summary>A name with a comma in it has its own page only: here it would fall into two.</summary>
     internal static bool FitsForm(WordRow row) => row.Word is { } word && !word.Word.Contains(Between, StringComparison.Ordinal);
 
+    /// <param name="language">The one in which the numbers were typed.</param>
     /// <exception cref="RuleException">Something is missing or does not fit.</exception>
-    internal FieldRow Read(string key)
+    internal FieldRow Read(string key, string language)
     {
         var name = Typed.Name(Name);
         var technical = Typed.Name(TechnicalName, "Rule.TechnicalNameMissing", nameof(TechnicalName));
-        var (minimum, maximum) = HasLimits(Type) ? (Typed.Number(Minimum, nameof(Minimum)), Typed.Number(Maximum, nameof(Maximum))) : (null, null);
+        var (minimum, maximum) = HasLimits(Type) ? (Typed.Number(Minimum, nameof(Minimum), language), Typed.Number(Maximum, nameof(Maximum), language)) : (null, null);
         return maximum < minimum
             ? throw new RuleException("Rule.BelowMinimum", nameof(Maximum))
             : new FieldRow(new TargetField(key, name, technical, Type) { Required = Required, Minimum = minimum, Maximum = maximum }, Group, Typed.Lines(Description, Limits.Description, nameof(Description)));

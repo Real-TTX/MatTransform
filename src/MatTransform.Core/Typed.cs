@@ -25,15 +25,16 @@ public static class Typed
     public static string Exactly(string? typed, string field, int most = Limits.Text) => Demand(CleanText.Of(typed ?? ""), most, field);
 
     /// <summary>A number, written the German or the English way. Nothing when the field is empty.</summary>
+    /// <param name="language">The one of the person: 1.125 is little in English and much in German.</param>
     /// <exception cref="RuleException">It is no number.</exception>
-    public static decimal? Number(string? typed, string field)
+    public static decimal? Number(string? typed, string field, string language)
     {
         if (CleanText.Line(typed) is not { } text)
         {
             return null;
         }
 
-        var read = NumberReader.ReadTyped(text);
+        var read = NumberReader.ReadTyped(text, language == Languages.English ? NumberStyle.English : NumberStyle.German);
         return read.Problem is null ? read.Value.Number : throw new RuleException("Rule.NotANumber", field, CleanText.Cut(text, 40));
     }
 

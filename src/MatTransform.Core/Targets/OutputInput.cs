@@ -125,6 +125,6 @@ public sealed record OutputInput
         }
 
         var pattern = Typed.Line(OwnDate, Limits.Name, nameof(OwnDate));
-        return pattern is not null && DatePattern.IsValid(pattern) ? pattern : throw new RuleException("Rule.DatePattern", nameof(OwnDate));
+        return pattern is not null && DatePattern.IsValid(pattern) ? pattern : throw new RuleException("Rule.DatePattern", nameof(OwnDate)) { OnlyMissing = pattern is null };
     }
 }

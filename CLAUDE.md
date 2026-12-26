@@ -38,7 +38,8 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 
 - **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
 - **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`).
-- **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form. Somebody else was faster: `ConflictException`.
+- **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form; `OnlyMissing` when something is still to be typed, so that a preview does not scold.
+  Somebody else was faster: `ConflictException`. A form keeps what was typed (`keepTyped`), takes over the new version and says that saving overwrites the other change; a sorted list and a page about people show what holds now.
 - **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a
   stranger's wrong password changes neither its audit columns nor its version. A code of a second factor has counts of its own.
 - **Jobs:** what may fail or take long is a `Job`, written in the same transaction as what caused it. A runner leases it for two minutes and renews the lease; when a process dies, the next one takes the job over.
@@ -60,6 +61,8 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
   through something that looks like it.
 - **Pages that change while somebody works in them** answer with the whole page, and `js/parts.js` exchanges the elements with `data-part`. No second way to draw anything in JavaScript. `js/leave.js` asks before
   something typed gets lost (`data-leave`).
+- **Enter in a form** presses its first button. A form with smaller buttons in front of "save" begins with `_EnterSaves`.
+- **Numbers somebody types** are read and shown in their language (`Typed.Number`, `EngineText.Number`): 1.125 is one number in German and another one in English.
 - **Binding traps:** an empty or blank text becomes null, so where a blank counts the property needs `[DisplayFormat(ConvertEmptyStringToNull = false)]`. A list that is not null at the start is not filled in from a
   form inside a record, so it stands as a property of its own on the page.
 - **Texts:** `Texts/*.json`, German and English for every key, none unused. One short sentence that says what to do, plus the button. No paragraphs that explain. Nothing on a page that does not work yet.
@@ -80,6 +83,7 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
   Everything can be read more than once and row by row.
 - `Mapping/`: `TargetField`, `Profile` (stored as JSON through `Profile.Json`), `MappingSuggester`, `ColumnName` (names cut into words).
 - `Rules/`: `Step` and its kinds, `RowRule` and its kinds, `Condition`, `Comparer` (when two values are the same). A new kind needs a line in the `JsonDerivedType` list and never changes the name of an old one: profiles are stored.
+  A choice in a profile is stored as its word and nothing else is read (`ChoiceConverter`). A step is run through `Step.Run`, which stops one that blows up a text (`ProblemCode.TooLong`).
 - `Running/`: `Transformation` runs the profile, `RuleRun` takes one row through the rules, `RunReport` counts, `FieldConverter` is the last step of every field.
 - `Writing/`: `Output` and its formats, `OutputWriter` is the way in.
 

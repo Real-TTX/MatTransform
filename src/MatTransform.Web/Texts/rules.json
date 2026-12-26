@@ -20,8 +20,6 @@
   "Steps.Add": { "de": "Schritt hinzufügen", "en": "Add a step" },
   "Steps.Put": { "de": "Hinzufügen", "en": "Add" },
   "Steps.Take": { "de": "Übernehmen", "en": "Apply" },
-  "Steps.Edit": { "de": "Ändern", "en": "Change" },
-  "Steps.Edit.Of": { "de": "Ändern: {0}", "en": "Change: {0}" },
   "Steps.Off": { "de": "Ausschalten", "en": "Switch off" },
   "Steps.Off.Of": { "de": "Ausschalten: {0}", "en": "Switch off: {0}" },
   "Steps.On": { "de": "Einschalten", "en": "Switch on" },

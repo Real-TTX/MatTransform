@@ -58,7 +58,7 @@ public sealed record CsvInput
     {
         const string field = $"{nameof(OutputInput.Csv)}.{nameof(OwnSeparator)}";
         var own = Typed.Exactly(OwnSeparator, field, LongestSeparator);
-        return own.Length > 0 && !own.AsSpan().ContainsAny('"', '\n', '\r') ? own : throw new RuleException("Rule.WhichCharacter", field);
+        return own.Length > 0 && !own.AsSpan().ContainsAny('"', '\n', '\r') ? own : throw new RuleException("Rule.WhichCharacter", field) { OnlyMissing = own.Length == 0 };
     }
 }
 
@@ -143,5 +143,5 @@ public sealed record XmlInput
 internal static class FormatInput
 {
     /// <exception cref="RuleException">There is none, or it is too long.</exception>
-    public static string ReadTemplate(string? typed, string field) => Typed.Lines(typed, Limits.Template, field) ?? throw new RuleException("Rule.TemplateMissing", field);
+    public static string ReadTemplate(string? typed, string field) => Typed.Lines(typed, Limits.Template, field) ?? throw new RuleException("Rule.TemplateMissing", field) { OnlyMissing = true };
 }

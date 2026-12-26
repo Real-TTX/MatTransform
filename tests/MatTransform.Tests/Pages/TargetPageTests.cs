@@ -58,9 +58,36 @@ public sealed class TargetPageTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Contains("Sortiment", list, StringComparison.Ordinal);
 
         var told = await slow.SendAsync(theirs, ("Name", "Gruppe"));
-        Assert.Contains("gerade an anderer Stelle geändert", told.Text, StringComparison.Ordinal);
-        Assert.Equal(["Sortiment"], told.Values("Name")); // the form shows what is stored now
+        Assert.Contains("Das hat gerade jemand anders geändert. Speichern überschreibt es. Neuen Stand laden", told.Text, StringComparison.Ordinal);
+        Assert.Contains($"href=\"{Target}/fields/category\"", told.Html, StringComparison.Ordinal);
+        Assert.Contains("data-changed=\"True\"", told.Html, StringComparison.Ordinal);
+        Assert.Equal(["Gruppe"], told.Values("Name")); // what was typed is still there
+        Assert.Equal(["Sortiment"], (await slow.GetAsync(Target + "/fields/category")).Values("Name"));
         Assert.Equal(Target, (await slow.SendAsync(told, ("Name", "Gruppe"))).Location);
+    }
+
+    [DbFact]
+    public async Task Nothing_typed_is_lost_when_somebody_else_was_faster()
+    {
+        using var quick = await EditorAsync("Faster");
+        using var slow = await EditorAsync("Slower");
+        var word = await app.WithDbAsync(async db => (await db.Targets.SingleAsync(x => x.Id == app.Target)).Words.Rows.First(row => row.Word is not null).Key);
+        foreach (var (page, field, list) in new[]
+        {
+            (Target + "/details", "Description", "/targets"),
+            ($"{Target}/words/{word}", "Column", Target + "/words"),
+            ($"{Target}/outputs/{await OutputAsync("cashdesk")}", "Description", Target + "/outputs"),
+        })
+        {
+            var old = await slow.GetAsync(page);
+            Assert.Equal(list, (await quick.FillAsync(page, (field, "Schnell"))).Location);
+            var told = await slow.SendAsync(old, (field, "Langsam"));
+            Assert.Contains("Speichern überschreibt es.", told.Text, StringComparison.Ordinal);
+            Assert.Equal(["Langsam"], told.Values(field));
+            Assert.Equal(["Schnell"], (await slow.GetAsync(page)).Values(field));
+            Assert.Equal(list, (await slow.SendAsync(told)).Location);
+            Assert.Equal(["Langsam"], (await slow.GetAsync(page)).Values(field));
+        }
     }
 
     [DbFact]
@@ -139,6 +166,10 @@ public sealed class TargetPageTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Contains("sku   name", Untagged(await PreviewAsync(("Csv.Separator", "Own"), ("Csv.OwnSeparator", "   "))), StringComparison.Ordinal); // blanks are a separator too
         Assert.Contains("Die Vorlage hat in Zeile 2 einen Fehler.", (await PreviewAsync(("Format", "Json"), ("Json.Within", "True"), ("Json.Template", "{\n  \"a\": "))).Text, StringComparison.Ordinal);
         Assert.Contains("\"stand\": [ { \"sku\": \"F-4410\"", Browser.Plain(Untagged(await PreviewAsync(("Format", "Json"), ("Json.Within", "True"), ("Json.Template", "{ \"stand\": [] }")))), StringComparison.Ordinal);
+
+        var waiting = await PreviewAsync(("Csv.Separator", "Own"));
+        Assert.Contains("data-keep=\"True\"", waiting.Html, StringComparison.Ordinal); // nothing is wrong yet: the last file stays
+        Assert.DoesNotContain("tf-preview__problem", waiting.Html, StringComparison.Ordinal);
 
         var added = await editor.SendToAsync(page + "?handler=Add", form, ("Add", "gtin"));
         Assert.Equal(["sku", "name", "price_net", "gtin"], added.Values("Fields"));

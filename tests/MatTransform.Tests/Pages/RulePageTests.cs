@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Rules;
@@ -84,7 +85,33 @@ public sealed class RulePageTests(TestApp app) : IClassFixture<TestApp>
         var refused = await PressAsync(editor, page, "Put", ("Offer", nameof(Calculate)), ("Kind", nameof(Calculate)), ("By", "viel"));
         Assert.Contains("id=\"step-dialog\"", refused.Html, StringComparison.Ordinal);
         Assert.Equal(["viel"], Dialog(refused, "By"));
+        Assert.Single(Regex.Matches(refused.Html, "„viel“ ist keine Zahl")); // at the field, and neither below it nor behind the dialog
+        Assert.DoesNotContain("Bitte prüfen", refused.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Der Wert fehlt noch", (await PressAsync(editor, page, "Choose", ("Offer", nameof(PutInFront)))).Text, StringComparison.Ordinal); // nobody has typed yet
         Assert.Equal(Json(), refused.Values("Document")[0]);
+    }
+
+    /// <summary>The dialog closes, the buttons are new ones, and the cursor would stand nowhere.</summary>
+    [DbFact]
+    public async Task The_answer_names_the_step_that_gets_the_cursor()
+    {
+        using var editor = await EditorAsync("Cursor");
+        var page = await PressAsync(editor, await editor.GetAsync(New), "Catalog", ("Document", Json(new TidySpaces(), new ReadNumber(NumberStyle.German))));
+        Assert.Contains("data-back=\"step-new\"", page.Html, StringComparison.Ordinal);
+        foreach (var (handler, back, fields) in new (string, string, (string, string)[])[]
+        {
+            ("Choose", "step-1", [("Offer", nameof(DigitsOnly))]), // in front of the number
+            ("Choose", "step-new", [("Offer", nameof(CutOff))]),
+            ("Put", "step-2", [("Offer", nameof(RoundTo)), ("Kind", nameof(RoundTo)), ("Places", "2")]),
+            ("Open", "step-1", [("At", "1")]),
+            ("Remove", "step-0", [("At", "0")]),
+            ("Remove", "step-0", [("At", "1")]),
+        })
+        {
+            Assert.Contains($"data-back=\"{back}\"", (await PressAsync(editor, page, handler, fields)).Html, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("data-back=\"step-new\"", (await PressAsync(editor, page, "Remove", ("At", "0"), ("Document", Json(new TidySpaces())))).Html, StringComparison.Ordinal);
     }
 
     [DbFact]
@@ -97,9 +124,12 @@ public sealed class RulePageTests(TestApp app) : IClassFixture<TestApp>
         var old = await slow.GetAsync(rule);
         await quick.FillAsync(rule, ("Document", Json(new DigitsOnly())));
         var told = await slow.SendAsync(old, ("Description", "Anders"));
-        Assert.Contains("gerade an anderer Stelle geändert", told.Text, StringComparison.Ordinal);
-        Assert.Equal((Json(new DigitsOnly()), ""), (told.Values("Document")[0], told.Values("Description")[0]));
-        Assert.Equal("/rules", (await slow.SendToAsync(rule + "?handler=Delete", told)).Location);
+        Assert.Contains("Das hat gerade jemand anders geändert. Speichern überschreibt es.", told.Text, StringComparison.Ordinal);
+        Assert.Equal((Json(new TidySpaces()), "Anders"), (told.Values("Document")[0], told.Values("Description")[0])); // what was typed is still there
+        Assert.Contains("gerade jemand anders", (await slow.SendAsync(old, ("Description", "Anders"))).Text, StringComparison.Ordinal);
+        Assert.Equal("/rules", (await slow.SendAsync(told)).Location);
+        Assert.Equal((Json(new TidySpaces()), "Anders"), await app.WithDbAsync(async db => await db.Rules.Where(x => x.Name == "Zu zweit").SingleAsync() is var saved ? (EngineJson.Write(saved.Content), saved.Description) : default));
+        Assert.Equal("/rules", (await slow.SendToAsync(rule + "?handler=Delete", await slow.GetAsync(rule))).Location);
         Assert.Equal(HttpStatusCode.NotFound, (await slow.GetAsync(rule)).Status);
     }
 
@@ -108,7 +138,7 @@ public sealed class RulePageTests(TestApp app) : IClassFixture<TestApp>
     {
         using var editor = await EditorAsync("Refused");
         var page = await editor.GetAsync(New);
-        foreach (var document in new[] { "{", "[]", """{"steps":[{"step":"nothing"}]}""", """{"steps":[{"places":2}]}""", """{"steps":[null]}""" })
+        foreach (var document in new[] { "{", "[]", """{"steps":[{"step":"nothing"}]}""", """{"steps":[{"places":2}]}""", """{"steps":[null]}""", """{"steps":[{"step":"calculate","calculation":99,"by":2}]}""" })
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await editor.SendToAsync(New + "?handler=Probe", page, ("Document", document))).Status);
         }

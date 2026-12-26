@@ -33,6 +33,21 @@ public static class OutputTrial
             output.Format is CsvFormat csv ? Table(output, csv, fields, language) : null);
     }
 
+    /// <summary>Whether the file can be written with these fields.</summary>
+    public static bool Works(Output output, IReadOnlyList<TargetField> fields, string language)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        try
+        {
+            Write(output, fields, language);
+            return true;
+        }
+        catch (RuleException)
+        {
+            return false;
+        }
+    }
+
     private static byte[] Write(Output output, IReadOnlyList<TargetField> fields, string language)
     {
         using var file = new MemoryStream();
@@ -65,7 +80,8 @@ public static class OutputTrial
         {
             (OutputProblem.TemplateInvalid, "DOCTYPE") => new RuleException("OutputProblem.TemplateInvalid.Entity", $"{place}.{nameof(JsonInput.Template)}"),
             (OutputProblem.TemplateInvalid, { } line) => new RuleException("OutputProblem.TemplateInvalid.Line", $"{place}.{nameof(JsonInput.Template)}", line.Split(' ')[^1]),
-            (OutputProblem.TemplateInvalid or OutputProblem.NoPlaceForRows, _) => new RuleException("OutputProblem." + ex.Problem, $"{place}.{nameof(JsonInput.Template)}"),
+            (OutputProblem.TooDeep, _) when format is XmlFormat { Template: null } => new RuleException("OutputProblem." + ex.Problem, $"{place}.{nameof(XmlInput.Path)}"),
+            (OutputProblem.TemplateInvalid or OutputProblem.TooDeep or OutputProblem.NoPlaceForRows, _) => new RuleException("OutputProblem." + ex.Problem, $"{place}.{nameof(JsonInput.Template)}"),
             (OutputProblem.PathMissing, _) => new RuleException("OutputProblem." + ex.Problem, format is XmlFormat ? $"{place}.{nameof(XmlInput.Place)}" : $"{place}.{nameof(JsonInput.Path)}", ex.Detail ?? ""),
             (OutputProblem.DatePatternInvalid, _) => new RuleException("OutputProblem." + ex.Problem, nameof(OutputInput.OwnDate), ex.Detail ?? ""),
             _ => new RuleException("OutputProblem." + ex.Problem, nameof(OutputInput.Fields), ex.Detail ?? ""),

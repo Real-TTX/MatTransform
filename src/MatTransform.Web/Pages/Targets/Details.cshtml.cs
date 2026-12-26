@@ -27,16 +27,16 @@ public sealed class DetailsModel(TargetService targets) : TargetPage(targets)
 
     public async Task<IActionResult> OnPostSaveAsync(long id)
     {
-        if (await TryAsync(() => Targets.SaveAsync(Person, id, Input, Seen, Ct)))
+        if (await TryAsync(() => Targets.SaveAsync(Person, id, Input, Seen, Ct), keepTyped: true))
         {
             Flash(T("Targets.Saved"));
             return Redirect("/targets");
         }
 
         await LoadAsync(id);
-        if (Overtaken)
+        if (Newer)
         {
-            Fill();
+            Seen = Target.Seen;
         }
 
         return Page();

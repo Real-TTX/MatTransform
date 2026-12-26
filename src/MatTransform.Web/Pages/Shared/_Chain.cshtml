@@ -9,11 +9,12 @@
   {
     var line = EngineText.Line(PageTexts.Language, link.Step);
     <li class="mat-item @(link.Step.Off ? "is-off" : "")" data-item-key="@at">
-      <span class="tf-chain__icon">@UiHtml.Icon(StepLook.IconOf(link.Step))</span>
-      <span class="tf-chain__text mat-item__title"><strong>@line</strong>@if (link.Step.Off) { <span class="tf-empty">@T["Steps.IsOff"]</span> } else if (link.After is { } after) { <span>@StepLook.Of(after, quoted: true)</span> }</span>
+      <button type="submit" class="tf-chain__open" id="step-@at" name="At" value="@at" formnovalidate formaction="@Model.Here?handler=Open" data-fetch>
+        <span class="tf-chain__icon">@UiHtml.Icon(StepLook.IconOf(link.Step))</span>
+        <span class="tf-chain__text mat-item__title"><strong>@line</strong>@if (link.Step.Off) { <span class="tf-empty">@T["Steps.IsOff"]</span> } else if (link.After is { } after) { <span>@StepLook.Of(after, quoted: true)</span> }</span>
+      </button>
       <span class="tf-chain__buttons">
         <input type="hidden" name="Order" value="@at" />
-        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="step-@at" name="At" value="@at" formnovalidate formaction="@Model.Here?handler=Open" data-fetch aria-label="@T["Steps.Edit.Of", line]" data-tip="@T["Steps.Edit"]">@UiHtml.Icon("edit")</button>
         <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="switch-@at" name="At" value="@at" formnovalidate formaction="@Model.Here?handler=Switch" data-fetch aria-label="@T[link.Step.Off ? "Steps.On.Of" : "Steps.Off.Of", line]" data-tip="@T[link.Step.Off ? "Steps.On" : "Steps.Off"]">@UiHtml.Icon(link.Step.Off ? "eye-off" : "eye")</button>
         <button type="button" class="mat-item__handle" id="move-@at">@UiHtml.Icon("menu")</button>
       </span>

@@ -24,6 +24,9 @@ public static class RuleProbe
     private const string Field = "value";
     private const int MostTried = 4;
 
+    /// <summary>So much of a text is kept. Behind each of 300 steps stands one, for each of 100 lines.</summary>
+    private const int LongestShown = 1_000;
+
     /// <summary>The lines of a text area, without the empty ones at the end.</summary>
     public static IReadOnlyList<string> Lines(string? typed)
     {
@@ -71,14 +74,21 @@ public static class RuleProbe
     {
         var done = new Queue<TracedStep>(trace.Steps);
         var after = new List<Outcome?>();
-        Outcome last = trace.Start;
+        var last = Short(trace.Start);
         foreach (var step in steps)
         {
-            var next = step.Off || done.Count == 0 ? (Outcome?)null : done.Dequeue().After;
-            after.Add(next is { Problem: { } problem } && ReferenceEquals(problem, last.Problem) ? null : next);
+            var next = step.Off || done.Count == 0 ? (Outcome?)null : Short(done.Dequeue().After);
+            after.Add(next is { Problem: { } problem } && problem == last.Problem ? null : next);
             last = next ?? last;
         }
 
         return new ProbedValue(value, after, last);
     }
+
+    private static Outcome Short(Outcome outcome) => outcome switch
+    {
+        { Problem: { Found.Length: > LongestShown } problem } => problem with { Found = CleanText.Cut(problem.Found, LongestShown) },
+        { Problem: null, Value: { Kind: ValueKind.Text } value } when value.AsText().Length > LongestShown => Value.Of(CleanText.Cut(value.AsText(), LongestShown)),
+        _ => outcome,
+    };
 }

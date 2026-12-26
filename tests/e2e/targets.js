@@ -116,12 +116,27 @@ async function outputs(page) {
   check((await preview(page)).includes('unit,sku,name'), 'it can be moved to the front');
   await answered(page, 'Remove', () => page.click('[name=Remove][value=unit]'));
   check(!(await preview(page)).includes('unit'), 'and taken out again');
+  check(await focused(page) === 'remove-sku', 'the cursor stands at the next field then');
   await page.click('.mat-nav__item[href="/rules"]');
   await page.locator('.mat-dialog', { hasText: 'Änderungen verwerfen?' }).waitFor();
   await page.keyboard.press('Escape');
-  await save(page);
-  check(at(page) === TARGET + '/outputs' && await told(page, 'Ausgabe gespeichert.'), 'the output is saved');
+  await page.focus('[name=Name]');
+  await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+  check(at(page) === TARGET + '/outputs' && await told(page, 'Ausgabe gespeichert.'), 'Enter in the name saves the output');
+  check((await text(page)).includes('CSV, 8 Felder'), 'with all its fields');
 }
+
+/** Sends the form of the rule with the longest list of words that a step may have, as its dialog does: once to open it and once to change it. */
+const longList = page => page.evaluate(async () => {
+  const pairs = Array.from({ length: 5000 }, (_, at) => ({ from: `Lieferzeit in Wochen, Stufe ${at}`, to: `Deutsch übersetzt mit Umlauten äöü ${at}` }));
+  const form = new FormData(document.querySelector('#rule'));
+  form.set('Document', JSON.stringify({ steps: [{ step: 'translate', words: pairs }] }));
+  form.set('At', '0');
+  const send = async handler => (await fetch(`/rules/new?handler=${handler}`, { method: 'POST', body: new URLSearchParams(form) })).status;
+  const opened = await send('Open');
+  for (const [name, value] of [['Offer', 'Translate'], ['Kind', 'Translate'], ...pairs.flatMap(pair => [['From', pair.from], ['To', pair.to]])]) form.append(name, value);
+  return [opened, await send('Put')];
+});
 
 async function rules(page) {
   await page.goto(HOME + '/rules/new');
@@ -133,6 +148,7 @@ async function rules(page) {
   check(await page.locator('#step-dialog').count() === 0 || !await page.locator('#step-dialog').isVisible(), 'a step without settings is there at once');
   await add(page, 'RemoveText', { Text: 'EUR' });
   check(/entfernen[^]*Zahl lesen/.test(await chain(page)), 'a step for text goes in front of the one that reads the number');
+  check(await focused(page) === 'step-0', 'and the cursor stands at the new step');
   await add(page, 'RemoveText', { Text: '€' });
   await add(page, 'EmptyWhen', { Text: 'auf Anfrage' });
   check((await results(page)).join('|') === '1.249|14,2|leer|leer|„12.50“ ist englisch geschrieben', 'each value shows what comes out, also an empty line between');
@@ -144,7 +160,11 @@ async function rules(page) {
   await answered(page, 'Try', () => page.fill('#step-dialog [name=By]', '10'));
   check((await page.locator('#step-dialog .tf-probe').innerText()).includes('1,42'), 'a step shows what it will do before it is added');
   await lookAt(page, 'step-calculate');
+  await answered(page, 'Put', async () => { await page.fill('#step-dialog [name=By]', 'viel'); await page.click('#step-dialog .mat-btn--primary'); });
+  check(await page.locator('#step-dialog .is-invalid').count() === 1, 'a mistake stands at its field in the dialog');
   await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check(!(await text(page)).includes('Bitte prüfen') && await focused(page) === 'step-new', 'and is gone with the dialog, with the cursor back on the page');
   await answered(page, 'Catalog', () => page.click('#step-new'));
   await answered(page, 'Choose', () => page.click('#step-dialog [value=Translate]'));
   await page.fill('#step-dialog [name=From]', 'EUR');
@@ -161,7 +181,10 @@ async function rules(page) {
   await answered(page, 'Open', () => page.click('#step-0'));
   await answered(page, 'Remove', () => page.click('#step-dialog .mat-btn--danger'));
   check(await page.locator('.tf-chain .mat-item').count() === 3, 'and taken out');
-  await save(page);
+  check(await focused(page) === 'step-0', 'the cursor stands at the next step then');
+  check((await longList(page)).join() === '200,200', 'a list of 5,000 words can be opened and changed');
+  await page.focus('[name=Name]');
+  await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
   check(at(page) === '/rules' && (await text(page)).includes('Deutsche Preise lesen'), 'the rule is saved');
 }
 

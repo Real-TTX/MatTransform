@@ -18,15 +18,16 @@ public sealed record TargetEdit(FieldList Fields, WordList Words)
     public string SeenOrderOfWords() => EngineJson.HashOf(Words.Rows.Select(row => row.Key));
 
     /// <param name="key">Nothing for a new field.</param>
+    /// <param name="language">The one in which the numbers were typed.</param>
     /// <param name="xml">A file of the target is XML, where not every name may be an element.</param>
     /// <returns>The field as it is now.</returns>
     /// <exception cref="ConflictException">The field has changed or is gone.</exception>
     /// <exception cref="RuleException">Something is missing or taken.</exception>
-    public (TargetEdit After, FieldRow Field) SaveField(string? key, FieldInput input, string seen, bool xml)
+    public (TargetEdit After, FieldRow Field) SaveField(string? key, FieldInput input, string seen, string language, bool xml)
     {
         ArgumentNullException.ThrowIfNull(input);
         Demand(SeenField(key), seen, isNew: key is null);
-        var row = input.Read(key ?? Keys.New());
+        var row = input.Read(key ?? Keys.New(), language);
         var others = Fields.Rows.Where(other => other.Field.Id != row.Field.Id).ToList();
         if (others.Count >= Limits.FieldsOfATarget)
         {

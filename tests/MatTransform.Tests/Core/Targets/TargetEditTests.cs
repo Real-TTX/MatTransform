@@ -56,7 +56,7 @@ public sealed class TargetEditTests
     [InlineData("Neu", "ab 2", "Rule.XmlName", "TechnicalName")]
     [InlineData("Neu", "2ab", "Rule.XmlName", "TechnicalName")]
     public void A_name_is_there_once(string name, string technical, string key, string field) =>
-        Refused(key, field, () => Start.SaveField("ek", Form("ek") with { Name = name, TechnicalName = technical }, Start.SeenField("ek"), xml: true));
+        Refused(key, field, () => Start.SaveField("ek", Form("ek") with { Name = name, TechnicalName = technical }, Start.SeenField("ek"), "de", xml: true));
 
     [Fact]
     public void Only_a_file_in_XML_is_strict_about_names() => Assert.Equal("2. Preis", Save("ek", Form("ek") with { TechnicalName = "2. Preis" }).Field.Field.TechnicalName);
@@ -69,17 +69,29 @@ public sealed class TargetEditTests
         Assert.Null(Save("ek", Form("ek") with { Type = FieldType.Text, Minimum = "abc", Maximum = "7" }).Field.Field.Maximum);
     }
 
+    /// <summary>The form of a field once made 1125 out of a limit of 1.125 when it was opened and saved in English.</summary>
+    [Fact]
+    public void A_limit_stays_the_same_number_in_each_language()
+    {
+        foreach (var language in Languages.All)
+        {
+            var (after, saved) = Save("ek", Form("ek") with { Minimum = EngineText.Number(language, 0.0000000000001m), Maximum = EngineText.Number(language, 1.125m) }, language);
+            Assert.Equal((0.0000000000001m, 1.125m), (saved.Field.Minimum, saved.Field.Maximum));
+            Assert.Equal(saved, after.SaveField("ek", FieldInput.Of(saved, after.Words.Of("ek"), language), after.SeenField("ek"), language, xml: false).Field);
+        }
+    }
+
     [Fact]
     public void Two_fields_change_one_after_the_other_and_the_same_one_is_noticed()
     {
         var (seenOne, seenOther) = (Start.SeenField("ek"), Start.SeenField("nr"));
-        var first = Start.SaveField("ek", Form("ek") with { Name = "Eins" }, seenOne, false).After;
-        var both = first.SaveField("nr", Form("nr") with { Name = "Zwei" }, seenOther, false).After;
+        var first = Start.SaveField("ek", Form("ek") with { Name = "Eins" }, seenOne, "de", false).After;
+        var both = first.SaveField("nr", Form("nr") with { Name = "Zwei" }, seenOther, "de", false).After;
         Assert.Equal(["Zwei", "Name", "Eins", "Lager"], both.Fields.Rows.Select(row => row.Field.Name));
-        Assert.Throws<ConflictException>(() => both.SaveField("ek", Form("ek"), seenOne, false));
+        Assert.Throws<ConflictException>(() => both.SaveField("ek", Form("ek"), seenOne, "de", false));
         Assert.Throws<ConflictException>(() => both.DeleteField("nr", seenOther));
         var moreWords = Start.SaveWord(null, new WordInput("Kosten", "ek"), "").After;
-        Assert.Throws<ConflictException>(() => moreWords.SaveField("ek", Form("ek"), seenOne, false)); // its form shows the words too
+        Assert.Throws<ConflictException>(() => moreWords.SaveField("ek", Form("ek"), seenOne, "de", false)); // its form shows the words too
     }
 
     [Fact]
@@ -88,8 +100,8 @@ public sealed class TargetEditTests
         var after = Start.DeleteField("ek", Start.SeenField("ek"));
         Assert.Equal(["nr", "name", "lager"], after.Fields.Rows.Select(row => row.Field.Id));
         Assert.Equal(["w2", "samename", "w3"], after.Words.Rows.Select(row => row.Key));
-        Assert.Throws<ConflictException>(() => after.SaveField("ek", Form("ek"), Start.SeenField("ek"), false));
-        Assert.Throws<ConflictException>(() => after.SaveField("ek", Form("ek"), "", false));
+        Assert.Throws<ConflictException>(() => after.SaveField("ek", Form("ek"), Start.SeenField("ek"), "de", false));
+        Assert.Throws<ConflictException>(() => after.SaveField("ek", Form("ek"), "", "de", false));
         Assert.Throws<ConflictException>(() => after.DeleteField("ek", ""));
         Assert.Throws<ConflictException>(() => after.DeleteWord("w1", Start.SeenWord("w1")));
     }
@@ -135,7 +147,7 @@ public sealed class TargetEditTests
         Assert.Throws<NotFoundException>(() => Start.SaveWord("samename", new WordInput("x", "nr"), Start.SeenWord("samename")));
     }
 
-    private static (TargetEdit After, FieldRow Field) Save(string? key, FieldInput input) => Start.SaveField(key, input, Start.SeenField(key), xml: false);
+    private static (TargetEdit After, FieldRow Field) Save(string? key, FieldInput input, string language = "de") => Start.SaveField(key, input, Start.SeenField(key), language, xml: false);
 
     private static FieldInput Form(string key) => FieldInput.Of(Start.Fields.Find(key)!, Start.Words.Of(key), "de");
 

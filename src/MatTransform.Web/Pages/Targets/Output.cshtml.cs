@@ -63,7 +63,7 @@ public sealed class OutputModel(OutputService outputs) : PersonPage
 
     public async Task<IActionResult> OnPostSaveAsync(long id, string output)
     {
-        if (await TryAsync(() => outputs.SaveAsync(Person, id, Number(output), Input with { Fields = Fields }, Seen, Ct)))
+        if (await TryAsync(() => outputs.SaveAsync(Person, id, Number(output), Input with { Fields = Fields }, Seen, Ct), keepTyped: true))
         {
             Flash(T("Outputs.Saved"));
             return Redirect($"/targets/{id}/outputs");
@@ -74,7 +74,7 @@ public sealed class OutputModel(OutputService outputs) : PersonPage
 
     public async Task<IActionResult> OnPostDeleteAsync(long id, string output)
     {
-        if (await TryAsync(() => outputs.DeleteAsync(Person, id, Number(output) ?? throw new NotFoundException(), Seen, Ct)))
+        if (await TryAsync(() => outputs.DeleteAsync(Person, id, Number(output) ?? throw new NotFoundException(), Seen, Ct), keepTyped: true))
         {
             Flash(T("Outputs.Deleted"));
             return Redirect($"/targets/{id}/outputs");
@@ -105,9 +105,9 @@ public sealed class OutputModel(OutputService outputs) : PersonPage
     private async Task<IActionResult> ShowAsync(long id, string output)
     {
         await LoadAsync(id, output);
-        if (Overtaken)
+        if (Newer)
         {
-            Fill();
+            Seen = View.Seen;
         }
 
         await DrawAsync(id);
@@ -134,7 +134,7 @@ public sealed class OutputModel(OutputService outputs) : PersonPage
         }
         catch (RuleException ex)
         {
-            Preview = new FormPreview(null, T(ex.Key, [.. ex.Values]), Input.Format);
+            Preview = new FormPreview(null, T(ex.Key, [.. ex.Values]), Input.Format, Waiting: ex.OnlyMissing);
         }
     }
 

@@ -92,6 +92,15 @@ public sealed class OutputTrialTests
         Refused(new XmlFormat { Template = template, Path = path }, key, field);
 
     [Fact]
+    public void What_goes_too_deep_is_said_at_the_field_it_comes_from()
+    {
+        var deep = string.Concat(Enumerable.Repeat("<a>", 70)) + string.Concat(Enumerable.Repeat("</a>", 70));
+        Refused(new XmlFormat { Template = deep }, "OutputProblem.TooDeep", "Xml.Template");
+        Refused(new XmlFormat { Path = string.Concat(Enumerable.Repeat("a/", 70)) }, "OutputProblem.TooDeep", "Xml.Path");
+        Refused(new JsonFormat { Template = """{"a":"\ud800","items":[]}""" }, "OutputProblem.TemplateInvalid", "Json.Template");
+    }
+
+    [Fact]
     public void Fields_and_dates_that_do_not_work_are_named()
     {
         TargetField[] twice = [new("a", "A", "x", FieldType.Text), new("b", "B", "x", FieldType.Text)];

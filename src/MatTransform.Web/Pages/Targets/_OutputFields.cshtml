@@ -25,8 +25,10 @@
     </div>
   </fieldset>
   <div class="tf-only" data-show-if="Format" data-show-value="Csv">
-    <mat-field name="Csv.Separator" kind="select" label="@T["Outputs.Separator"]" value="@input.Csv.Separator" options="separators" />
-    <mat-field name="Csv.OwnSeparator" label="@T["Outputs.OwnSeparator"]" value="@input.Csv.OwnSeparator" maxlength="10" autocomplete="off" mono show-if="Csv.Separator" show-value="Own" />
+    <div class="tf-with">
+      <mat-field name="Csv.Separator" kind="select" label="@T["Outputs.Separator"]" value="@input.Csv.Separator" options="separators" />
+      <mat-field name="Csv.OwnSeparator" label="@T["Outputs.OwnSeparator"]" value="@input.Csv.OwnSeparator" maxlength="10" autocomplete="off" mono show-if="Csv.Separator" show-value="Own" />
+    </div>
     <mat-field name="Csv.Point" kind="select" label="@T["Outputs.DecimalSign"]" value="@input.Csv.Point" options="@Choices.Either(T["Outputs.Comma"], T["Outputs.Point"])" />
   </div>
   <div class="tf-only" data-show-if="Format" data-show-value="Json">
@@ -38,13 +40,15 @@
   <div class="tf-only" data-show-if="Format" data-show-value="Xml">
     <mat-field name="Xml.Within" kind="select" label="@T["Outputs.Frame"]" value="@input.Xml.Within" options="frames.Xml" />
     <mat-field name="Xml.Empty" kind="select" label="@T["Outputs.Empty"]" value="@input.Xml.Empty" options="xmlEmpties" />
-    <mat-field name="Xml.Path" label="@T["Outputs.Path"]" value="@input.Xml.Path" hint="@T["Outputs.Path.Hint"]" maxlength="@Limits.Name" autocomplete="off" mono show-if="Xml.Within" show-value="False" />
-    <mat-field name="Xml.Element" label="@T["Outputs.Element"]" value="@input.Xml.Element" maxlength="@Limits.Name" autocomplete="off" mono />
     <mat-field name="Xml.Template" kind="textarea" rows="6" label="@T["Outputs.Template"]" value="@input.Xml.Template" mono full show-if="Xml.Within" show-value="True" />
     <mat-field name="Xml.Place" label="@T["Outputs.Place"]" value="@input.Xml.Place" hint="@T["Outputs.Place.Xml"]" maxlength="@Limits.Name" autocomplete="off" mono full show-if="Xml.Within" show-value="True" />
+    <mat-field name="Xml.Path" label="@T["Outputs.Path"]" value="@input.Xml.Path" hint="@T["Outputs.Path.Hint"]" maxlength="@Limits.Name" autocomplete="off" mono show-if="Xml.Within" show-value="False" />
+    <mat-field name="Xml.Element" label="@T["Outputs.Element"]" value="@input.Xml.Element" maxlength="@Limits.Name" autocomplete="off" mono />
   </div>
-  <mat-field name="Date" kind="select" label="@T["Outputs.Date"]" value="@input.Date" options="dates" />
-  <mat-field name="OwnDate" label="@T["Outputs.OwnDate"]" value="@input.OwnDate" hint="@T["Outputs.OwnDate.Hint"]" maxlength="@Limits.Name" autocomplete="off" mono show-if="Date" show-value="Own" />
+  <div class="tf-with">
+    <mat-field name="Date" kind="select" label="@T["Outputs.Date"]" value="@input.Date" options="dates" />
+    <mat-field name="OwnDate" label="@T["Outputs.OwnDate"]" value="@input.OwnDate" hint="@T["Outputs.OwnDate.Hint"]" maxlength="@Limits.Name" autocomplete="off" mono show-if="Date" show-value="Own" />
+  </div>
   <div class="tf-only" data-show-if="Format" data-show-value="Csv">
     <mat-field name="Csv.Quotes" kind="select" label="@T["Outputs.Quotes"]" value="@input.Csv.Quotes" options="@Choices.Of<CsvQuotes>()" />
     <mat-field name="Csv.Encoding" kind="select" label="@T["Outputs.Encoding"]" value="@input.Csv.Encoding" options="@Choices.Of<OutputEncoding>()" />
@@ -54,7 +58,7 @@
     <mat-field name="Json.Ascii" kind="select" label="@T["Outputs.Letters"]" value="@input.Json.Ascii" options="@Choices.Either(T["Outputs.Letters.Plain"], T["Outputs.Letters.Ascii"])" />
     <mat-field name="Json.Mark" kind="select" label="@T["Outputs.Encoding"]" value="@input.Json.Mark" options="marks" />
   </div>
-  <div class="tf-only" data-show-if="Format" data-show-value="Csv,Xml">
+  <div class="mat-form__grid mat-field--full" data-show-if="Format" data-show-value="Csv,Xml">
     <mat-field name="Yes" label="@T["Outputs.Yes"]" value="@input.Yes" maxlength="@Limits.Name" autocomplete="off" />
     <mat-field name="No" label="@T["Outputs.No"]" value="@input.No" maxlength="@Limits.Name" autocomplete="off" />
   </div>

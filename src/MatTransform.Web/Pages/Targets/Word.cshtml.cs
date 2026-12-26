@@ -42,7 +42,7 @@ public sealed class WordModel(TargetService targets) : TargetPage(targets)
 
     public async Task<IActionResult> OnPostDeleteAsync(long id, string word)
     {
-        if (await TryAsync(() => Targets.DeleteWordAsync(Person, id, word, Seen, Ct)))
+        if (await TryAsync(() => Targets.DeleteWordAsync(Person, id, word, Seen, Ct), keepTyped: true))
         {
             Flash(T("Words.Deleted"));
             return Redirect($"/targets/{id}/words");
@@ -54,7 +54,7 @@ public sealed class WordModel(TargetService targets) : TargetPage(targets)
     private async Task<IActionResult> SaveAsync(long id, string word, bool goOn)
     {
         var next = (string?)null;
-        if (await TryAsync(async () => next = await Targets.SaveWordAsync(Person, id, word == New ? null : word, Input, Seen, Ct)))
+        if (await TryAsync(async () => next = await Targets.SaveWordAsync(Person, id, word == New ? null : word, Input, Seen, Ct), keepTyped: true))
         {
             Flash(T("Words.Saved"));
             return Redirect(goOn && next is not null ? $"/targets/{id}/words/{next}" : $"/targets/{id}/words");
@@ -67,9 +67,9 @@ public sealed class WordModel(TargetService targets) : TargetPage(targets)
     private async Task<IActionResult> ShowAsync(long id, string word)
     {
         await FindAsync(id, word);
-        if (Overtaken)
+        if (Newer)
         {
-            Fill();
+            Seen = Target.Parts.SeenWord(word);
         }
 
         return Page();

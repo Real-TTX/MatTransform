@@ -58,6 +58,20 @@ public sealed class RuleProbeTests
         Assert.Equal("1", added[0].After.Value.AsText()); // also while it is switched off, and without what stands behind it
     }
 
+    /// <summary>A small rule once filled the memory: each step makes 500 characters of one, for each of 100 lines, and all of them were kept.</summary>
+    [Fact]
+    public void A_rule_that_blows_up_its_values_is_told_off_and_little_of_it_is_kept()
+    {
+        var blowUp = new ReplaceText("a", new string('a', 500));
+        var lines = Enumerable.Repeat(new string('a', 49), 100).ToList();
+        var probed = RuleProbe.Run([blowUp, blowUp, blowUp], RuleStage.Field, lines);
+        Assert.All(probed, value => Assert.Equal(ProblemCode.TooLong, value.After.Problem?.Code));
+        Assert.StartsWith("„aaa", EngineText.Of("de", probed[0].After.Problem!), StringComparison.Ordinal);
+
+        Step[] back = [blowUp, .. Enumerable.Range(0, 298).Select(at => new ChangeCase(at % 2 == 0 ? LetterCase.Upper : LetterCase.Lower))];
+        Assert.All(RuleProbe.Run(back, RuleStage.Field, lines).SelectMany(value => value.Steps), step => Assert.InRange(step!.Value.Value.AsText().Length, 1_000, 1_001));
+    }
+
     [Fact]
     public void Each_step_is_found_in_the_catalog_again()
     {

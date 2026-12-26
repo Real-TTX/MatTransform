@@ -1,0 +1,13 @@
+@model PortalPage
+@* What there is to say above a form: what does not fit, or that somebody else was faster. *@
+<partial name="_MatFormSummary" model="ViewData.ModelState" />
+@if (Model.Newer)
+{
+  <div class="mat-alert mat-alert--warning" role="alert">
+    @UiHtml.Icon("alert")
+    <div class="mat-alert__body">
+      @T["Page.Newer"]
+      <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="@Context.Request.Path">@UiHtml.Icon("refresh")<span>@T["Page.Newer.Load"]</span></a></div>
+    </div>
+  </div>
+}

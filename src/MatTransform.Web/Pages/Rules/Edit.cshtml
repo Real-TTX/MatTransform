@@ -8,7 +8,13 @@
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Rules"], "/rules") };
 }
 <form class="mat-form" id="rule" method="post" action="@Model.Here?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved" data-live="@Model.Here?handler=Probe" data-live-parts="chain probe">
-  <div data-part="notes"><partial name="_MatFormSummary" model="ViewData.ModelState" /></div>
+  <partial name="_EnterSaves" />
+  <div data-part="notes">
+    @if (Model.Dialog is null) @* else the message stands in the dialog *@
+    {
+      <partial name="_FormNotes" model="Model" />
+    }
+  </div>
   <input type="hidden" name="Version" value="@Model.Version" />
   <div class="tf-split">
     <div class="mat-card">
@@ -54,7 +60,7 @@
   </div>
   <partial name="_FormButtons" model="@(new FormButtons(Model.Here, "/rules", Delete: Model.Stored is { } name ? new DeleteQuestion(name, T["Rules.Delete.Then"]) : null))" />
 </form>
-<div data-part="dialog">
+<div data-part="dialog" data-back="@Model.Cursor">
   @if (Model.Catalog is { } catalog)
   {
     <partial name="_StepCatalog" model="catalog" />

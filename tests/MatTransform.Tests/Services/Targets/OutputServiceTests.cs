@@ -61,6 +61,21 @@ public sealed class OutputServiceTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Contains("\"sku\": \"F-4410\"", (await PreviewAsync(form with { Json = new JsonInput() })).Text, StringComparison.Ordinal);
     }
 
+    /// <summary>"brand" and "brand+" are two names, and in XML one. The files of the night once simply stopped.</summary>
+    [DbFact]
+    public async Task A_field_cannot_take_a_name_that_stops_a_file()
+    {
+        Assert.Equal("Archiv", Assert.Single((await RenameAsync("brand+")).Values));
+        Assert.Contains("<brand>", (await PreviewAsync((await GetAsync((await ViewAsync()).Outputs.Single(output => output.Key == "archive1").Id)).Input)).Text, StringComparison.Ordinal);
+
+        Task<RuleException> RenameAsync(string technical) => Assert.ThrowsAsync<RuleException>(async () =>
+        {
+            var parts = (await ViewAsync()).Parts;
+            var form = FieldInput.Of(parts.Fields.Find("mpn")!, parts.Words.Of("mpn"), "de") with { TechnicalName = technical };
+            await app.WithAsync(sp => sp.GetRequiredService<TargetService>().SaveFieldAsync(app.Editor, app.Target, "mpn", form, parts.SeenField("mpn")));
+        });
+    }
+
     [DbFact]
     public async Task Of_two_people_with_the_same_form_the_second_one_is_told()
     {

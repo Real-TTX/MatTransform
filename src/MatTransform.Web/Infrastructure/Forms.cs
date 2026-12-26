@@ -23,4 +23,5 @@ public static class Choices
 
 /// <summary>The file that a form makes.</summary>
 /// <param name="Problem">Why there is none yet.</param>
-public sealed record FormPreview(Core.Targets.OutputPreview? File, string? Problem, Core.Targets.OutputKind Kind);
+/// <param name="Waiting">Something is still to be typed: the last file stays until then.</param>
+public sealed record FormPreview(Core.Targets.OutputPreview? File, string? Problem, Core.Targets.OutputKind Kind, bool Waiting = false);

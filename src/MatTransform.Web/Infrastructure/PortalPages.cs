@@ -16,8 +16,11 @@ public abstract class PortalPage : UiPageModel
     /// <summary>Somebody else was faster: the fields have to show what holds now, not what was typed.</summary>
     protected bool Overtaken { get; private set; }
 
+    /// <summary>Somebody else was faster, and the form still shows what was typed. Saving it once more takes the place of the other change.</summary>
+    public bool Newer { get; private set; }
+
     /// <summary>The page shows what was typed and is not stored: leaving it loses something.</summary>
-    public bool Unsaved => !ModelState.IsValid && !Overtaken;
+    public bool Unsaved => Newer || (!ModelState.IsValid && !Overtaken);
 
     protected static string T(string key, params object?[] values) => PageTexts.Get(key, values);
 
@@ -25,7 +28,8 @@ public abstract class PortalPage : UiPageModel
     public string? FocusOn(string? first = null) => ModelState.FirstOrDefault(field => field.Key.Length > 0 && field.Value?.Errors.Count > 0).Key ?? first;
 
     /// <summary>Runs a change. False when a rule was broken or somebody else was faster; then the message stands at the form and the page is shown again.</summary>
-    protected async Task<bool> TryAsync(Func<Task> change)
+    /// <param name="keepTyped">What was typed is worth more than what holds now: see <see cref="Newer"/>. The page has to take over the new version.</param>
+    protected async Task<bool> TryAsync(Func<Task> change, bool keepTyped = false)
     {
         ArgumentNullException.ThrowIfNull(change);
         if (!ModelState.IsValid)
@@ -41,6 +45,10 @@ public abstract class PortalPage : UiPageModel
         catch (RuleException ex)
         {
             AddError(ex.Field, T(ex.Key, [.. ex.Values]));
+        }
+        catch (ConflictException) when (keepTyped)
+        {
+            Newer = true;
         }
         catch (ConflictException)
         {

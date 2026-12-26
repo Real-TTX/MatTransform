@@ -4,8 +4,10 @@
   ViewData["Title"] = T["Targets.New"];
   ViewData["Sub"] = T["Targets.New.Sub"];
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Targets"], "/targets") };
+  ViewData["Narrow"] = true;
 }
-<form class="mat-form tf-medium" method="post" action="/targets/new?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
+<form class="mat-form" method="post" action="/targets/new?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
+  <partial name="_FormNotes" model="Model" />
   <partial name="_TargetFields" model="@((Model.Input, Model.FocusOn("Name")))" />
   <partial name="_FormButtons" model="@(new FormButtons("/targets/new", "/targets"))" />
 </form>

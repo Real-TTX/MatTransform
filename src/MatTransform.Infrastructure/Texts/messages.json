@@ -21,6 +21,7 @@
   "Rule.NameTakenBy": { "de": "Den Namen hat schon „{0}“.", "en": "“{0}” already has this name." },
   "Rule.TechnicalNameMissing": { "de": "Der Name in der Ausgabe fehlt noch.", "en": "The name in the output is still missing." },
   "Rule.XmlName": { "de": "Für XML ohne Leerzeichen und ohne Ziffer am Anfang.", "en": "For XML without blanks and without a digit in front." },
+  "Rule.NameTwiceIn": { "de": "„{0}“ hätte dann zwei Felder mit demselben Namen. Nimm einen anderen.", "en": "“{0}” would have two fields with the same name then. Take another one." },
   "Rule.NotANumber": { "de": "„{0}“ ist keine Zahl.", "en": "“{0}” is not a number." },
   "Rule.BelowMinimum": { "de": "Das ist kleiner als „Mindestens“.", "en": "This is below “At least”." },
   "Rule.WordMissing": { "de": "Das Wort fehlt noch.", "en": "The word is still missing." },

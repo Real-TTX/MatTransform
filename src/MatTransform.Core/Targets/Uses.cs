@@ -13,6 +13,17 @@ public static class Uses
     /// <summary>Outputs that would have no field left.</summary>
     public static IReadOnlyList<TargetOutput> OnlyFieldOf(string field, IEnumerable<TargetOutput> outputs) => [.. outputs.Where(output => !output.Content.AllOtherFields && output.Content.Fields.All(key => key == field))];
 
+    /// <summary>
+    /// The first output that a changed field stops: "brand" and "brand+" are two names, but XML makes the same element of both. One that did not work before is not its fault.
+    /// </summary>
+    public static TargetOutput? BrokenBy(string field, IEnumerable<TargetOutput> outputs, FieldList before, FieldList after, string language)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        var (old, now) = (before.ForEngine(), after.ForEngine());
+        return OutputsOf(field, outputs).FirstOrDefault(output => !OutputTrial.Works(output.Content, now, language) && OutputTrial.Works(output.Content, old, language));
+    }
+
     public static IReadOnlyList<SavedRule> RulesOf(string rule, IEnumerable<SavedRule> rules) =>
         [.. rules.Where(other => other.Key != rule && Names(other.Content, rule))];
 

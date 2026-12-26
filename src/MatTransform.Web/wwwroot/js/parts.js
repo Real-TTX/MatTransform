@@ -5,7 +5,8 @@
      <div data-choose="/url">                            sends the form as soon as something is chosen in it
      <form data-live="/url" data-live-parts="a b">       asks for these parts a moment after the last key
      <form data-with="id">                               takes the fields of the other form along: a dialog belongs to the page below it
-   The part "dialog" holds a dialog that opens by itself. */
+   data-keep on a part of the answer: the old one is better, it stays.
+   The part "dialog" holds a dialog that opens by itself. data-back names what has the cursor once it is closed. */
 (function () {
   'use strict';
   var REST = 250;
@@ -37,16 +38,35 @@
     names.forEach(function (name) {
       var there = part(document, name);
       var next = part(page, name);
-      if (!there || !next) { return; }
+      if (!there || !next || next.dataset.keep === 'True') { return; }
       if (name === 'dialog') { showDialog(there, next); return; }
-      var focus = there.contains(document.activeElement) ? document.activeElement.id : '';
+      var focus = there.contains(document.activeElement) ? document.activeElement : null;
+      var line = focus ? lines(there).indexOf(focus.closest('[data-item-key]')) : -1;
       there.replaceChildren.apply(there, Array.from(next.childNodes));
       window.MatUi.refresh(there);
-      if (focus) { (document.getElementById(focus) || there.querySelector('[data-focus]') || document.body).focus({ preventScroll: true }); }
+      if (focus) { focusAgain(there, focus.id, line); }
     });
   }
 
+  function lines(list) { return Array.from(list.querySelectorAll('[data-item-key]')); }
+
+  /** The same button; when its line is gone the one of the next line, and without any line whatever adds one. */
+  function focusAgain(there, id, line) {
+    var left = lines(there);
+    var beside = line >= 0 && left[Math.min(line, left.length - 1)];
+    var next = (id && document.getElementById(id)) || (beside && beside.querySelector('button')) || there.querySelector('[data-focus] button');
+    if (next) { next.focus({ preventScroll: true }); }
+  }
+
+  // the toolkit gives the cursor back to the button that has opened the dialog, but that one has been exchanged since
+  document.addEventListener('close', function (e) {
+    var there = e.target.closest('[data-part="dialog"]');
+    var back = there && document.getElementById(there.dataset.back);
+    if (back) { back.focus(); }
+  }, true);
+
   function showDialog(there, next) {
+    there.dataset.back = next.dataset.back;
     var open = there.querySelector('dialog');
     var dialog = next.querySelector('dialog');
     if (!dialog) {
@@ -72,8 +92,9 @@
   function act(form, url, button) {
     stopAsking();
     busy++;
-    queue = queue.then(function () { return ask(url, dataOf(form, button)); }).then(function (page) { if (page) { exchange(page, all()); } }).catch(function () {
-      window.MatUi.toast(document.documentElement.dataset.failed, { tone: 'danger' });
+    queue = queue.then(function () { return ask(url, dataOf(form, button)); }).then(function (page) { if (page) { exchange(page, all()); } }).catch(function (error) {
+      var words = document.documentElement.dataset;
+      window.MatUi.toast(error.message === '413' ? words.tooLarge : words.failed, { tone: 'danger' });
     }).then(function () { busy--; });
     return queue;
   }

@@ -17,10 +17,12 @@ namespace MatTransform.Web.Pages.Rules;
 /// field from page to page.
 /// </summary>
 [Needs(Right.EditProfiles)]
+[RequestSizeLimit(Limits.RuleRequest)]
 public sealed class EditModel(RuleService rules) : PersonPage
 {
     private const string New = "new";
     private const string FormId = "rule";
+    private const string NewStep = "step-new";
 
     [BindProperty]
     public string? Name { get; set; }
@@ -87,6 +89,9 @@ public sealed class EditModel(RuleService rules) : PersonPage
 
     public StepForm? Dialog { get; private set; }
 
+    /// <summary>The id of the button that has the cursor once the dialog is closed.</summary>
+    public string Cursor { get; private set; } = NewStep;
+
     public override void OnPageHandlerExecuting(PageHandlerExecutingContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -119,7 +124,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
 
     public async Task<IActionResult> OnPostSaveAsync(string rule)
     {
-        if (await TryAsync(() => rules.SaveAsync(Person, Number(rule), new RuleInput(Name, Stage, Description, new RuleContent(Steps), TestValues, Version), Ct)))
+        if (await TryAsync(() => rules.SaveAsync(Person, Number(rule), new RuleInput(Name, Stage, Description, new RuleContent(Steps), TestValues, Version), Ct), keepTyped: true))
         {
             Flash(T("Rules.Saved"));
             return Redirect("/rules");
@@ -155,7 +160,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
         var offer = StepCatalog.Find(Offer) ?? throw new NotFoundException();
         if (offer.Ready)
         {
-            Steps = StepCatalog.Add(Steps, offer.Step);
+            Add(offer.Step);
             return await ShowAsync(rule);
         }
 
@@ -168,6 +173,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
     {
         var step = Chosen();
         var page = await ShowAsync(rule);
+        Cursor = IdOf(At);
         Ask(StepCatalog.Of(step), StepInput.Of(PageTexts.Language, step), At);
         return page;
     }
@@ -186,8 +192,17 @@ public sealed class EditModel(RuleService rules) : PersonPage
         DemandPlace();
         var done = await TryAsync(() =>
         {
-            var step = Typed().Read();
-            Steps = At is null ? StepCatalog.Add(Steps, step) : [.. Steps.Select((old, place) => place == At ? step with { Off = old.Off } : old)];
+            var step = Typed().Read(PageTexts.Language);
+            if (At is null)
+            {
+                Add(step);
+            }
+            else
+            {
+                Steps = [.. Steps.Select((old, place) => place == At ? step with { Off = old.Off } : old)];
+                Cursor = IdOf(At);
+            }
+
             return Task.CompletedTask;
         });
         var page = await ShowAsync(rule);
@@ -202,6 +217,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
     public Task<IActionResult> OnPostRemoveAsync(string rule)
     {
         Steps = [.. Steps.Where((_, place) => place != At)];
+        Cursor = IdOf(At < Steps.Count ? At : Steps.Count - 1); // the next one, or the last one that is left
         return ShowAsync(rule);
     }
 
@@ -224,7 +240,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
     /// <summary>The page once more, with what was typed.</summary>
     private async Task<IActionResult> ShowAsync(string rule)
     {
-        await LoadAsync(rule, Overtaken);
+        await LoadAsync(rule, fill: false);
         Draw();
         return Page();
     }
@@ -241,8 +257,10 @@ public sealed class EditModel(RuleService rules) : PersonPage
         Stored = view.Name;
         if (fill)
         {
-            (Name, Stage, Description, Steps, TestValues, Version) = (view.Name, view.Stage, view.Description, view.Content.Steps ?? [], view.TestValues, view.Version);
+            (Name, Stage, Description, Steps, TestValues) = (view.Name, view.Stage, view.Description, view.Content.Steps ?? [], view.TestValues);
         }
+
+        Version = fill || Newer ? view.Version : Version;
     }
 
     private void Draw()
@@ -263,6 +281,14 @@ public sealed class EditModel(RuleService rules) : PersonPage
         Chain = new Chain(shown is null ? (Outcome?)null : new Outcome(Value.Of(shown.Before)), [.. Steps.Select((step, place) => new ChainLink(step, shown?.Steps[place]))], Here);
     }
 
+    private void Add(Step step)
+    {
+        Steps = StepCatalog.Add(Steps, step);
+        Cursor = IdOf(Steps.Index().First(one => ReferenceEquals(one.Item, step)).Index);
+    }
+
+    private static string IdOf(int? place) => place is >= 0 ? $"step-{place}" : NewStep;
+
     private Step Chosen() => At is { } at && at >= 0 && at < Steps.Count ? Steps[at] : throw new NotFoundException();
 
     /// <summary>A step that is changed has to be there; a new one has no place yet.</summary>
@@ -277,11 +303,11 @@ public sealed class EditModel(RuleService rules) : PersonPage
         var (tried, problem) = ((IReadOnlyList<TriedValue>)[], (string?)null);
         try
         {
-            tried = RuleService.Try(Person, Stage, new RuleContent(Steps), input.Read(), at, Line, TestValues);
+            tried = RuleService.Try(Person, Stage, new RuleContent(Steps), input.Read(PageTexts.Language), at, Line, TestValues);
         }
         catch (RuleException ex)
         {
-            problem = T(ex.Key, [.. ex.Values]);
+            problem = ex.OnlyMissing || !ModelState.IsValid ? null : T(ex.Key, [.. ex.Values]); // a field that was refused says it itself
         }
 
         Dialog = new StepForm(offer, input, at, tried, problem, Here, FormId);

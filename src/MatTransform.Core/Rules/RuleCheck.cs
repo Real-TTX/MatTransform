@@ -52,6 +52,6 @@ public static class RuleCheck
             throw new RuleException("Rule.NoWords", "Steps");
         }
 
-        _ = StepInput.Of(language, step).Read(); // the same checks as in the form of the step
+        _ = StepInput.Of(language, step).Read(language); // the same checks as in the form of the step
     }
 }
