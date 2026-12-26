@@ -4,10 +4,19 @@
 <stop offset="0" stop-color="#7C8653"/>
 <stop offset="1" stop-color="#3F4E17"/>
 </linearGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFFFF"/>
+<stop offset="1" stop-color="#EEF2E8"/>
+</linearGradient>
+<filter id="lift" x="-25%" y="-25%" width="150%" height="160%">
+<feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#0E1401" flood-opacity="0.4"/>
+</filter>
 </defs>
 <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#tile)"/>
-<rect x="72" y="52" width="112" height="152" rx="22" fill="#FFFFFF"/>
-<rect x="94" y="82" width="68" height="12" rx="6" fill="#344407"/>
-<rect x="94" y="122" width="68" height="12" rx="6" fill="#344407" fill-opacity="0.4"/>
-<rect x="94" y="162" width="44" height="12" rx="6" fill="#344407" fill-opacity="0.4"/>
+<path d="M48 72A24 24 0 0 1 72 48L83.3 48A6 6 0 0 1 89.1 52.5L107.6 126.5A6 6 0 0 1 107.6 129.5L89.1 203.5A6 6 0 0 1 83.3 208L72 208A24 24 0 0 1 48 184Z" fill="#FFFFFF" fill-opacity="0.72"/>
+<rect x="53" y="79" width="40" height="18" rx="9" fill="#344407" fill-opacity="0.4" transform="rotate(38 73 88)"/>
+<rect x="54" y="157" width="42" height="18" rx="9" fill="#344407" transform="rotate(-24 75 166)"/>
+<path d="M105.9 55.5A6 6 0 0 1 111.7 48L184 48A24 24 0 0 1 208 72L208 184A24 24 0 0 1 184 208L111.7 208A6 6 0 0 1 105.9 200.5L123.6 129.5A6 6 0 0 0 123.6 126.5Z" fill="url(#paper)" filter="url(#lift)"/>
+<rect x="144" y="80" width="48" height="16" rx="8" fill="#344407"/>
+<rect x="144" y="160" width="48" height="16" rx="8" fill="#344407" fill-opacity="0.4"/>
 </svg>
