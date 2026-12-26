@@ -73,22 +73,7 @@ public static partial class NumberReader
     }
 
     /// <summary>The number in "2,49 €", "EUR 12.50" or "310 g". A text with anything else around the number, like F-4410 or 160 x 80, comes back as it is.</summary>
-    public static string WithoutUnit(string text) => NumberInText.Find(text) is { Alone: true, Unclear: false } found ? found.Number : text;
-
-    /// <summary>The number in "0,00 €" or "EUR 12.50". Any other unit stays: 10 m is not 10 kg.</summary>
-    public static string WithoutCurrency(string text) =>
-        NumberInText.Find(text) is { Alone: true, Unclear: false, Word: "" } found && (found.IsMoney || found.Unit.Length == 0) ? found.Number : text;
-
-    /// <summary>
-    /// The first number in a text with its sign and its separators: 10 in "10 Stk.", 1.000 in "ab 1.000 Stück", -12,50 in "12,50- €". Null when there is none.
-    /// </summary>
-    /// <param name="unclear">"10 500 ml" is ten or ten thousand five hundred, and nothing in the text says which.</param>
-    public static string? First(string text, out bool unclear)
-    {
-        var found = NumberInText.Find(text);
-        unclear = found is { Unclear: true };
-        return found?.Number;
-    }
+    internal static string WithoutUnit(string text) => NumberInText.Find(text) is { Alone: true, Unclear: false } found ? found.Number : text;
 
     private static bool TryRead(string text, NumberStyle style, out decimal number, out bool tooBig)
     {

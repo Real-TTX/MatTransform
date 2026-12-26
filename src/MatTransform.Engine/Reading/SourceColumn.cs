@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Values;
 
@@ -27,13 +28,11 @@ public sealed class SourceColumn
     /// <summary>How numbers and dates are written in this column, as far as the file alone says it. A transformation knows more: which columns hold prices and which article numbers.</summary>
     public ColumnStyle Style => _scout.Style.Decide(null, null, _file);
 
-    internal StyleScout Scout => _scout.Style;
-
-    internal bool HoldsCodes => _scout.HoldsCodes;
+    internal ColumnScout Scout => _scout;
 }
 
 /// <summary>Collects what the rows say about a column.</summary>
-internal sealed class ColumnScout
+internal sealed partial class ColumnScout
 {
     private const int SamplesToKeep = 3;
     private const int LongestSample = 200;
@@ -48,8 +47,19 @@ internal sealed class ColumnScout
 
     public IReadOnlyList<string> Samples => _samples;
 
-    /// <summary>Article numbers like 4711.01 say nothing about prices, so a column with the name of a number is not asked how the file writes numbers.</summary>
+    /// <summary>The column has the name of a number: Nr., Code, EAN, SKU.</summary>
     public bool HoldsCodes => ColumnName.Of(Header).IsCode;
+
+    /// <summary>What the column has to say about the numbers of the whole file.</summary>
+    /// <param name="use">What the profile makes of the column. That it holds prices counts all the same.</param>
+    public Voice VoiceFor(Voice use)
+    {
+        var words = ColumnName.Of(Header).Words;
+        return use == Voice.Field ? use
+            : HoldsCodes || (words.Count > 0 && NoAmounts().IsMatch(words[^1])) ? Voice.None
+            : Style.HasAmounts || words.Any(ValueName.IsPriceWord) || ValueName.Of(Header).IsPrice ? Voice.Price
+            : use;
+    }
 
     public void Look(Value value)
     {
@@ -70,4 +80,8 @@ internal sealed class ColumnScout
             }
         }
     }
+
+    /// <summary>Ids, groups and sizes: 12,45 are two categories, 1.10 is a group and 36,5 a shoe. None of them says how prices are written. In German they end a longer word: Warengruppe.</summary>
+    [GeneratedRegex("(?:gruppe|kategorie|groesse)n?$|^(?:ids?|category|categories|groups?|tags?|sizes?)$", RegexOptions.CultureInvariant)]
+    private static partial Regex NoAmounts();
 }

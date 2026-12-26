@@ -24,6 +24,6 @@ public sealed record TracedStep(Step Step, bool Shared, Outcome After);
 
 /// <summary>How a value came about, step by step.</summary>
 /// <param name="Start">What stands in the cell.</param>
-/// <param name="Result">What the field gets.</param>
+/// <param name="Result">What the field gets, with the first thing there is to say about it. The row has all of them.</param>
 /// <param name="Final">What goes out. Another value than the result when a rule for the finished rows has sorted the tiers.</param>
 public sealed record ValueTrace(Value Start, IReadOnlyList<TracedStep> Steps, Outcome Result, Value Final);

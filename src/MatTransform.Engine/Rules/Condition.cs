@@ -26,8 +26,12 @@ public sealed record Condition(string Of, Comparison Comparison, string Value = 
     /// <summary>What the value is, and not only whether there is one.</summary>
     internal bool AsksForValue => Comparison is not (Comparison.IsEmpty or Comparison.IsNotEmpty);
 
+    /// <summary>A time is read then and compared with a day. "Contains" and "starts with" only look at its text.</summary>
+    internal bool AsksForDay => Comparison is Comparison.Is or Comparison.IsNot or Comparison.IsGreater or Comparison.IsLess && DateReader.Evidence(Value) != DateEvidence.None;
+
     /// <summary>
-    /// Null when nobody can say: "auf Anfrage" is neither greater nor less than 100, #N/A may be anything, and 1.450 is less than 5 or not. An empty cell is neither of them for sure.
+    /// Null when nobody can say: "auf Anfrage" is neither greater nor less than 100, 10 m may be the 10 that was typed or not, #N/A may be anything, and 1.450 is less than 5 or
+    /// not. An empty cell is neither of them for sure.
     /// </summary>
     internal bool? Holds(Value value, ColumnStyle style, TimeZoneInfo? zone)
     {
@@ -47,7 +51,7 @@ public sealed record Condition(string Of, Comparison Comparison, string Value = 
                 return value.IsBlank ? false : Comparer.Order(value, with, style, zone) is { } order ? (Comparison == Comparison.IsGreater ? order > 0 : order < 0) : null;
         }
 
-        var fits = Comparison switch
+        bool? fits = Comparison switch
         {
             Comparison.Contains => text.Contains(with, StringComparison.OrdinalIgnoreCase),
             Comparison.StartsWith => text.StartsWith(with, StringComparison.OrdinalIgnoreCase),
@@ -55,6 +59,6 @@ public sealed record Condition(string Of, Comparison Comparison, string Value = 
         };
 
         // who asks for #N/A finds it, but it says nothing about any other value
-        return !fits && value.Kind == ValueKind.Error ? null : fits != (Comparison == Comparison.IsNot);
+        return fits is null || (fits == false && value.Kind == ValueKind.Error) ? null : fits != (Comparison == Comparison.IsNot);
     }
 }

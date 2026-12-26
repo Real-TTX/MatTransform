@@ -65,7 +65,7 @@ public sealed class ValueTests
     [InlineData("10-STK", "10")]
     [InlineData("1.250,- €/Stück", "1.250,00")]
     [InlineData("CHF 1'250.-", "1'250")]
-    public void First_number_in_a_text(string text, string? expected) => Assert.Equal(expected, NumberReader.First(text, out _));
+    public void First_number_in_a_text(string text, string? expected) => Assert.Equal(expected, NumberInText.Find(text)?.Number);
 
     [Theory]
     [InlineData("1 250", false)]
@@ -74,11 +74,20 @@ public sealed class ValueTests
     [InlineData("1 250 Kč", false)]
     [InlineData("10 500 STK", true)]
     [InlineData("ab 10 500", true)]
-    public void A_blank_divides_groups_or_two_numbers(string text, bool expected)
-    {
-        NumberReader.First(text, out var unclear);
-        Assert.Equal(expected, unclear);
-    }
+    public void A_blank_divides_groups_or_two_numbers(string text, bool expected) => Assert.Equal(expected, NumberInText.Find(text)!.Value.Unclear);
+
+    [Theory]
+    [InlineData("12,50 €/Stück", "eur")]
+    [InlineData("EUR 12,50/1 Stk.", "eur")]
+    [InlineData("12,50 €/100 Stk.", "eur/100stk")]
+    [InlineData("12,50 €/100", "eur/100stk")]
+    [InlineData("EUR 12,50 / 100 St", "eur/100stk")]
+    [InlineData("12,50 €/100 g", "eur/100g")]
+    [InlineData("12,50 €/kg", "eur/kg")]
+    [InlineData("10 Stück", "stk")]
+    [InlineData("8 l/min", "l/min")]
+    [InlineData("3/4 Zoll", "")]
+    public void The_unit_of_a_number(string text, string expected) => Assert.Equal(expected, NumberInText.Find(text)!.Value.Unit);
 
     [Theory]
     [InlineData("2,49 €", "2,49")]

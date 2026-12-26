@@ -78,7 +78,8 @@ internal static partial class CellTypes
             return CellType.Code;
         }
 
-        var bare = NumberReader.WithoutCurrency(text);
+        // the number in "0,00 €" or "EUR 12.50"; with any other unit it is a measure
+        var bare = NumberInText.Find(text) is { Alone: true, Unclear: false, Word: "" } found && (found.IsMoney || found.Unit.Length == 0) ? found.Number : text;
         switch (NumberReader.Evidence(bare))
         {
             case NumberEvidence.None:

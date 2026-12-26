@@ -11,7 +11,7 @@ What it recognises, what it reports and what it leaves to the user. Every rule h
 | Kind | By the content first: an `.xls` that is really a CSV is read as one, and so is JSON in a `.txt` or an `.xml`. PDF, pictures, web pages, ZIP files without a workbook and the XML format of Excel 2003 are refused. |
 | Delimiter | `;` tab `\|` `,`: the one that cuts most of the first 50 lines, the header among them, without going through a text in quotes. Next to another delimiter a comma between two digits or in a sentence does not count, and neither does the `;` of `&uuml;`. A line `sep=;` decides. |
 | Encoding | Byte order mark, else UTF-8, else Windows-1252. A UTF-8 file with fewer damaged characters than whole ones stays UTF-8. `DamagedCharacters` counts what is no character in the encoding, in Windows-1252 too: many of them are a file from DOS, whose code pages are not known. UTF-16 also without a mark. |
-| Quotes | Doubled quotes and line breaks inside quotes, up to 20 million characters in a cell. A quote without a partner (`Rohr 1/2" lang`, `"Rohr 1/2""`) is just a character and does not take the rows below it along. The best witness for a row is its first cell: next to `A1` and `A2` a line with `A3` is an article, and one with `ab 10` belongs to the text. When the first column holds names, the numbers and the count of the cells decide. `="00042"` is 00042. A line that Excel has put into quotes as a whole is a row, also when all lines are like that and hold the same number of cells. |
+| Quotes | Doubled quotes and line breaks inside quotes. A quote without a partner (`Rohr 1/2" lang`, `"Rohr 1/2""`) is just a character and does not take the rows below it along. The best witness for a row is its first cell: next to `A1` and `A2` a line with `A3` is an article, and one with `ab 10` belongs to the text. When the first column holds names, the numbers and the count of the cells decide. `="00042"` is 00042. A line that Excel has put into quotes as a whole is a row, also when all lines are like that and hold the same number of cells. |
 | Header | A row with words that everybody writes above columns, Nr, Bezeichnung, Preis, price, or with words above numbers and article numbers. As soon as a table stands below it, it is the header: another one further down belongs to the next page or the next table and is a row like any other. Only below a single row and a header without a price, `Lieferant;Datum` above `Falkner;01.01.2027`, a better one still wins. Sizes, years and quantities may be names when they rise from left to right and the numbers below them do not. A row with an EAN, or one that begins like the articles below it, is never a header. When a list starts with articles, a header further down does not count. When nothing decides, the first row is the header. |
 | Names | `Column 1` without a header, `Empty1` for a column without a name, `Preis_2` for the second one of the same name. Capital and small letters are the same. |
 | Left out | Empty rows, and columns with neither a name nor a value. |
@@ -57,26 +57,35 @@ euro sign of Windows in an ISO-8859 file shows that it is none. External files a
 ## Numbers and dates
 
 Each column decides for itself whether it writes `1.249,50` or `1,249.50`, `05/04` for April or May. What stands around the number does not matter: `12,50 €/Stk.` A column that proves nothing
-follows the others: first the ones behind number and date fields, then the ones nobody uses. Article numbers like 4711.01 are no prices. So columns behind texts only have a say with amounts,
-which have a comma or a currency; unused columns are only a proof with amounts; and columns with the name of a number (Nr., Code, EAN, SKU) are not asked at all. When nothing proves
+follows the others: first the ones behind number and date fields, then the ones that hold prices by their name, by a currency or by numbers like `1.249,50`, whether somebody uses them or not.
+When those say nothing, the other unused columns decide, and columns behind texts when they have a comma. But that is no proof, because 4711.01 is an article number and 12,45 are two
+categories: the hint stays. Columns with the name of a number, an id, a group or a size (Nr., SKU, Warengruppe, Größe) are only asked when a number field takes them. When nothing says
 anything, German for CSV and Excel, English for JSON and XML, and the day first. `ColumnStyle` says when a column is mixed or unsure. A profile can fix both.
+
+Nobody has one and a quarter pieces. So behind a field for whole numbers `1.250` and `1,250` are both 1250, with the hint `NumberUnsure`, unless the file proves something else or a step
+calculates with the number. When most of these numbers end in 000 nothing changes, because many programs write five pieces as `5.000`.
 
 Within a style reading is strict. A number in the other style is `EnglishNumber` or `GermanNumber`, not a guess; 0.125 is never 125. A value that would be another one in the other style
 goes out with the hint `NumberUnsure` or `DateUnsure` when the column does not prove its style beyond doubt. A `1.450` beside 99.90, or beside 99.9 and 49.95, is such a doubt.
-Numbers are decimals, and half a cent goes away from zero. A price that loses places has the hint `Rounded`, unless a step has calculated it or rounded it to cents.
+Numbers are decimals, and half a cent goes away from zero. A price that loses places has the hint `Rounded`, beside any doubt about it, unless a step has calculated it or rounded it to cents.
 A price that would become 0 is `RoundsToZero`, also when a step has rounded it.
 
 Months may have a German or English name (`5. April 2026`, `05-Apr-26`), and times may have AM and PM. Years with two digits are 1950 to 2049; 31.12.99 is the last day of 2099, because it
 means "for ever". A time with a zone of its own is taken as it stands, with the hint `TimeZoneIgnored`, until `Profile.TimeZone` says where the user is. Midnight is how programs write a day
 without a time: it has no hint, and in a date field it is the day it names in every zone.
 
-Values typed into a step or a condition may be written either way: `12,5` and `12.5` are the same there, `0` finds `0,00 €`, and `01.02.2027` finds `1.2.27` and every time on that day.
-A code is only the same as itself: `00042` is not 42, and `100.1` is not `100.10` unless the column is behind a number field.
+Values typed into a step or a condition may be written either way: `12,5` and `12.5` are the same there, and `01.02.2027` finds `1.2.27` and every time on that day. Only `1.250` is always
+one thousand two hundred and fifty, and `1,250` one and a quarter. `0` finds `0,00 €` and `0 Stk`, and `19` finds `19 %`. Whether `10` means `10 m` as well nobody knows: a step leaves the value
+alone, and a rule leaves the row where it is, with the hint `NotComparable`. A code is only the same as itself: `00042` is not 42, and `100.1` is not `100.10` unless the column is behind a
+number field.
 
 `FirstNumber` takes the number with its sign and its groups: `1 250,50 €`, `12,50- €`, `($12.50)`, `$.99`. Brackets are a minus only around an amount that is the whole cell. `1 250 PLN` is one
-number; `10 500 ml` may be two and is `NumberUnclear`. Conditions and the style of a column find the number in the same way.
+number; `10 500 ml` may be two and is `NumberUnclear`. Conditions and the style of a column find the number in the same way. The unit is gone after this step, so a price with another
+currency than most in the column, or for another quantity (`95,00 €/100 Stk` among `12,50 €/Stk`), has the hint `OtherUnit`. A price that only lacks the unit of the others has none.
 
-`ReplaceText` of the comma in a German column by a point changes the style of the value with it, so 1,250 stays one and a quarter. The same goes for the point in an English one.
+Behind a number field `RemoveText` and `ReplaceText` never take the sign in front of the cents away: 14.90 does not become 1490, in a German column it is `EnglishNumber`. Nor does a sign
+between groups become the one in front of the cents. Behind texts and EANs both do what they say, and 4711.01 becomes 471101. `ReplaceText` of the comma in a German column by a point
+changes the style of the value with it, so 1,250 stays one and a quarter. The same goes for the point in an English one.
 
 ## Suggestions
 
@@ -92,12 +101,13 @@ around unit, pro and je: a price unit is no unit price. Names with different sig
 3. The type of the field: required, whole, money with two places, date, yes or no, EAN, limits. A text field leaves numbers and dates what they are, so that the output writes them its way.
 4. Rules for the finished rows, in their order, on the fields.
 
-After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, a line that ends too early, the merged cells, the doubts and
-roundings above, and what a rule reports.
+After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, a line that ends too early, the merged cells, the doubts,
+roundings and units above, and what a rule reports. A row has all of its hints, not only the first one.
 
 A rule cannot make a row vanish because a value could not be read. Unreadable is not empty, and what cannot be compared (`auf Anfrage` greater than 0, `500 g` less than `1 kg`, `#N/A`)
 leaves the row where it is, with the hint `NotComparable`. So does a value in doubt, when its two meanings give two answers: `1.450` less than 5. In a finished row any doubt about the
-number or the day is enough. Only a time whose zone is ignored counts as it stands: when a rule leaves a row out by such a time, `TimeZoneIgnored` stands at the rule.
+number or the day is enough. Only a time whose zone is ignored counts as it stands: when a rule leaves a row out by such a time, `TimeZoneIgnored` stands at the rule. Rules that only look for
+a text in the cell, "contains" and "starts with", have no such hint.
 
 One row per number: among the finished rows a row with an error does not count, so it cannot push out the good one with the same number. Among the rows of the file nobody knows yet which
 row is good, so there every row counts that has a number. `#N/A` is none.
@@ -116,7 +126,8 @@ is an error in every row.
 
 Settings that cannot work are an `OutputException` before the first byte: a field that is listed and gone, the same technical name twice in JSON or XML, a date pattern with letters that mean
 nothing (`YYYY`, `MMMM`), a template without a place for the rows. Other words in a pattern stay: `gültig ab TT.MM.JJJJ`. What a template holds stays, in XML comments and document type
-included, and the rows follow what is already there. JSON knows no comments, so those of a template are left out. A CSV may have the same field in two columns.
+included. In XML the rows follow what is already there; in JSON the list for them has to be empty or null. JSON knows no comments, so those of a template are left out. A CSV may have the
+same field in two columns.
 
 `ChangedCharacters` names what the file cannot hold: letters unknown to Windows-1252, and control characters in XML, where a blank takes their place.
 
@@ -126,7 +137,9 @@ included, and the rows follow what is already there. JSON knows no comments, so 
 - In a comma list a price like `12,50` becomes two cells, 12 and 50. Without a header that is only noticed when all lines are like that and one of them has cents like 05 or 00, and with one
   not when the last cell of nearly every line is empty and the name above the 50 may hold numbers.
 - Title lines with a name and a number, `Mindestbestellwert;50,00`, look like articles above a table with three columns or fewer when its names are no usual words. Then the list has no header.
-- An English CSV with nothing but whole prices is read the German way: `1,250` is 1.25, with the hint `NumberUnsure`. `Profile.Numbers` settles it.
+- An English CSV with nothing but whole prices is read the German way: `1,250` is 1.25, with the hint `NumberUnsure`. Only fields for whole numbers get it right. `Profile.Numbers` settles it.
+- A price for a hundred pieces is only seen behind a slash, `€/100 Stk`. `95,00 € je 100 Stück` has no hint `OtherUnit`.
+- `DigitsOnly` does what it says in a price as well: 12,50 becomes 1250.
 - Sizes look like units in a name, so `Größe M` is suggested for Größe.
 - When every store or group in a JSON or XML file has only one article, and all of them the same one, the articles look like the prices of the stores.
 - JSON with the number of the article as its name, `{"A1": {...}, "A2": {...}}`, is no list but one row with a column for each article.

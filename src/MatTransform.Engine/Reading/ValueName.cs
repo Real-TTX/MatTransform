@@ -42,7 +42,7 @@ internal readonly record struct ValueName(bool IsPrice, bool IsNoPrice, bool IsN
         var words = ColumnName.Of(name);
         var all = words.Words;
         var price = all.Count - 1;
-        while (price >= 0 && !Prices.Contains(all[price]) && !all[price].EndsWith("preis", StringComparison.Ordinal) && !all[price].EndsWith("price", StringComparison.Ordinal))
+        while (price >= 0 && !IsPriceWord(all[price]))
         {
             price--;
         }
@@ -61,6 +61,9 @@ internal readonly record struct ValueName(bool IsPrice, bool IsNoPrice, bool IsN
             all.Count > 0 && Articles.Contains(all[^1]),
             isPrice || all.Any(word => Tiers.Contains(word) || word.EndsWith("preise", StringComparison.Ordinal)));
     }
+
+    /// <summary>Preis, Listenpreis, EK. The other words of the name may still say something else: price unit, price list.</summary>
+    public static bool IsPriceWord(string word) => Prices.Contains(word) || word.EndsWith("preis", StringComparison.Ordinal) || word.EndsWith("price", StringComparison.Ordinal);
 
     private static HashSet<string> Words(string words) => new(words.Split(' '), StringComparer.Ordinal);
 }

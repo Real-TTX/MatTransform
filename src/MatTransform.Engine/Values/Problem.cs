@@ -20,6 +20,9 @@ public enum ProblemCode
     /// <summary>One number or two: "10 500 ml".</summary>
     NumberUnclear,
 
+    /// <summary>Most prices of the column are in euro, and this one is in francs or for a hundred pieces. The number was taken without it. Only a hint.</summary>
+    OtherUnit,
+
     /// <summary>1.234 was read, and nothing proves that it is not the other number. Only a hint.</summary>
     NumberUnsure,
 
@@ -53,7 +56,8 @@ public enum ProblemCode
     Reported,
 
     /// <summary>
-    /// A rule could not compare the value, so it left the row alone: "auf Anfrage" with 100, 500 g with 1 kg, #N/A, or a 1.450 that is less than 5 when it is read the other way.
+    /// A rule could not compare the value, so it left the row alone: "auf Anfrage" with 100, 500 g with 1 kg, 10 m with 10, #N/A, or a 1.450 that is less than 5 when it is read the
+    /// other way.
     /// Only a hint.
     /// </summary>
     NotComparable,
@@ -87,7 +91,8 @@ public sealed record Problem(ProblemCode Code, string? Found = null, decimal? Li
 {
     /// <summary>The row is held back. A hint lets it go out.</summary>
     public bool Blocks => Code is not (ProblemCode.GtinCheckDigit or ProblemCode.Reported or ProblemCode.NotComparable
-        or ProblemCode.TooFewCells or ProblemCode.RepeatedNumber or ProblemCode.MergedAcross or ProblemCode.NumberUnsure or ProblemCode.DateUnsure or ProblemCode.Rounded or ProblemCode.TimeZoneIgnored);
+        or ProblemCode.TooFewCells or ProblemCode.RepeatedNumber or ProblemCode.MergedAcross or ProblemCode.NumberUnsure or ProblemCode.DateUnsure
+        or ProblemCode.Rounded or ProblemCode.TimeZoneIgnored or ProblemCode.OtherUnit);
 }
 
 /// <summary>A value, and what is wrong with it. A value with a blocking problem is empty.</summary>

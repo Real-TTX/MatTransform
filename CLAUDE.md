@@ -25,7 +25,7 @@ dotnet test MatTransform.slnx      # under a second, no database, no network
   Everything can be read more than once and row by row.
 - `Mapping/`: `TargetField`, `Profile` (stored as JSON through `Profile.Json`), `MappingSuggester`, `ColumnName` (names cut into words).
 - `Rules/`: `Step` and its kinds, `RowRule` and its kinds, `Condition`, `Comparer` (when two values are the same). A new kind needs a line in the `JsonDerivedType` list and never changes the name of an old one: profiles are stored.
-- `Running/`: `Transformation` runs the profile, `RunReport` counts, `FieldConverter` is the last step of every field.
+- `Running/`: `Transformation` runs the profile, `RuleRun` takes one row through the rules, `RunReport` counts, `FieldConverter` is the last step of every field.
 - `Writing/`: `Output` and its formats, `OutputWriter` is the way in.
 
 ## Rules

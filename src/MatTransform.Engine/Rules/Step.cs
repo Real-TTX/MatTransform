@@ -12,11 +12,17 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     /// <summary>The value was typed in by the user as part of a step and does not come from the file.</summary>
     public bool Typed { get; private set; }
 
+    /// <summary>How the value writes numbers and dates, wherever it comes from.</summary>
+    public ColumnStyle Written => Typed ? ColumnStyle.Default : Style;
+
     /// <summary>The shared steps know nothing but the value.</summary>
     public bool Alone { get; set; }
 
     /// <summary>The field wants a day and no time.</summary>
     public bool DayOnly { get; init; }
+
+    /// <summary>The field wants a number.</summary>
+    public bool NumberWanted { get; init; }
 
     /// <summary>A step has asked for yes or no, so 1 and 0 are fine for a number.</summary>
     public bool YesNoWanted { get; set; }
@@ -27,8 +33,8 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     /// <summary>The number that a step has rounded to nothing. For a price that is an error, unless a later step has put something in its place.</summary>
     public decimal? RoundedAway { get; set; }
 
-    /// <summary>What the user should hear about although the value was read.</summary>
-    public Problem? Hint { get; private set; }
+    /// <summary>What the user should hear about although the value was read. Each code once.</summary>
+    public IReadOnlyList<Problem> Hints { get; private set; } = [];
 
     /// <summary>The value and the style of another column, null when the file has no such column.</summary>
     public (Value Value, ColumnStyle Style)? Column(string name) => Alone ? null : column(name);
@@ -36,14 +42,14 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     /// <summary>From here on the value is the one of another column.</summary>
     public Value TakeFrom((Value Value, ColumnStyle Style) other)
     {
-        (Style, Typed, YesNoWanted, Calculated, RoundedAway, Hint) = (other.Style, false, false, false, null, null);
+        (Style, Typed, YesNoWanted, Calculated, RoundedAway, Hints) = (other.Style, false, false, false, null, []);
         return other.Value;
     }
 
     /// <summary>From here on the value is one that the user has typed.</summary>
     public Value TakeTyped(string text)
     {
-        (Typed, YesNoWanted, Calculated, RoundedAway, Hint) = (true, false, false, null, null);
+        (Typed, YesNoWanted, Calculated, RoundedAway, Hints) = (true, false, false, null, []);
         return Value.Of(text);
     }
 
@@ -65,7 +71,39 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     public void WriteNumbers(NumberStyle numbers) => Style = Style with { Numbers = numbers };
 
     /// <summary>The value is the one the user has typed into a step, whichever way it is read.</summary>
-    public bool IsSame(Value value, string with) => Comparer.IsSame(value, with, Style, zone, Typed);
+    public bool IsSame(Value value, string with) => Comparer.IsSame(value, with, Style, zone, Typed) == true;
+
+    /// <summary>A price in francs in a column of euros, or one for a hundred pieces. A price that only lacks the unit of the others is none.</summary>
+    public bool IsOtherUnit(NumberInText number) =>
+        !Typed && number.IsMoney && Style.MoneyUnit.Length > 0 && number.Unit != Style.MoneyUnit && !Style.MoneyUnit.StartsWith($"{number.Unit}/", StringComparison.Ordinal);
+
+    /// <summary>
+    /// What a point or a comma does in the number of a text: true when it stands in front of the cents, false when it divides groups. Null when it is not in the number, when nothing
+    /// proves it, as in a 1.250 all alone, and behind a field that wants no number.
+    /// </summary>
+    public bool? IsDecimalSign(string sign, string text)
+    {
+        if (!NumberWanted || sign is not ("." or ",") || NumberInText.Find(text) is not { } found || !found.Number.Contains(sign, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return NumberReader.Evidence(found.Number) switch
+        {
+            NumberEvidence.German => sign == ",",
+            NumberEvidence.English => sign == ".",
+            NumberEvidence.Either when !Style.NumbersUnsure => sign == (Style.Numbers == NumberStyle.German ? "," : "."),
+            _ => null,
+        };
+    }
+
+    public void Hint(ProblemCode code, string found)
+    {
+        if (Hints.All(hint => hint.Code != code))
+        {
+            Hints = [.. Hints, new Problem(code, found.Trim())];
+        }
+    }
 
     public Outcome ReadNumber(string text)
     {
@@ -77,7 +115,7 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
         var read = NumberReader.Read(text, Style.Numbers);
         if (read.Problem is null && Style.NumbersUnsure && NumberReader.Evidence(text) == NumberEvidence.Either)
         {
-            Hint ??= new Problem(ProblemCode.NumberUnsure, text.Trim());
+            Hint(ProblemCode.NumberUnsure, text);
         }
 
         return read;
@@ -86,14 +124,14 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     /// <param name="fixedStyle">What the user has said about the date.</param>
     public Outcome ReadDate(Value value, DateStyle? fixedStyle = null)
     {
-        var read = DateReader.Read(value, fixedStyle ?? (Typed ? DateStyle.DayFirst : Style.Dates), zone, DayOnly, out var zoneIgnored);
+        var read = DateReader.Read(value, fixedStyle ?? Written.Dates, zone, DayOnly, out var zoneIgnored);
         if (zoneIgnored)
         {
-            Hint ??= new Problem(ProblemCode.TimeZoneIgnored, value.AsText().Trim());
+            Hint(ProblemCode.TimeZoneIgnored, value.AsText());
         }
         else if (read.Problem is null && value.Kind == ValueKind.Text && fixedStyle is null && !Typed && Style.DatesUnsure && DateReader.Evidence(value.AsText()) == DateEvidence.Either)
         {
-            Hint ??= new Problem(ProblemCode.DateUnsure, value.AsText().Trim());
+            Hint(ProblemCode.DateUnsure, value.AsText());
         }
 
         return read;
@@ -146,7 +184,7 @@ public abstract record TextStep : Step
         }
 
         var text = value.AsText();
-        var changed = Change(text);
+        var changed = Change(text, context);
         if (string.Equals(changed, text, StringComparison.Ordinal))
         {
             return value;
@@ -162,7 +200,7 @@ public abstract record TextStep : Step
         return Value.Of(changed);
     }
 
-    protected abstract string Change(string text);
+    private protected abstract string Change(string text, StepContext context);
 
     /// <summary>The text is another one now.</summary>
     private protected virtual void Changed(StepContext context)

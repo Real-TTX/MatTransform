@@ -112,6 +112,8 @@ public sealed class StyleTests
     [Theory]
     [InlineData("Nr;Bestand;Preis\nA1;1.000;10,90\nA2;2.500;8,50")]
     [InlineData("Nr;Bestand;Preis\nA1;1,000;$10.90\nA2;2,500;$8.50")]
+    [InlineData("Nr;Bestand;Price\nA1;1,000;10.90\nA2;2,500;8.50")]
+    [InlineData("Nr;Bestand;Warenwert\nA1;1.000;10,90 €\nA2;2.500;8,50 €")]
     public void Prices_no_number_is_made_of_prove_how_the_file_writes(string text)
     {
         using var table = Make.Csv(text);
@@ -122,11 +124,56 @@ public sealed class StyleTests
             Assert.Empty(run.Codes());
         }
 
-        // versions and sizes look like prices with a point, so they decide and prove nothing
-        using var versions = Make.Csv("Nr;Bestand;Version\nA1;1,000;10.90\nA2;2,500;8.50");
-        var unsure = Make.Run(versions, null, null, fields);
-        Assert.Equal(["A1|1000", "A2|2500"], unsure.Lines());
-        Assert.Equal([ProblemCode.NumberUnsure], unsure.Codes());
+        // versions and lists of numbers look like prices, so they decide and prove nothing
+        foreach (var other in new[] { "Nr;Bestand;Version\nA1;1,000;10.90\nA2;2,500;8.50", "Nr;Bestand;passt zu\nA1;1.000;12,45\nA2;2.500;7,12" })
+        {
+            using var versions = Make.Csv(other);
+            var unsure = Make.Run(versions, null, null, fields);
+            Assert.Equal(["A1|1000", "A2|2500"], unsure.Lines());
+            Assert.Equal([ProblemCode.NumberUnsure], unsure.Codes());
+        }
+    }
+
+    /// <summary>Nobody has one and a quarter pieces, so a field for whole numbers knows what 1.250 is. 5.000 may be the five of a program that writes three places.</summary>
+    [Theory]
+    [InlineData("Nr;Preis;Bestand\nA1;12,50;1.250\nA2;9,90;5.000", "1250 5000", null)]
+    [InlineData("Nr;Warengruppe;Bestand\nA1;1.10;1.250\nA2;2.20;980", "1250 980", ProblemCode.NumberUnsure)]
+    [InlineData("Nr;Version;Bestand\nA1;1.10;1.250\nA2;2.20;980", "1250 980", ProblemCode.NumberUnsure)]
+    [InlineData("Nr;Name;Bestand\nA1;Rohr;1,250\nA2;Bogen;80", "1250 80", ProblemCode.NumberUnsure)]
+    [InlineData("Nr;Version;Bestand\nA1;1.10;5.000\nA2;2.20;12.000", "5 12", ProblemCode.NumberUnsure)]
+    [InlineData("Nr;Preis;Bestand\nA1;12.50;1.250\nA2;9.90;80", " 80", ProblemCode.NotWhole)] // the prices leave no doubt
+    public void A_whole_number_decides_itself_unless_the_file_knows_better(string text, string expected, ProblemCode? problem)
+    {
+        using var table = Make.Csv(text);
+        var run = Make.Run(table, null, null, Make.Field("Bestand", FieldType.WholeNumber));
+        Assert.Equal(expected.Split(' '), run.Lines());
+        Assert.Equal(problem is null ? [] : [problem.Value], run.Codes());
+    }
+
+    [Fact]
+    public void A_weight_that_becomes_whole_in_a_step_is_none_in_the_file()
+    {
+        using var table = Make.Json("""[{"kg":"1.250"},{"kg":"2.750"}]""");
+        var profile = new Profile { Fields = [new("kg", "kg") { Steps = [new Calculate(Calculation.Times, 1000)] }] };
+        Assert.Equal(["1250", "2750"], Make.Run(table, profile, null, Make.Field("kg", FieldType.WholeNumber)).Lines());
+    }
+
+    /// <summary>The unit is gone when the price goes out, so one that differs from the others is named. A list with one unit or none has no hint.</summary>
+    [Theory]
+    [InlineData("12,50 €;14,00 CHF;11,00 €", "14,00 CHF")]
+    [InlineData("14 CHF;12 €;15 CHF", "12 €")]
+    [InlineData("12,50 €/Stk;95,00 €/100 Stk;11,00 €", "95,00 €/100 Stk")]
+    [InlineData("12,50 €;3,20 €/m;11,00 €", "3,20 €/m")]
+    [InlineData("12,50 €;EUR 11,00;13,00 Euro;14,00;9 €/Stück", null)]
+    [InlineData("95,00 €/100 Stk;80,00 €/100;8,50 € / 100 St.", null)]
+    [InlineData("12,50 €/m;14,00 €;11,00 €/m", null)]
+    [InlineData("310 g;1,2 kg;500 g", null)]
+    public void A_price_in_another_unit_than_the_others_is_named(string cells, string? other)
+    {
+        using var table = Make.Csv("v;w\n" + string.Concat(cells.Split(';').Select(cell => $"{cell};x\n")));
+        var report = Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = [new FirstNumber()] }] }, null, Make.Field("f", FieldType.Number)).Check();
+        Assert.Equal(cells.Split(';').Length, report.Good);
+        Assert.Equal(other is null ? [] : [(ProblemCode.OtherUnit, 1, other)], report.Findings.Select(finding => (finding.Code, finding.Rows, finding.Example)));
     }
 
     [Fact]
@@ -223,6 +270,10 @@ public sealed class StyleTests
         Assert.Equal((ProblemCode.RoundsToZero, true), (rows[0].Problems.Single().Problem.Code, rows[0].HeldBack));
         Assert.Equal((ProblemCode.Rounded, "0.0345", false), (rows[1].Problems.Single().Problem.Code, rows[1].Problems.Single().Problem.Found, rows[1].HeldBack));
         Assert.Empty(rows[2].Problems);
+
+        // a doubt about the number does not hide that it was rounded as well
+        using var unsure = Make.Csv("Nr;Preis\nA1;12,505\nA2;1,00");
+        Assert.Equal([ProblemCode.NumberUnsure, ProblemCode.Rounded], Make.Run(unsure, null, null, fields).Codes());
 
         // who rounds or calculates on purpose needs no hint
         Assert.Null(Make.One(FieldType.Money, "0,0345", new RoundTo(2)).Problem);

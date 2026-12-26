@@ -6,13 +6,14 @@ namespace MatTransform.Engine.Rules;
 /// <summary>Takes away blanks at both ends and makes one blank of several.</summary>
 public sealed record TidySpaces : TextStep
 {
-    protected override string Change(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private protected override string Change(string text, StepContext context) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
 
-/// <summary>Takes a text away wherever it stands, for example "€".</summary>
+/// <summary>Takes a text away wherever it stands, for example "€". A point or a comma in front of the cents stays, so that 14.90 never becomes 1490.</summary>
 public sealed record RemoveText(string Text) : TextStep
 {
-    protected override string Change(string text) => Text.Length == 0 ? text : text.Replace(Text, string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+    private protected override string Change(string text, StepContext context) =>
+        Text.Length == 0 || context.IsDecimalSign(Text, text) == true ? text : text.Replace(Text, string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
 }
 
 public enum Side
@@ -24,7 +25,7 @@ public enum Side
 /// <summary>Cuts off a number of characters.</summary>
 public sealed record CutOff(Side Side, int Count) : TextStep
 {
-    protected override string Change(string text)
+    private protected override string Change(string text, StepContext context)
     {
         if (Count <= 0 || Count >= text.Length)
         {
@@ -41,16 +42,18 @@ public sealed record CutOff(Side Side, int Count) : TextStep
 /// <summary>F-4410 becomes 4410.</summary>
 public sealed record DigitsOnly : TextStep
 {
-    protected override string Change(string text) => string.Concat(text.Where(char.IsAsciiDigit));
+    private protected override string Change(string text, StepContext context) => string.Concat(text.Where(char.IsAsciiDigit));
 }
 
 /// <summary>
 /// Capital and small letters count: a "Kg" is not a "kg". Who replaces the comma of a German column by a point writes its numbers the English way from there on, 1,250 is 1.250 then.
-/// The other direction corrects a column that was taken for the wrong one.
+/// The other direction corrects a column that was taken for the wrong one. But no number becomes another one: the sign in front of the cents is not replaced by nothing, and the
+/// one between groups not by the one in front of cents, so 1,250.00 stays what it is.
 /// </summary>
 public sealed record ReplaceText(string Find, string With) : TextStep
 {
-    protected override string Change(string text) => Find.Length == 0 ? text : text.Replace(Find, With, StringComparison.Ordinal);
+    private protected override string Change(string text, StepContext context) =>
+        Find.Length == 0 || (With, context.IsDecimalSign(Find, text)) is ("", true) or ("." or ",", false) ? text : text.Replace(Find, With, StringComparison.Ordinal);
 
     private protected override void Changed(StepContext context)
     {
@@ -74,7 +77,7 @@ public sealed record ChangeCase(LetterCase Case) : TextStep
 {
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
-    protected override string Change(string text) => Case switch
+    private protected override string Change(string text, StepContext context) => Case switch
     {
         LetterCase.Upper => text.ToUpper(German),
         LetterCase.Lower => text.ToLower(German),

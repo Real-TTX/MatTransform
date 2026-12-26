@@ -14,6 +14,9 @@ public sealed record ColumnStyle(NumberStyle Numbers, DateStyle Dates, bool Numb
     /// <summary>A field for numbers takes the column, so 12.5 and 12.50 are the same in it. Anywhere else they may be two article numbers.</summary>
     internal bool ForNumbers { get; init; }
 
+    /// <summary>The currency of the prices in the column, and what they are for: eur, eur/100stk. When there are several, that of most prices; empty when there is none.</summary>
+    internal string MoneyUnit { get; init; } = string.Empty;
+
     /// <summary>The ways to read a text: this one, and the other one too when the text has two meanings and nothing says which is right.</summary>
     internal IReadOnlyList<ColumnStyle> Readings(Value value)
     {
@@ -38,33 +41,49 @@ public sealed record ColumnStyle(NumberStyle Numbers, DateStyle Dates, bool Numb
     }
 }
 
+/// <summary>How much a column has to say about the way the whole file writes numbers. The higher ones are asked first, and the others only when those say nothing.</summary>
+internal enum Voice
+{
+    /// <summary>Article numbers, lists of ids and sizes: 4711.01, 12,45 and 36,5 look like prices and are none.</summary>
+    None,
+
+    /// <summary>Behind a text. Only a comma counts, because 4711.01 may be an article number under any name.</summary>
+    Text,
+
+    /// <summary>Nobody uses the column. It decides, but it is no proof.</summary>
+    Unused,
+
+    /// <summary>By its name or its values it holds prices or weights, whether somebody uses it or not.</summary>
+    Price,
+
+    /// <summary>Behind a field for numbers or dates.</summary>
+    Field,
+}
+
 /// <summary>What the other columns say about a column that proves nothing itself.</summary>
-/// <param name="NumbersProven">Columns that certainly hold numbers or amounts say so, and none says something else.</param>
+/// <param name="NumbersProven">Columns that certainly hold numbers say so, and none of them says something else.</param>
 /// <param name="DatesProven">Columns that certainly hold dates say so, and none says something else.</param>
 internal readonly record struct FileStyle(NumberStyle Numbers, DateStyle Dates, bool NumbersProven = false, bool DatesProven = false)
 {
     /// <summary>Every column has one vote, however long it is.</summary>
-    /// <param name="sure">Columns that hold numbers or dates for sure.</param>
-    /// <param name="unused">Asked when the first ones say nothing. They decide, but only what cannot be an article number is a proof.</param>
-    /// <param name="texts">Columns behind texts and codes. They are asked together with the unused ones, and only for what cannot be an article number.</param>
     /// <param name="usual">When nobody says anything, or as many this as that.</param>
-    public static FileStyle Vote(IReadOnlyCollection<StyleScout> sure, IReadOnlyCollection<StyleScout> unused, IReadOnlyCollection<StyleScout> texts, NumberStyle usual)
+    public static FileStyle Vote(IReadOnlyCollection<(StyleScout Scout, Voice Voice)> columns, NumberStyle usual)
     {
-        var numbers = sure.Select(scout => scout.Numbers).OfType<NumberStyle>().ToList();
-        var numbersCertain = numbers.Count > 0 || unused.Concat(texts).Any(scout => scout.Amounts is not null);
-        if (numbers.Count == 0)
-        {
-            numbers = [.. unused.Select(scout => scout.Numbers).Concat(texts.Select(scout => scout.Amounts)).OfType<NumberStyle>()];
-        }
+        var numbers = Numbers(Voice.Field);
+        numbers = numbers.Count > 0 ? numbers : Numbers(Voice.Price);
+        var numbersCertain = numbers.Count > 0;
+        numbers = numbersCertain ? numbers : [.. Numbers(Voice.Unused), .. Votes(Voice.Text, scout => scout.HasComma ? scout.Numbers : null)];
 
-        var dates = sure.Select(scout => scout.Dates).OfType<DateStyle>().ToList();
+        var dates = Votes(Voice.Field, scout => scout.Dates);
         var datesCertain = dates.Count > 0;
-        if (dates.Count == 0)
-        {
-            dates = [.. unused.Select(scout => scout.Dates).OfType<DateStyle>()];
-        }
+        dates = datesCertain ? dates : [.. Votes(Voice.Unused, scout => scout.Dates), .. Votes(Voice.Price, scout => scout.Dates)];
 
         return new FileStyle(Most(numbers) ?? usual, Most(dates) ?? DateStyle.DayFirst, numbersCertain && numbers.Distinct().Count() == 1, datesCertain && dates.Distinct().Count() == 1);
+
+        List<NumberStyle> Numbers(Voice voice) => Votes(voice, scout => scout.Numbers);
+
+        List<T> Votes<T>(Voice voice, Func<StyleScout, T?> vote)
+            where T : struct => [.. columns.Where(column => column.Voice == voice).Select(column => vote(column.Scout)).OfType<T>()];
     }
 
     /// <summary>Null when there are as many this as that.</summary>
@@ -82,10 +101,16 @@ internal sealed class StyleScout
     /// <summary>After so many proofs only a value that could say something new is looked at closely.</summary>
     private const int Enough = 200;
 
+    /// <summary>So many values show what the usual currency of a column is.</summary>
+    private const int EnoughForUnit = 1000;
+
     private readonly NumberCount _alone = new();
 
     /// <summary>The first numbers of longer texts, "12,50 € je Stück". They only count when the column is meant for numbers: "Version 2.10" says nothing about prices.</summary>
     private readonly NumberCount _within = new();
+
+    private readonly Dictionary<string, int> _moneyUnits = new(StringComparer.Ordinal);
+    private int _texts;
 
     private int _dayFirst;
     private int _monthFirst;
@@ -93,8 +118,11 @@ internal sealed class StyleScout
     /// <summary>What most of the numbers in the column say, null when they say nothing.</summary>
     public NumberStyle? Numbers => _alone.Style;
 
-    /// <summary>The same, but only when the column holds what no article number looks like: a comma, or a currency.</summary>
-    public NumberStyle? Amounts => _alone.HasAmounts ? _alone.Style : null;
+    /// <summary>These numbers have a comma. No article number has one, but ids (12,45) and sizes (36,5) do.</summary>
+    public bool HasComma => _alone.Most.Comma;
+
+    /// <summary>These numbers have a currency, or points and commas at once: 1.249,50. Nothing but an amount looks like that.</summary>
+    public bool HasAmounts => _alone.Most.Amount;
 
     public DateStyle? Dates => _dayFirst == _monthFirst ? null : _dayFirst > _monthFirst ? DateStyle.DayFirst : DateStyle.MonthFirst;
 
@@ -105,14 +133,20 @@ internal sealed class StyleScout
             return;
         }
 
-        // without one of these characters a text means the same in every style
+        // without one of these characters a text means the same in every style, and 14 € only tells the currency
         var text = value.AsText();
-        if (text.Length > 64 || !text.AsSpan().ContainsAny(".,/-") || (_alone.Proofs >= Enough && _alone.KnowsAll(text)))
+        var mayBePrice = _texts++ < EnoughForUnit && text.Length <= 64 && NumberInText.MayHoldMoney(text);
+        if (text.Length > 64 || !(mayBePrice || text.AsSpan().ContainsAny(".,/-")) || (_alone.Proofs >= Enough && _alone.KnowsAll(text)))
         {
             return;
         }
 
-        var found = HasSeparator(text) && NumberInText.Find(text) is { Unclear: false } number ? number : default;
+        var found = (mayBePrice || HasSeparator(text)) && NumberInText.Find(text) is { Unclear: false } number ? number : default;
+        if (mayBePrice && found.IsMoney)
+        {
+            _moneyUnits[found.Unit] = _moneyUnits.GetValueOrDefault(found.Unit) + 1;
+        }
+
         var evidence = found.Number is null ? NumberEvidence.None : NumberReader.Evidence(found.Number);
         if (found.Alone && evidence != NumberEvidence.None)
         {
@@ -151,10 +185,11 @@ internal sealed class StyleScout
 
     /// <summary>What the user has fixed counts first, then the column; when it proves nothing, the whole file does.</summary>
     /// <param name="forNumbers">A field for numbers takes the column.</param>
-    public ColumnStyle Decide(NumberStyle? fixedNumbers, DateStyle? fixedDates, FileStyle file, bool forNumbers = false)
+    /// <param name="forWhole">A field for whole numbers takes the column as it is, so 1.250 is not one and a quarter unless the file proves it.</param>
+    public ColumnStyle Decide(NumberStyle? fixedNumbers, DateStyle? fixedDates, FileStyle file, bool forNumbers = false, bool forWhole = false)
     {
         var count = forNumbers ? _alone.With(_within) : _alone;
-        var numbers = fixedNumbers ?? count.Style ?? file.Numbers;
+        var numbers = fixedNumbers ?? count.Style ?? (forWhole && !file.NumbersProven ? count.WholeStyle : null) ?? file.Numbers;
         var (numbersMixed, datesMixed) = (count.IsMixed, _dayFirst > 0 && _monthFirst > 0);
         return new ColumnStyle(
             numbers,
@@ -162,30 +197,43 @@ internal sealed class StyleScout
             numbersMixed,
             datesMixed,
             NumbersUnsure: fixedNumbers is null && (count.Proofs == 0 ? !file.NumbersProven : numbersMixed || count.HasOddOnes(numbers)),
-            DatesUnsure: fixedDates is null && (_dayFirst + _monthFirst == 0 ? !file.DatesProven : datesMixed)) { ForNumbers = forNumbers };
+            DatesUnsure: fixedDates is null && (_dayFirst + _monthFirst == 0 ? !file.DatesProven : datesMixed))
+        {
+            ForNumbers = forNumbers,
+            MoneyUnit = _moneyUnits.Count == 0 ? string.Empty : _moneyUnits.MaxBy(unit => unit.Value).Key,
+        };
     }
 
     private sealed class NumberCount
     {
-        private int _german;
-        private int _english;
-        private bool _germanAmounts;
-        private bool _englishAmounts;
+        private Tally _german;
+        private Tally _english;
 
         /// <summary>How many places the proofs have behind the decimal sign, one bit for each number of places.</summary>
         private int _places;
 
-        // numbers like 1.234, and whether one of them ends with a zero
-        private (bool Seen, bool Zero) _eitherWithPoint;
-        private (bool Seen, bool Zero) _eitherWithComma;
+        // numbers like 1.234 and 1,234
+        private Thousands _withPoint;
+        private Thousands _withComma;
 
-        public int Proofs => _german + _english;
+        public int Proofs => _german.Count + _english.Count;
 
-        public bool IsMixed => _german > 0 && _english > 0;
+        public bool IsMixed => _german.Count > 0 && _english.Count > 0;
 
-        public NumberStyle? Style => _german == _english ? null : _german > _english ? NumberStyle.German : NumberStyle.English;
+        public NumberStyle? Style => _german.Count == _english.Count ? null : _german.Count > _english.Count ? NumberStyle.German : NumberStyle.English;
 
-        public bool HasAmounts => Style == NumberStyle.German ? _germanAmounts : _englishAmounts;
+        public Tally Most => Style == NumberStyle.German ? _german : _english;
+
+        /// <summary>
+        /// The style in which all numbers are whole: 1.250 pieces are a thousand and not one and a quarter. 5.000 says nothing, many programs write five pieces like that,
+        /// so it needs more of the others. Null when they do not agree.
+        /// </summary>
+        public NumberStyle? WholeStyle => (_withPoint.AreGroups, _withComma.AreGroups) switch
+        {
+            (true, false) => NumberStyle.German,
+            (false, true) => NumberStyle.English,
+            _ => null,
+        };
 
         public void Take(NumberEvidence evidence, NumberInText found)
         {
@@ -193,33 +241,29 @@ internal sealed class StyleScout
             switch (evidence)
             {
                 case NumberEvidence.German:
-                    _german++;
-                    _germanAmounts |= IsAmount(found);
+                    _german = _german.And(found);
                     CountPlaces(number, ',');
                     break;
                 case NumberEvidence.English:
-                    _english++;
-                    _englishAmounts |= IsAmount(found);
+                    _english = _english.And(found);
                     CountPlaces(number, '.');
                     break;
                 case NumberEvidence.Either when number.Contains('.', StringComparison.Ordinal):
-                    _eitherWithPoint = (true, _eitherWithPoint.Zero || number[^1] == '0');
+                    _withPoint = _withPoint.And(number);
                     break;
                 case NumberEvidence.Either:
-                    _eitherWithComma = (true, _eitherWithComma.Zero || number[^1] == '0');
+                    _withComma = _withComma.And(number);
                     break;
             }
         }
 
         public NumberCount With(NumberCount other) => new()
         {
-            _german = _german + other._german,
-            _english = _english + other._english,
-            _germanAmounts = _germanAmounts || other._germanAmounts,
-            _englishAmounts = _englishAmounts || other._englishAmounts,
+            _german = _german.And(other._german),
+            _english = _english.And(other._english),
             _places = _places | other._places,
-            _eitherWithPoint = (_eitherWithPoint.Seen || other._eitherWithPoint.Seen, _eitherWithPoint.Zero || other._eitherWithPoint.Zero),
-            _eitherWithComma = (_eitherWithComma.Seen || other._eitherWithComma.Seen, _eitherWithComma.Zero || other._eitherWithComma.Zero),
+            _withPoint = _withPoint.And(other._withPoint),
+            _withComma = _withComma.And(other._withComma),
         };
 
         /// <summary>
@@ -228,15 +272,15 @@ internal sealed class StyleScout
         /// </summary>
         public bool HasOddOnes(NumberStyle style)
         {
-            var (seen, zero) = style == NumberStyle.English ? _eitherWithPoint : _eitherWithComma;
-            return seen && _places != 0 && (_places & (1 << 3)) == 0 && (zero || BitOperations.IsPow2(_places));
+            var (count, zeros, _) = style == NumberStyle.English ? _withPoint : _withComma;
+            return count > 0 && _places != 0 && (_places & (1 << 3)) == 0 && (zeros > 0 || BitOperations.IsPow2(_places));
         }
 
         /// <summary>12,50 after two hundred of its kind. A 1,450 is worth a look, and so is everything with a point.</summary>
         public bool KnowsAll(string text)
         {
             var last = text.AsSpan().LastIndexOfAny('.', ',');
-            if (IsMixed || last < 0 || text[last] != (_german > 0 ? ',' : '.') || text.AsSpan(0, last).Contains(text[last]))
+            if (IsMixed || last < 0 || text[last] != (_german.Count > 0 ? ',' : '.') || text.AsSpan(0, last).Contains(text[last]))
             {
                 return false;
             }
@@ -250,12 +294,36 @@ internal sealed class StyleScout
             return digits is 1 or 2 && (_places & (1 << digits)) != 0;
         }
 
-        private static bool IsAmount(NumberInText found) => found.IsMoney || found.Number.Contains(',', StringComparison.Ordinal);
-
         private void CountPlaces(string number, char decimalSign)
         {
             var at = number.LastIndexOf(decimalSign);
             _places |= at < 0 ? 0 : 1 << Math.Min(number.Length - at - 1, 5);
         }
+    }
+
+    /// <summary>The numbers that can only be read in one of the two styles.</summary>
+    /// <param name="Comma">One of them has a comma.</param>
+    /// <param name="Amount">One of them has a currency, or a point and a comma.</param>
+    private readonly record struct Tally(int Count, bool Comma, bool Amount)
+    {
+        public Tally And(NumberInText found)
+        {
+            var comma = found.Number.Contains(',', StringComparison.Ordinal);
+            return And(new Tally(1, comma, found.IsMoney || (comma && found.Number.Contains('.', StringComparison.Ordinal))));
+        }
+
+        public Tally And(Tally other) => new(Count + other.Count, Comma || other.Comma, Amount || other.Amount);
+    }
+
+    /// <summary>The numbers like 1.234, which mean something else in each style.</summary>
+    /// <param name="Zeros">Those with a zero at the end: 1.450.</param>
+    /// <param name="Round">Those with three of them: 5.000.</param>
+    private readonly record struct Thousands(int Count, int Zeros, int Round)
+    {
+        public bool AreGroups => Count - Round > Round;
+
+        public Thousands And(string number) => And(new Thousands(1, number.EndsWith('0') ? 1 : 0, number.EndsWith("000", StringComparison.Ordinal) ? 1 : 0));
+
+        public Thousands And(Thousands other) => new(Count + other.Count, Zeros + other.Zeros, Round + other.Round);
     }
 }

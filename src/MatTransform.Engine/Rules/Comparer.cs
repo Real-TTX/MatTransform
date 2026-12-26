@@ -10,12 +10,12 @@ internal static class Comparer
 {
     /// <summary>
     /// The same value, however it is written: 0,00 is 0, 1.2.27 is 01.02.2027, and capital letters are small ones. A code stays a code: 00042 is not 42, 100.1 is not 100.10,
-    /// and 10 m is not 10 kg. A text with two meanings has to be the same in both.
+    /// and 10 m is not 10 kg. A text with two meanings has to be the same in both. Null when 10 was typed and 10 m stands there: nobody knows whether that was meant.
     /// </summary>
     /// <param name="style">How the column of the value writes numbers and dates.</param>
     /// <param name="zone">Where the user is, for times with a zone of their own.</param>
     /// <param name="typed">The value itself was typed in too.</param>
-    public static bool IsSame(Value value, string with, ColumnStyle style, TimeZoneInfo? zone, bool typed = false)
+    public static bool? IsSame(Value value, string with, ColumnStyle style, TimeZoneInfo? zone, bool typed = false)
     {
         var text = value.AsText().Trim();
         with = with.Trim();
@@ -34,11 +34,24 @@ internal static class Comparer
             return YesNoReader.Read(Value.Of(with), NumberStyle.German) is { Problem: null, Value.IsBlank: false } other && other.Value == value;
         }
 
-        return typed ? IsSameIn(null) : style.Readings(value).All(IsSameIn);
+        if (typed)
+        {
+            return IsSameIn(null);
+        }
 
-        bool IsSameIn(ColumnStyle? reading) => AmountOf(value, reading) is { } left && AmountOf(Value.Of(with), style: null) is { } right
-            ? left.Number == right.Number && IsWrittenAlike(left.Text, right.Text, isNumber: value.Kind == ValueKind.Number, isText: !style.ForNumbers)
-            : DateReader.Evidence(with) != DateEvidence.None && OrderOfDays(value, with, reading, zone) == 0;
+        var answers = style.Readings(value).Select(IsSameIn).Distinct().ToList();
+        return answers.Count == 1 ? answers[0] : false;
+
+        bool? IsSameIn(ColumnStyle? reading)
+        {
+            if (AmountOf(value, reading) is not { } left || AmountOf(Value.Of(with), style: null) is not { } right)
+            {
+                return DateReader.Evidence(with) != DateEvidence.None && OrderOfDays(value, with, reading, zone) == 0;
+            }
+
+            var isNumber = value.Kind == ValueKind.Number;
+            return left.Number == right.Number && IsWrittenAlike(left.Text, right.Text, isText: !isNumber && !style.ForNumbers) ? HasSameUnit(left, right, isNumber) : false;
+        }
     }
 
     /// <summary>
@@ -76,12 +89,24 @@ internal static class Comparer
         return read.Problem is null ? new Amount(read.Value.Number, found) : null;
     }
 
-    /// <summary>Two texts with the same number may still be two codes, or two amounts of something else.</summary>
-    private static bool IsWrittenAlike(NumberInText value, NumberInText with, bool isNumber, bool isText)
+    /// <summary>Two texts with the same number may still be two codes.</summary>
+    private static bool IsWrittenAlike(NumberInText value, NumberInText with, bool isText)
     {
-        var units = value.Unit == with.Unit || (value.Unit.Length == 0 && (with.IsMoney || isNumber)) || (with.Unit.Length == 0 && value.IsMoney);
-        var codes = IsCode(value.Number) || IsCode(with.Number) || (isText && !isNumber && !value.IsMoney && !with.IsMoney && HasOtherPlaces(value.Number, with.Number));
-        return units && !codes && string.Equals(value.Word, with.Word, StringComparison.OrdinalIgnoreCase);
+        var codes = IsCode(value.Number) || IsCode(with.Number) || (isText && !value.IsMoney && !with.IsMoney && HasOtherPlaces(value.Number, with.Number));
+        return !codes && string.Equals(value.Word, with.Word, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A price needs no currency to be the same, 19 is 19 %, and nothing of anything is 0. Any other unit that was not typed is an open question.</summary>
+    private static bool? HasSameUnit(Amount value, Amount with, bool isNumber)
+    {
+        var (text, typed) = (value.Text, with.Text);
+        var unit = text.Unit.Length > 0 ? text : typed;
+        if (text.Unit == typed.Unit || (text.FitsUnitOf(typed) && (isNumber || value.Number == 0 || unit.IsMoney || unit.Unit == "%")))
+        {
+            return true;
+        }
+
+        return typed.Unit.Length == 0 ? null : false;
     }
 
     /// <summary>00042 and 01.1, but not 0,50.</summary>

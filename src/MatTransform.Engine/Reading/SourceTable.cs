@@ -274,7 +274,7 @@ public sealed class SourceTable : IDisposable
 
         var articles = _articles.Where(i => IsFilled(row, i)).ToList();
         return articles.Count > 0 ? articles.TrueForAll(row.FromAbove.ContainsKey) && articles.Exists(i => _numbers.Contains(i) || CellTypes.CouldBeArticle(row.Cells[i].AsText()))
-            : _articles.Count == 0 && row.FromAbove.ContainsKey(0) && IsFilled(row, 0) && !Columns[0].HoldsCodes && CellTypes.Of(row.Cells[0]) == CellType.Code;
+            : _articles.Count == 0 && row.FromAbove.ContainsKey(0) && IsFilled(row, 0) && !Columns[0].Scout.HoldsCodes && CellTypes.Of(row.Cells[0]) == CellType.Code;
     }
 
     private static bool IsFilled(RawRow row, int i) => i < row.Cells.Length && !row.Cells[i].IsBlank;
@@ -316,7 +316,7 @@ public sealed class SourceTable : IDisposable
 
     private static (IReadOnlyList<SourceColumn> Columns, int[] Places) Name(List<ColumnScout> scouts, bool noHeader, NumberStyle usual)
     {
-        var file = FileStyle.Vote([], unused: [.. scouts.Where(scout => !scout.HoldsCodes).Select(scout => scout.Style)], texts: [], usual);
+        var file = FileStyle.Vote([.. scouts.Select(scout => (scout.Style, scout.VoiceFor(Voice.Unused)))], usual);
         var columns = new List<SourceColumn>();
         var places = new List<int>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

@@ -9,7 +9,10 @@ public sealed record ReadNumber(NumberStyle Style) : Step
         value.NumberBehind is { } number ? Value.Of(number) : value.Kind == ValueKind.Text ? NumberReader.Read(value.AsText(), Style) : value;
 }
 
-/// <summary>Takes the first number out of a text: 10 out of "10 Stk.". "10 500 ml" is a problem, because it may be one number or two.</summary>
+/// <summary>
+/// Takes the first number out of a text: 10 out of "10 Stk.". "10 500 ml" is a problem, because it may be one number or two. The unit is gone after that, so a price with
+/// another one than the rest of the column has the hint <see cref="ProblemCode.OtherUnit"/>.
+/// </summary>
 public sealed record FirstNumber : Step
 {
     internal override Outcome Apply(Value value, StepContext context)
@@ -25,8 +28,18 @@ public sealed record FirstNumber : Step
         }
 
         var text = value.AsText();
-        var number = NumberReader.First(text, out var unclear);
-        return number is null || unclear ? Outcome.Bad(unclear ? ProblemCode.NumberUnclear : ProblemCode.NotANumber, text.Trim()) : context.ReadNumber(number);
+        var found = NumberInText.Find(text);
+        if (found is not { Unclear: false } number)
+        {
+            return Outcome.Bad(found is null ? ProblemCode.NotANumber : ProblemCode.NumberUnclear, text.Trim());
+        }
+
+        if (context.IsOtherUnit(number))
+        {
+            context.Hint(ProblemCode.OtherUnit, text);
+        }
+
+        return context.ReadNumber(number.Number);
     }
 }
 
@@ -104,6 +117,6 @@ public sealed record ReadYesNo : Step
         }
 
         context.YesNoWanted = true;
-        return YesNoReader.Read(value, context.Typed ? NumberStyle.German : context.Style.Numbers);
+        return YesNoReader.Read(value, context.Written.Numbers);
     }
 }

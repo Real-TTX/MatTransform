@@ -35,6 +35,10 @@ public sealed class StepTests
         { "😀 Rohr", new CutOff(Side.Start, 1), " Rohr" },
         { "0,00", new EmptyWhen("0"), "" },
         { "0", new EmptyWhen("0,00"), "" },
+        { "0 Stk", new EmptyWhen("0"), "" },
+        { "10 Stk", new EmptyWhen("10"), "10 Stk" },
+        { "19 %", new Translate([new WordPair("19", "voll")]), "voll" },
+        { "4711.01", new RemoveText("."), "471101" },
         { "12,5", new Translate([new WordPair("12.50", "A")]), "A" },
         { "0815", new EmptyWhen("815"), "0815" },
         { "00042", new Translate([new WordPair("42", "A")]), "00042" },
@@ -61,8 +65,13 @@ public sealed class StepTests
         { "12.50", [new ReadNumber(NumberStyle.English)], "12.5" },
         { "", [new FixedValue("19,5")], "19.5" },
         { "", [new FixedValue("19.5")], "19.5" },
+        { "", [new FixedValue("1.250")], "1250" },
+        { "", [new FixedValue("1,250")], "1.25" },
         { "Ja", [new ReadYesNo()], "1" },
         { "1.450", [new ReplaceText(".", ",")], "1.45" }, // a column that was taken for a German one
+        { "1.249,50", [new ReplaceText(".", ",")], "1249.5" },
+        { "12,50", [new RemoveText(",")], "12.5" },
+        { "12,50", [new RemoveText(","), new Calculate(Calculation.Times, 2)], "25" },
     };
 
     [Theory]
@@ -155,6 +164,15 @@ public sealed class StepTests
         };
         using var table = Make.Csv("v;w\n2,49 €;x");
         Assert.Equal(["2.5"], Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = [new SavedSteps("Preis")] }] }, library, Make.Field("f", FieldType.Number)).Lines());
+
+        // another column counts for a price as well, however the profile comes to it
+        using var other = Make.Csv("Nr;Aktion;Liste\nA1;;1,250.50 USD per piece net\nA2;;980.00 USD per piece net");
+        Step[] steps = [new WhenEmptyColumn("Liste"), new FirstNumber()];
+        var saved = new RuleLibrary { Steps = new Dictionary<string, IReadOnlyList<Step>> { ["Ersatz"] = steps } };
+        foreach (var own in new[] { steps, [new SavedSteps("Ersatz")] })
+        {
+            Assert.Equal(["1250.5", "980"], Make.Run(other, new Profile { Fields = [new("f", "Aktion") { Steps = own }] }, saved, Make.Field("f", FieldType.Money)).Lines());
+        }
 
         var circle = Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = [new SavedSteps("Kreis")] }] }, library, Make.Field("f"));
         Assert.Equal(["Kreis"], circle.MissingRules);

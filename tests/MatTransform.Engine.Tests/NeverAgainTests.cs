@@ -86,6 +86,53 @@ public sealed class NeverAgainTests
         Assert.Equal((ProblemCode.EnglishNumber, 1, "14.50"), (finding.Code, finding.Rows, finding.Example));
     }
 
+    /// <summary>The recipe for German lists, on a cell or a whole file the supplier has written the other way.</summary>
+    [Theory]
+    [InlineData("1.249,50;12,50;1.250", "1249.5 12.5 1250", null)]
+    [InlineData("1.249,50;12,50;14.90", "1249.5 12.5", ProblemCode.EnglishNumber)]
+    [InlineData("1249.50;12.50;14.90", "1249.5 12.5 14.9", null)]
+    public void Taking_the_points_away_makes_no_price_a_hundred_times_higher(string cells, string expected, ProblemCode? problem)
+    {
+        using var table = Make.Csv("v;w\n" + string.Concat(cells.Split(';').Select(cell => $"{cell};x\n")));
+        foreach (Step[] steps in new Step[][] { [new RemoveText("."), new ReplaceText(",", ".")], [new ReplaceText(".", "")] })
+        {
+            var run = Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = steps }] }, null, Make.Field("f", FieldType.Money));
+            Assert.Equal(expected.Split(' '), run.Rows().Where(row => !row.HeldBack).Select(row => row.Values[0].AsText()));
+            Assert.Equal(problem is null ? [] : [problem.Value], run.Codes());
+        }
+    }
+
+    /// <summary>12,45 are two categories, 36,5 is a shoe and 1.10 a group. They do not say how prices are written, so 1,250 stays a doubt and no rule takes the row for a cheap one.</summary>
+    [Theory]
+    [InlineData("related_ids", "12,45")]
+    [InlineData("sizes", "36,5")]
+    [InlineData("Schuhgröße", "36,5")]
+    [InlineData("name", "Rohr")]
+    public void Ids_and_sizes_do_not_say_what_a_price_is(string name, string cell)
+    {
+        using var table = Make.Json($$"""[{"sku":"A1","price":"1,250","{{name}}":"{{cell}}"},{"sku":"A2","price":"980","{{name}}":"7"}]""");
+        var profile = new Profile { RowRules = [new DropWhen(new Condition("price", Comparison.IsLess, "5"))] };
+        var run = Make.Run(table, profile, null, Make.Field("sku"), Make.Field("price", FieldType.Money));
+        Assert.Equal(["A1|1250", "A2|980"], run.Lines());
+        Assert.Equal([ProblemCode.NotComparable, ProblemCode.NumberUnsure], run.Codes());
+    }
+
+    /// <summary>Who types 19 wants 19 % as well, and 0 pieces are 0. Without this the articles are gone and no one knows.</summary>
+    [Theory]
+    [InlineData("19", "A1 A2", 0)]
+    [InlineData("19 %", "A1 A2", 0)]
+    [InlineData("0", "A3 A4", 0)]
+    [InlineData("10", "A5 A6", 1)] // ten pieces may be meant or not, so the row stays and is named
+    [InlineData("10 Stück", "A5", 0)]
+    [InlineData("7", "", 0)]
+    public void A_number_without_its_unit_loses_no_row(string value, string kept, int named)
+    {
+        using var table = Make.Csv("Nr;Wert\nA1;19\nA2;19 %\nA3;0 Stk\nA4;0,00 €\nA5;10 Stk\nA6;10\nA7;20 kg");
+        var run = Make.Run(table, new Profile { RowRules = [new KeepWhen(new Condition("Wert", Comparison.Is, value))] }, null, Make.Field("Nr"));
+        Assert.Equal(kept.Split(' ', StringSplitOptions.RemoveEmptyEntries), run.Lines());
+        Assert.Equal(named, run.Check().Findings.Where(finding => finding.Code == ProblemCode.NotComparable).Sum(finding => finding.Rows));
+    }
+
     [Fact]
     public void No_rule_swaps_day_and_month()
     {

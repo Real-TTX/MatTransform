@@ -186,6 +186,10 @@ public sealed class RowRuleTests
         var berlin = Make.Run(table, new Profile { TimeZone = "Europe/Berlin", RowRules = [rule], ResultRules = [rule] }, null, fields);
         Assert.Equal((0, 0), (berlin.Check().Dropped, berlin.Codes().Length));
 
+        // the text is the same in every zone
+        var text = Make.Run(table, new Profile { RowRules = [new DropWhen(new Condition("ab", Comparison.Contains, "2026"))] }, null, Make.Field("nr"));
+        Assert.Equal((1, 0), (text.Check().Dropped, text.Codes().Length));
+
         (ProblemCode, Stage, int) Only(Profile profile)
         {
             var report = Make.Run(table, profile, null, fields).Check();
