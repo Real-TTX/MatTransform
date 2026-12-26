@@ -16,6 +16,7 @@
     <ProjectReference Include="../MatTransform.Core/MatTransform.Core.csproj" />
     <ProjectReference Include="../MatTransform.Infrastructure/MatTransform.Infrastructure.csproj" />
     <ProjectReference Include="../../lib/MatUi/MatUi.csproj" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
   </ItemGroup>
 
   <ItemGroup>

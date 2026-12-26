@@ -35,7 +35,7 @@ public sealed class SettingTests(TestApp app) : IClassFixture<TestApp>
     {
         var admin = await app.AddPersonAsync("Refuse" + Guid.NewGuid().ToString("N")[..6], AppRole.Administrator);
         var refused = await Assert.ThrowsAsync<RuleException>(() => SaveAsync(admin, url));
-        Assert.Equal(("Rule.Url", "Url"), (refused.Key, refused.Field));
+        Assert.Equal(("Rule.Url", "Address"), (refused.Key, refused.Field));
     }
 
     [DbFact]

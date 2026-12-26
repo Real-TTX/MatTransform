@@ -30,7 +30,7 @@ public static class Limits
     /// <summary>Mails somebody may ask for from one address in a minute, without being signed in.</summary>
     public const int MailsAMinute = 6;
 
-    /// <summary>Links for a new password that go to one account in an hour. So long such a link lasts, too.</summary>
+    /// <summary>Links for a new password that go to one account in an hour, which is as long as each of them lasts.</summary>
     public const int LinksAnHour = 3;
 
     /// <summary>How long an invitation lasts.</summary>

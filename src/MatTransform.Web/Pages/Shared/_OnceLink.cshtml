@@ -1,0 +1,11 @@
+@model OnceLink
+@* A link that nobody can look up again: it stands here once, ready to be copied. *@
+<section class="mat-card tf-once" aria-label="@Model.Text">
+  <div class="mat-card__body mat-stack">
+    <p>@Model.Text</p>
+    <div class="tf-copy">
+      <input class="mat-input mat-mono" id="once-link" value="@Model.Url" readonly aria-label="@T["OnceLink.Label"]" />
+      <button type="button" class="mat-btn mat-btn--secondary" data-copy="#once-link">@UiHtml.Icon("copy")<span>@T["Page.Copy"]</span></button>
+    </div>
+  </div>
+</section>

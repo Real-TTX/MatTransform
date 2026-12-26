@@ -1,0 +1,20 @@
+@page "/login/code"
+@model CodeModel
+@{
+  Layout = "_LayoutPublic";
+  ViewData["Title"] = T["Code.Title"];
+  ViewData["Sub"] = Model.Recovery ? T["Code.Recovery.Sub"] : T["Code.Sub"];
+}
+<form class="mat-form" method="post" action="@Model.Here(Model.Recovery)" novalidate asp-antiforgery="true">
+  <partial name="_MatFormSummary" model="ViewData.ModelState" />
+  @if (Model.Recovery)
+  {
+    <mat-field name="Code" label="@T["Code.Recovery"]" required mono autofocus="true" maxlength="20" autocomplete="off" msg-required="@T["Code.Required"]" />
+  }
+  else
+  {
+    <mat-field name="Code" kind="otp" label="@T["Code.Label"]" required autofocus="true" picker="submit" msg-required="@T["Code.Required"]" />
+  }
+  <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("login")<span>@T["Login.Submit"]</span></button>
+</form>
+<p class="tf-auth-more"><a href="@Model.Here(!Model.Recovery)">@(Model.Recovery ? T["Code.ToApp"] : T["Code.ToRecovery"])</a><a href="/login">@T["Forgot.Back"]</a></p>

@@ -20,7 +20,7 @@ public sealed partial class PageTests
 
     [Fact]
     public void Only_these_pages_are_open_to_everybody() =>
-        Assert.Equal(["/error", "/language", "/login", "/logout", "/register"], Built.Pages.Where(page => page.Model.GetCustomAttribute<OpenToAllAttribute>() is not null).Select(page => page.Address).Order());
+        Assert.Equal(["/error", "/forgot", "/invitation/{token}", "/language", "/login", "/logout", "/register", "/reset"], Built.Pages.Where(page => page.Model.GetCustomAttribute<OpenToAllAttribute>() is not null).Select(page => page.Address).Order());
 
     [Fact]
     public void No_page_brings_a_script_or_a_style_of_its_own()

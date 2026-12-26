@@ -10,3 +10,7 @@ public sealed record EmailField(string? Value, bool Focus, string Autocomplete, 
 /// <param name="Label">What stands above the field; nothing means "Password".</param>
 /// <param name="Required">What the message says when it is empty.</param>
 public sealed record PasswordField(bool New, bool Focus, string Name = "Password", string? Label = null, string? Required = null);
+
+/// <summary>A link that is shown once, for handing it over.</summary>
+/// <param name="Text">What to do with it.</param>
+public sealed record OnceLink(string Text, string Url);

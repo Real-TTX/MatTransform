@@ -16,6 +16,9 @@ public abstract class AccessAttribute : Attribute;
 /// <summary>Everybody, signed in or not.</summary>
 public sealed class OpenToAllAttribute : AccessAttribute;
 
+/// <summary>Only whoever has typed the right password and still owes the code.</summary>
+public sealed class HalfSignedInAttribute : AccessAttribute;
+
 /// <summary>Everybody who is signed in.</summary>
 public sealed class SignedInAttribute : AccessAttribute;
 
@@ -92,14 +95,16 @@ public sealed class AccessFilter(Visitor visitor, SessionService sessions, Sessi
 
         var access = page.ModelTypeInfo?.GetCustomAttribute<AccessAttribute>() ?? throw new InvalidOperationException($"The page {page.ViewEnginePath} does not say who may open it.");
         return access is OpenToAllAttribute ? null
+            : access is HalfSignedInAttribute ? (visitor.Half is null ? new LocalRedirectResult(visitor.Session is null ? "/login" : "/") : null)
             : visitor.Person is not { } person ? SignIn(request)
             : access is NeedsAttribute needs && !person.Can(needs.Right) ? new StatusCodeResult(StatusCodes.Status403Forbidden)
             : null;
     }
 
-    private static LocalRedirectResult SignIn(HttpRequest request)
+    private LocalRedirectResult SignIn(HttpRequest request)
     {
         var from = request.Path + request.QueryString.ToString();
-        return new LocalRedirectResult(HttpMethods.IsGet(request.Method) && from != "/" ? "/login?returnUrl=" + Uri.EscapeDataString(from) : "/login");
+        var page = visitor.Half is null ? "/login" : "/login/code";
+        return new LocalRedirectResult(HttpMethods.IsGet(request.Method) && from != "/" ? $"{page}?returnUrl={Uri.EscapeDataString(from)}" : page);
     }
 }

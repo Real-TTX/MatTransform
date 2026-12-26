@@ -1,0 +1,21 @@
+@page "/reset"
+@model ResetModel
+@{
+  Layout = "_LayoutPublic";
+  ViewData["Title"] = T["Reset.Title"];
+  ViewData["Sub"] = Model.Works ? T["Reset.Sub"] : null;
+}
+@if (Model.Works)
+{
+  <form class="mat-form" method="post" action="/reset" novalidate asp-antiforgery="true">
+    <partial name="_MatFormSummary" model="ViewData.ModelState" />
+    <input type="hidden" name="Token" value="@Model.Token" />
+    <partial name="_Password" model="@(new PasswordField(New: true, true, Label: T["Password.New"], Required: T["Password.New.Required"]))" />
+    <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("key")<span>@T["Password.Save"]</span></button>
+  </form>
+}
+else
+{
+  <div class="mat-alert mat-alert--warning" role="status">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Reset.Old"]</div></div>
+  <a class="mat-btn mat-btn--primary mat-btn--block" href="/forgot">@T["Reset.Again"]</a>
+}

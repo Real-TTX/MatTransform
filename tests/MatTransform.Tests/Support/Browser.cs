@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace MatTransform.Tests.Support;
 
-/// <summary>What came back. <see cref="Location"/> is where the browser is sent.</summary>
-internal sealed record Answer(HttpStatusCode Status, string? Location, string Html, HttpResponseHeaders Headers)
+/// <summary>What came back. <see cref="Location"/> is where the browser is sent, <see cref="File"/> the name under which it saves what comes.</summary>
+internal sealed record Answer(HttpStatusCode Status, string? Location, string Html, HttpResponseHeaders Headers, string? File)
 {
     /// <summary>What somebody reads, without the tags.</summary>
     public string Text => Browser.Plain(Html);
@@ -18,6 +18,9 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
 
     public static Uri Home { get; } = new("http://localhost/");
 
+    /// <summary>The name of the server that every request claims. Anybody can write there what he likes.</summary>
+    public string? Host { get; set; }
+
     public string? Cookie(string name) => cookies.GetCookies(Home)[name]?.Value;
 
     public void SetCookie(string name, string value) => cookies.Add(Home, new Cookie(name, value));
@@ -25,6 +28,7 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     public async Task<Answer> GetAsync(string path, params (string Name, string Value)[] headers)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+        request.Headers.Host = Host;
         foreach (var (name, value) in headers)
         {
             request.Headers.Add(name, value);
@@ -41,6 +45,7 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     public async Task<Answer> PostFromAsync(string? address, string path, params (string Name, string Value)[] fields)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = new FormUrlEncodedContent(fields.Select(field => KeyValuePair.Create(field.Name, field.Value))) };
+        request.Headers.Host = Host;
         if (address is not null)
         {
             request.Headers.Add("X-Forwarded-For", address);
@@ -96,7 +101,7 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
         .ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value), StringComparer.Ordinal);
 
     private static async Task<Answer> ReadAsync(HttpResponseMessage response) =>
-        new(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync(), response.Headers);
+        new(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync(), response.Headers, response.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
 
     [GeneratedRegex("<form[ >].*?</form>", RegexOptions.Singleline)]
     private static partial Regex Form();

@@ -1,4 +1,5 @@
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Rights;
 
 namespace MatTransform.Web.Infrastructure;
 
@@ -10,14 +11,24 @@ public sealed record MenuItem(string Icon, string Text, string Url)
     public bool Holds(string path) => path == Url || path.StartsWith(Url + "/", StringComparison.Ordinal);
 }
 
+/// <summary>Entries that belong together.</summary>
+/// <param name="Title">What stands above them; the first group needs nothing.</param>
+public sealed record MenuGroup(string? Title, IReadOnlyList<MenuItem> Items);
+
 /// <summary>The menu: only what exists and what the person may use.</summary>
-public sealed record Menu(IReadOnlyList<MenuItem> Items)
+public sealed record Menu(IReadOnlyList<MenuGroup> Groups)
 {
-    public MenuItem? Active(string path) => Items.Where(item => item.Holds(path)).MaxBy(item => item.Url.Length);
+    public MenuItem? Active(string path) => Groups.SelectMany(group => group.Items).Where(item => item.Holds(path)).MaxBy(item => item.Url.Length);
 
     public static Menu For(Person person)
     {
         ArgumentNullException.ThrowIfNull(person);
-        return new Menu([new("home", PageTexts.Get("Nav.Home"), "/")]);
+        var groups = new List<MenuGroup> { new(null, [new("home", PageTexts.Get("Nav.Home"), "/")]) };
+        if (person.Can(Right.Manage))
+        {
+            groups.Add(new(PageTexts.Get("Nav.Manage"), [new("settings", PageTexts.Get("Nav.Settings"), "/settings")]));
+        }
+
+        return new Menu(groups);
     }
 }

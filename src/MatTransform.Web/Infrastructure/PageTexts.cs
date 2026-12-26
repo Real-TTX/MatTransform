@@ -14,6 +14,15 @@ public sealed class PageTexts
     /// <summary>Like "Samstag, 26. Dezember 2026".</summary>
     public string Day(DateTime local) => local.ToString(Language == Languages.German ? "dddd, d. MMMM yyyy" : "dddd, d MMMM yyyy", CultureInfo.CurrentUICulture);
 
+    /// <summary>A number with its word: the key ends in <c>.One</c> for a single one.</summary>
+    public string Count(int number, string key) => Get(number == 1 ? key + ".One" : key, UiHtml.Number(number));
+
+    /// <summary>A day in a sentence or a list, like "Heute" or "2. Jan. 2027".</summary>
+    public string Date(DateTime time) => UiDates.DayHeading(time);
+
+    /// <summary>With the time, like "Heute, 08:12".</summary>
+    public string At(DateTime time) => $"{UiDates.DayHeading(time)}, {UiDates.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture)}";
+
     /// <summary>How long ago.</summary>
     public string Ago(DateTime time) => UiDates.Ago(time);
 }

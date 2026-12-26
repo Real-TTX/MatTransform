@@ -50,7 +50,8 @@ internal static class PageSetup
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy(RateLimits.SignIn, RateLimits.PerAddress);
+            options.AddPolicy(RateLimits.SignIn, RateLimits.PerAddress(Limits.SignInsAMinute));
+            options.AddPolicy(RateLimits.Mail, RateLimits.PerAddress(Limits.MailsAMinute));
         });
     }
 }

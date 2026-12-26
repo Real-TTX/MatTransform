@@ -1,0 +1,38 @@
+@page "/settings/log"
+@model IndexModel
+@{
+  Layout = "_LayoutSettings";
+  ViewData["Title"] = T["LogPage.Title"];
+}
+<div class="tf-bar">
+  <div class="mat-seg tf-seg" role="group" aria-label="@T["LogPage.Show"]">
+    @foreach (var filter in Enum.GetValues<LogFilter>())
+    {
+      <a class="mat-seg__btn @(filter == Model.Show ? "is-active" : "")" href="@IndexModel.Address(filter)" aria-current="@(filter == Model.Show ? "true" : null)">@T["LogPage." + filter]</a>
+    }
+  </div>
+  @if (Model.Lines.Total > 0)
+  {
+    <a class="mat-btn mat-btn--secondary" href="/settings/log/file?show=@Model.Show" download>@UiHtml.Icon("download")<span>@T["LogPage.Download"]</span></a>
+  }
+</div>
+@if (Model.Lines.Rows.Count == 0)
+{
+  <div class="mat-card"><partial name="_MatEmpty" model="@(new EmptyStateModel(Model.Show == LogFilter.Problems ? "check-circle" : "list", T["LogPage.Empty"], "", true))" /></div>
+}
+else
+{
+  <ul class="mat-itemlist mat-itemlist--inset">
+    @foreach (var line in Model.Lines.Rows)
+    {
+      var (tile, icon) = IndexModel.Look(line.Level);
+      <li class="mat-item mat-item--wrap">
+        <div class="mat-item__main">
+          <span class="mat-item__lead"><span class="mat-item__tile @tile" role="img" aria-label="@T["LogLevel." + line.Level]">@UiHtml.Icon(icon)</span></span>
+          <span class="mat-item__body"><span class="mat-item__title">@line.Text</span><span class="mat-item__text">@T.At(line.At) · @(line.Who ?? "MatTransform")</span></span>
+        </div>
+      </li>
+    }
+  </ul>
+  <partial name="_MatPager" model="Model.Pager" />
+}

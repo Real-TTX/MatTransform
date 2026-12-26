@@ -35,6 +35,7 @@ public sealed partial class TextTests
         ["Role.*"] = Enum.GetNames<AppRole>,
         ["RoleName.*"] = Enum.GetNames<AppRole>,
         ["Log.*"] = Enum.GetNames<LogAction>,
+        ["LogPage.*"] = Enum.GetNames<LogFilter>,
         ["LogLevel.*"] = Enum.GetNames<Severity>,
         ["Mail.*.Subject"] = Enum.GetNames<MailKind>,
         ["Mail.*.Text"] = Enum.GetNames<MailKind>,

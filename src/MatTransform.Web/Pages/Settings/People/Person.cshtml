@@ -1,0 +1,65 @@
+@page "/settings/people/{id:long}"
+@model PersonModel
+@{
+  var view = Model.View;
+  ViewData["Title"] = view.Name;
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Settings"], "/settings"), new(T["People.Title"], "/settings/people") };
+  ViewData["Narrow"] = true;
+  var seen = view.LastSeenAt is { } at ? T.Ago(at) : T["People.Never"];
+}
+@if (view.Own)
+{
+  <div class="mat-alert mat-alert--info" role="status">@UiHtml.Icon("info")<div class="mat-alert__body">@T["People.Own"]</div></div>
+  <div class="mat-card">
+    <div class="mat-card__body">
+      <dl class="mat-kv">
+        <dt>@T["Email.Label"]</dt><dd>@view.Email</dd>
+        <dt>@T["Account.Role"]</dt><dd>@T["Role." + view.Role]</dd>
+      </dl>
+    </div>
+  </div>
+  <div class="mat-btn-row"><a class="mat-btn mat-btn--secondary" href="/account">@UiHtml.Icon("user")<span>@T["Nav.Account"]</span></a><a class="mat-btn mat-btn--ghost" href="/settings/people">@UiHtml.Icon("back")<span>@T["Page.Back"]</span></a></div>
+}
+else
+{
+  if (Model.Link is { } link)
+  {
+    <partial name="_OnceLink" model="link" />
+  }
+  <form class="mat-form" method="post" action="/settings/people/@view.Id?handler=Save" novalidate asp-antiforgery="true">
+    <partial name="_MatFormSummary" model="ViewData.ModelState" />
+    <input type="hidden" name="Version" value="@view.Version" />
+    <div class="mat-card">
+      <div class="mat-card__body mat-form">
+        <partial name="_PersonFields" model="@(new PersonFields(Model.Name, Model.Email, Model.Role, Model.FocusOn()))" />
+        <mat-field name="Disabled" kind="check" label="@T["People.Block"]" value="@Model.Disabled" />
+      </div>
+    </div>
+    <mat-buttons save="@T["Page.Save"]" back="/settings/people">
+      <span class="mat-btn-row__spacer"></span>
+      <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="/settings/people/@view.Id?handler=Delete" aria-label="@T["People.Delete"]" data-tip="@T["People.Delete"]" data-confirm-title="@T["People.Delete.Ask", view.Name]" data-confirm="@T["People.Delete.Then"]" data-confirm-ok="@T["People.Delete"]">@UiHtml.Icon("trash")<span>@T["People.Delete"]</span></button>
+    </mat-buttons>
+  </form>
+  <section class="mat-section">
+    <h2 class="tf-section">@T["People.SignIn"]</h2>
+    <div class="mat-card">
+      <div class="mat-card__body mat-form">
+        <div class="tf-line"><div><span class="mat-label">@T["People.LastSeen"]</span><span>@seen</span></div></div>
+        @if (!view.Disabled)
+        {
+          <form class="tf-line" method="post" action="/settings/people/@view.Id?handler=NewPassword" asp-antiforgery="true">
+            <div><span class="mat-label">@T["Password.Label"]</span><span>@T["People.NewPassword.Text"]</span></div>
+            <button type="submit" class="mat-btn mat-btn--secondary">@UiHtml.Icon("key")<span>@T["Password.New"]</span></button>
+          </form>
+        }
+        @if (view.TwoFactor)
+        {
+          <form class="tf-line" method="post" action="/settings/people/@view.Id?handler=RemoveTwoFactor" asp-antiforgery="true">
+            <div><span class="mat-label">@T["TwoFactor.Title"]</span><span>@T["TwoFactor.On"]</span></div>
+            <button type="submit" class="mat-btn mat-btn--secondary" aria-label="@T["People.RemoveTwoFactor"]" data-confirm-title="@T["People.RemoveTwoFactor.Ask"]" data-confirm="@T["People.RemoveTwoFactor.Then", view.Name]" data-confirm-ok="@T["People.Delete"]" data-confirm-danger>@UiHtml.Icon("smartphone")<span>@T["People.Delete"]</span></button>
+          </form>
+        }
+      </div>
+    </div>
+  </section>
+}

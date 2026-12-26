@@ -21,9 +21,16 @@
 
     <nav class="mat-nav__scroll" aria-label="@T["Shell.Menu"]">
       <ul class="mat-nav__list">
-        @foreach (var item in menu.Items)
+        @foreach (var group in menu.Groups)
         {
-          <li><a class="mat-nav__item @(item == active ? "is-active" : "")" href="@item.Url" aria-current="@(item == active ? "page" : null)">@UiHtml.Icon(item.Icon)<span>@item.Text</span></a></li>
+          if (group.Title is not null)
+          {
+            <li class="mat-nav__group" role="presentation">@group.Title</li>
+          }
+          foreach (var item in group.Items)
+          {
+            <li><a class="mat-nav__item @(item == active ? "is-active" : "")" href="@item.Url" aria-current="@(item == active ? "page" : null)">@UiHtml.Icon(item.Icon)<span>@item.Text</span></a></li>
+          }
         }
       </ul>
     </nav>

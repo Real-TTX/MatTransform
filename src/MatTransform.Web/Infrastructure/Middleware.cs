@@ -37,7 +37,8 @@ public sealed class SessionMiddleware(RequestDelegate next, SessionCookie cookie
         if (visitor.Session is null && !nobody && cookie.Read(context.Request) is { } token)
         {
             visitor.Session = await sessions.FindAsync(token, context.RequestAborted);
-            if (visitor.Session is null)
+            visitor.Half = visitor.Session is null ? await sessions.FindHalfAsync(token, context.RequestAborted) : null;
+            if (visitor.Session is null && visitor.Half is null)
             {
                 cookie.Delete(context.Response);
             }
@@ -56,7 +57,7 @@ public sealed class LanguageMiddleware(RequestDelegate next, SessionCookie cooki
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(visitor);
-        var language = visitor.Person?.Language ?? cookie.ReadLanguage(context.Request) ?? OfBrowser(context.Request);
+        var language = visitor.Person?.Language ?? visitor.Half?.Language ?? cookie.ReadLanguage(context.Request) ?? OfBrowser(context.Request);
         CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(Languages.Read(language));
         return next(context);
     }

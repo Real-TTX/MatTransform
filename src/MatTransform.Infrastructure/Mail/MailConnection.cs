@@ -98,7 +98,7 @@ public sealed class MailConnection(AppDbContext db, FixedSettings variables, IMa
         var user = string.IsNullOrWhiteSpace(input.User) ? null : input.User.Trim();
         if (user?.Length > Limits.MailUser)
         {
-            throw new RuleException("Rule.TooLong", "User", Limits.MailUser);
+            throw new RuleException("Rule.TooLong", "UserName", Limits.MailUser);
         }
 
         var password = user is null ? null : string.IsNullOrEmpty(input.Password) ? before?.Password : input.Password;

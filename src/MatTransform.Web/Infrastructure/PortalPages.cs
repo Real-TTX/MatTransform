@@ -1,4 +1,5 @@
 using MatTransform.Core.Accounts;
+using MatTransform.Infrastructure.Accounts;
 
 namespace MatTransform.Web.Infrastructure;
 
@@ -38,6 +39,36 @@ public abstract class PortalPage : UiPageModel
         }
 
         return false;
+    }
+}
+
+/// <summary>A page that signs somebody in or out.</summary>
+public abstract class SignInPage(SessionService sessions, SessionCookie cookie) : PortalPage
+{
+    /// <summary>Goes on with a new session.</summary>
+    protected async Task EnterAsync(string token, bool persistent = false)
+    {
+        await EndAsync(); // its cookie is about to go, and nobody could sign out of it any more
+        cookie.Write(Response, token, persistent);
+    }
+
+    /// <summary>Signs out in this browser.</summary>
+    protected async Task LeaveAsync()
+    {
+        await EndAsync();
+        cookie.Delete(Response);
+    }
+
+    private async Task EndAsync()
+    {
+        if (Visitor.Session is { } session)
+        {
+            await sessions.EndAsync(session.Person, session.Id, Ct);
+        }
+        else if (Visitor.Half is { } half)
+        {
+            await sessions.EndAsync(half, Ct);
+        }
     }
 }
 

@@ -18,6 +18,9 @@
 .tf-link-btn[aria-current] { font-weight: 600; color: var(--mat-text); }
 @media (pointer: coarse) { .tf-link-btn { padding: 12px 8px; margin: -12px -8px; } } /* 44 px for the finger, the look stays */
 
+.tf-auth-more { display: flex; flex-direction: column; align-items: center; gap: var(--mat-space-2); margin: 0; }
+@media (pointer: coarse) { .tf-auth-more { gap: 0; margin-block: -12px; } .tf-auth-more a { padding: 12px 8px; } }
+
 /* ---- the menu ---- */
 /* somebody's own name: up to two lines in the foot, all of it in the menu */
 .mat-user { gap: var(--mat-space-2); padding-inline: var(--mat-space-2); }
@@ -40,6 +43,40 @@
 .tf-seg [aria-pressed="true"] { background: var(--mat-accent-soft-strong); }
 .tf-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--mat-space-2); }
 
+.tf-warn { color: var(--mat-warning-text); font-size: var(--mat-fs-sm); }
+.tf-section { margin: 0; font-size: var(--mat-fs-lg); font-weight: 650; }
+
+/* a choice at the left and a button at the right */
+.tf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-3); }
+
+/* a field and the button that copies it */
+.tf-copy { display: flex; gap: var(--mat-space-2); }
+.tf-copy .mat-input { flex: 1; min-width: 0; text-overflow: ellipsis; }
+.tf-once { border-color: var(--mat-accent); }
+
+/* ---- the second factor ---- */
+.tf-setup { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--mat-space-6); }
+.tf-qr { width: 200px; height: 200px; border-radius: var(--mat-radius); image-rendering: pixelated; } /* black on white in the dark look too, otherwise some apps cannot read it */
+.tf-key { display: flex; align-items: center; gap: var(--mat-space-2); }
+.tf-key code { overflow-wrap: anywhere; }
+.tf-codes { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--mat-space-2) var(--mat-space-10); margin: 0; padding-left: 2.2em; font-size: var(--mat-fs-md); }
+.tf-codes li::marker { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
+@media (max-width: 600px) {
+  .tf-setup { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .tf-codes { column-gap: var(--mat-space-5); padding-left: 1.6em; }
+}
+
+/* ---- the settings ---- */
+.tf-settings { display: grid; gap: var(--mat-space-5); }
+.tf-settings__page { display: flex; flex-direction: column; gap: var(--mat-space-5); min-width: 0; }
+.tf-host { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: start; gap: var(--mat-space-4); }
+@media (min-width: 1000px) {
+  .tf-settings { grid-template-columns: 210px minmax(0, 1fr); align-items: start; gap: var(--mat-space-6); }
+}
+@media (max-width: 999px) { /* no room beside the page: the tabs lie above it as a row */
+  .tf-settings__tabs { flex-direction: row; padding-right: 0; border-right: 0; overflow-x: auto; }
+}
+
 /* The bar of the tabs scrolls sideways and would cut a ring around them, so it lies inside. */
 .mat-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--mat-accent); }
 
@@ -51,11 +88,15 @@
 .tf-line { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-4); }
 .tf-line > div { display: grid; gap: var(--mat-space-1); min-width: 0; overflow-wrap: anywhere; }
 
+.tf-roles .mat-checks { flex-direction: column; gap: var(--mat-space-1); } /* whole sentences: one below the other */
+
 /* small buttons: 44 px for the finger, the look stays */
 @media (pointer: coarse) {
   .mat-table__actions .mat-btn--sm { position: relative; }
   :is(.mat-input-icon__btn, .mat-table__actions .mat-btn--sm)::before { content: ""; position: absolute; inset: -4px; }
 }
+
+@media (pointer: coarse) and (min-width: 721px) { .tf-name a { position: relative; padding-block: 14px; margin-block: -14px; } } /* on a phone the whole card is the link */
 
 /* a message on the tinted page stands on a surface, otherwise its tint looks dirty */
 .mat-alert--danger { background: linear-gradient(var(--mat-danger-bg), var(--mat-danger-bg)), var(--mat-surface); }

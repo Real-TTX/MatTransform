@@ -1,0 +1,61 @@
+@page "/settings/people"
+@model IndexModel
+@{
+  Layout = "_LayoutSettings";
+  ViewData["Title"] = T["People.Title"];
+}
+@if (Model.Link is { } link)
+{
+  <partial name="_OnceLink" model="link" />
+}
+<div class="mat-list">
+  <partial name="_MatToolbar" model="Model.Toolbar" />
+  @if (Model.People.Rows.Count == 0)
+  {
+    <partial name="_MatEmpty" model="@(new EmptyStateModel("users", T["People.Nobody"], T["People.Nobody.Text"], false, ResetUrl: "/settings/people"))" />
+  }
+  else
+  {
+    <mat-table caption="@T["People.Title"]">
+      <thead><tr><th scope="col">@T["Account.Name"]</th><th scope="col">@T["Account.Role"]</th><th scope="col">@T["People.LastSeen"]</th><th scope="col"><span class="mat-sr-only">@T["Page.Actions"]</span></th></tr></thead>
+      <tbody>
+        @foreach (var line in Model.People.Rows)
+        {
+          <tr>
+            <td data-label="@T["Account.Name"]" class="mat-table__primary"><div class="mat-table__name"><span class="mat-avatar" aria-hidden="true">@UiHtml.Initials(PersonName.Plain(line.Name))</span><div><span class="tf-name"><a href="/settings/people/@line.Id">@line.Name</a>@if (line.Disabled) { <span class="mat-pill mat-pill--warn">@T["People.Blocked"]</span> }</span><small class="tf-sub">@line.Email</small></div></div></td>
+            <td data-label="@T["Account.Role"]" class="mat-table__keep-label">@T["Role." + line.Role]</td>
+            <td data-label="@T["People.LastSeen"]" class="mat-table__keep-label">@(line.LastSeenAt is { } seen ? T.Ago(seen) : T["People.Never"])</td>
+            <td data-label="@T["Page.Actions"]" class="mat-table__cell-actions"><div class="mat-table__actions"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/settings/people/@line.Id" aria-label="@T["People.Edit", line.Name]" data-tip="@T["Page.Edit"]">@UiHtml.Icon("edit")</a></div></td>
+          </tr>
+        }
+      </tbody>
+    </mat-table>
+  }
+  <partial name="_MatPager" model="Model.Pager" />
+  <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="/settings/people/invite">@UiHtml.Icon("plus")<span>@T["People.Invite"]</span></a></div>
+</div>
+@if (Model.Invitations.Count > 0)
+{
+  <section class="mat-section">
+    <h2 class="tf-section">@T["People.Invited"]</h2>
+    <mat-table caption="@T["People.Invited"]">
+      <thead><tr><th scope="col">@T["Email.Label"]</th><th scope="col">@T["Account.Role"]</th><th scope="col">@T["People.Until"]</th><th scope="col"><span class="mat-sr-only">@T["Page.Actions"]</span></th></tr></thead>
+      <tbody>
+        @foreach (var line in Model.Invitations)
+        {
+          <tr>
+            <td data-label="@T["Email.Label"]" class="mat-table__primary"><div class="mat-table__name"><span class="tf-kind" aria-hidden="true">@UiHtml.Icon("mail")</span><div><span class="tf-name">@line.Email</span><small class="tf-sub">@line.Name</small></div></div></td>
+            <td data-label="@T["Account.Role"]" class="mat-table__keep-label">@T["Role." + line.Role]</td>
+            <td data-label="@T["People.Until"]" class="mat-table__keep-label">@if (line.Expired) { <span class="mat-pill mat-pill--warn">@T["People.Expired"]</span> } else { @T.Date(line.ExpiresAt) }</td>
+            <td data-label="@T["Page.Actions"]" class="mat-table__cell-actions">
+              <div class="mat-table__actions">
+                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/settings/people/invite?again=@line.Id" aria-label="@T["People.Again.Of", line.Email]" data-tip="@T["People.Again"]">@UiHtml.Icon("refresh")</a>
+                <form method="post" action="/settings/people?handler=Withdraw" asp-antiforgery="true"><input type="hidden" name="id" value="@line.Id" /><button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" aria-label="@T["People.Withdraw.Of", line.Email]" data-tip="@T["People.Withdraw"]" data-confirm-title="@T["People.Withdraw.Ask"]" data-confirm="@T["People.Withdraw.Then", line.Email]" data-confirm-ok="@T["People.Withdraw"]" data-confirm-danger>@UiHtml.Icon("trash")</button></form>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </mat-table>
+  </section>
+}

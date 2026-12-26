@@ -1,0 +1,23 @@
+@page "/forgot"
+@model ForgotModel
+@{
+  Layout = "_LayoutPublic";
+  ViewData["Title"] = T["Forgot.Title"];
+  ViewData["Sub"] = Model.IsOpen && !Model.Sent ? T["Forgot.Sub"] : null;
+}
+@if (Model.Sent)
+{
+  <div class="mat-alert mat-alert--success" role="status">@UiHtml.Icon("mail")<div class="mat-alert__body">@T["Forgot.Sent"]</div></div>
+}
+else if (Model.IsOpen)
+{
+  <form class="mat-form" method="post" action="/forgot" novalidate asp-antiforgery="true">
+    <partial name="_Email" model="@(new EmailField(Model.Email, true, "username"))" />
+    <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("mail")<span>@T["Forgot.Submit"]</span></button>
+  </form>
+}
+else
+{
+  <div class="mat-alert mat-alert--info" role="status">@UiHtml.Icon("info")<div class="mat-alert__body">@T["Forgot.Closed"]</div></div>
+}
+<p class="tf-auth-more"><a href="/login">@T["Forgot.Back"]</a></p>

@@ -10,6 +10,9 @@ public sealed class Visitor
 
     public Person? Person => Session?.Person;
 
+    /// <summary>The password was right, and the code is still missing. Then nobody is signed in.</summary>
+    public HalfSession? Half { get; internal set; }
+
     /// <summary>The form that was sent belongs to somebody else, see <see cref="FormOwner"/>.</summary>
     internal bool HasFormOfAnother { get; set; }
 }

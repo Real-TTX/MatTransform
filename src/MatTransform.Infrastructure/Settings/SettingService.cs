@@ -36,7 +36,7 @@ public sealed class SettingService(AppDbContext db, FixedSettings variables, Log
             throw new ForbiddenException();
         }
 
-        var address = string.IsNullOrWhiteSpace(url) ? null : PublicAddress.TryRead(url, out var read) ? read : throw new RuleException("Rule.Url", "Url");
+        var address = string.IsNullOrWhiteSpace(url) ? null : PublicAddress.TryRead(url, out var read) ? read : throw new RuleException("Rule.Url", "Address");
         var setting = await db.Settings.SingleAsync(cancel);
         if (setting.PublicUrl != address)
         {

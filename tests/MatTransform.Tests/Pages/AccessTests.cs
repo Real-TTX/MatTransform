@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using MatTransform.Core.Rights;
 using MatTransform.Tests.Structure;
@@ -13,6 +14,7 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
     private const string Nobody = "nobody";
     private const int Ok = 200;
     private const int Away = 302;
+    private const int No = 403;
 
     /// <summary>What opening an address answers: signed out, then in the order of <see cref="AppRole"/>.</summary>
     private static readonly Dictionary<string, int[]> Table = new(StringComparer.Ordinal)
@@ -23,12 +25,26 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
         ["/account/email"] = [Away, Ok, Ok, Ok, Ok],
         ["/account/password"] = [Away, Ok, Ok, Ok, Ok],
         ["/account/sessions"] = [Away, Ok, Ok, Ok, Ok],
+        ["/account/two-factor"] = [Away, Ok, Ok, Ok, Ok],
         ["/account/theme"] = [Away, Away, Away, Away, Away],
         ["/error"] = [404, 404, 404, 404, 404], // there is nothing to see when nothing went wrong
+        ["/forgot"] = [Ok, Ok, Ok, Ok, Ok],
+        ["/invitation/{token}"] = [Ok, Ok, Ok, Ok, Ok],
         ["/language"] = [Away, Away, Away, Away, Away],
         ["/login"] = [Ok, Away, Away, Away, Away],
+        ["/login/code"] = [Away, Away, Away, Away, Away], // only between the password and the code
         ["/logout"] = [Away, Away, Away, Away, Away],
         ["/register"] = [Away, Away, Away, Away, Away],
+        ["/reset"] = [Ok, Ok, Ok, Ok, Ok],
+        ["/settings"] = [Away, No, No, No, Away],
+        ["/settings/connections"] = [Away, No, No, No, Ok],
+        ["/settings/connections/mail"] = [Away, No, No, No, Ok],
+        ["/settings/log"] = [Away, No, No, No, Ok],
+        ["/settings/log/file"] = [Away, No, No, No, Ok],
+        ["/settings/people"] = [Away, No, No, No, Ok],
+        ["/settings/people/{id:long}"] = [Away, No, No, No, Ok],
+        ["/settings/people/invite"] = [Away, No, No, No, Ok],
+        ["/settings/system"] = [Away, No, No, No, Ok],
     };
 
     [Fact]
@@ -38,12 +54,13 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
     public async Task Every_page_opens_only_for_the_roles_in_the_table()
     {
         var browsers = await EverybodyAsync();
+        var someone = await app.AddPersonAsync("Someone");
         var wrong = new List<string>();
         foreach (var (address, expected) in Table)
         {
             foreach (var ((who, browser), status) in browsers.Zip(expected))
             {
-                var answer = await browser.GetAsync(address);
+                var answer = await browser.GetAsync(Real(address, someone.Id));
                 if ((int)answer.Status != status)
                 {
                     wrong.Add($"{address} for {who}: {(int)answer.Status} instead of {status}");
@@ -60,13 +77,17 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
         var browsers = await EverybodyAsync();
         var open = Built.Pages.Where(page => page.Model.IsDefined(typeof(OpenToAllAttribute), true)).Select(page => page.Address).ToHashSet(StringComparer.Ordinal);
         var wrong = new List<string>();
-        foreach (var address in Table.Keys.Where(address => address != "/error"))
+        foreach (var (address, expected) in Table.Where(line => line.Key != "/error"))
         {
-            foreach (var (who, browser) in browsers)
+            foreach (var ((who, browser), status) in browsers.Zip(expected))
             {
-                var answer = await browser.PostAsync(address, ("Email", "a@example.com"));
+                var answer = await browser.PostAsync(Real(address, 1), ("Email", "a@example.com"));
                 var closed = who == Nobody && !open.Contains(address);
-                if (closed ? answer.Location != "/login" : answer.Status != HttpStatusCode.BadRequest)
+                var refused = address == "/login/code" && who != Nobody ? answer.Location == "/" // the filter comes first
+                    : status == No ? answer.Status == HttpStatusCode.Forbidden
+                    : closed ? answer.Location == "/login"
+                    : answer.Status == HttpStatusCode.BadRequest;
+                if (!refused)
                 {
                     wrong.Add($"{address} for {who}: {answer.Status} {answer.Location}");
                 }
@@ -102,6 +123,9 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal("/login?returnUrl=%2Faccount%2Fsessions%3Fx%3D1", (await stranger.GetAsync("/account/sessions?x=1")).Location);
         Assert.Equal("/login", (await stranger.GetAsync("/")).Location);
     }
+
+    /// <summary>The address with something in the places that stand for something.</summary>
+    private static string Real(string address, long id) => address.Replace("{id:long}", id.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{token}", "nothing", StringComparison.Ordinal);
 
     private async Task<IReadOnlyList<(string Who, Browser Browser)>> EverybodyAsync()
     {

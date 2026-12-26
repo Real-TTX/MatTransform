@@ -8,7 +8,7 @@ namespace MatTransform.Web.Pages.SignIn;
 /// <summary>The first account. It becomes the administrator, afterwards the page is closed.</summary>
 [OpenToAll]
 [EnableRateLimiting(RateLimits.SignIn)]
-public sealed class RegisterModel(AccountService accounts, SessionCookie cookie) : PortalPage
+public sealed class RegisterModel(AccountService accounts, SessionService sessions, SessionCookie cookie) : SignInPage(sessions, cookie)
 {
     [BindProperty]
     public string? Name { get; set; }
@@ -34,7 +34,7 @@ public sealed class RegisterModel(AccountService accounts, SessionCookie cookie)
             return Page();
         }
 
-        cookie.Write(Response, token, false);
+        await EnterAsync(token);
         return Redirect("/");
     }
 }
