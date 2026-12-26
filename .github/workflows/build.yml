@@ -82,7 +82,7 @@ jobs:
 
       - name: Test
         run: >
-          dotnet test MatTransform.slnx -c Release --no-build --blame-hang-timeout 5m
+          dotnet test MatTransform.slnx -c Release --no-build --blame-hang-timeout 5m --filter "FullyQualifiedName!~.Speed."
           --logger "trx;LogFilePrefix=tests" --logger "console;verbosity=minimal" --results-directory artifacts/tests
 
       # a test without its database is skipped, which must not look like success here
@@ -92,6 +92,14 @@ jobs:
           skipped="$(grep -c 'outcome="NotExecuted"' artifacts/all.trx || true)"
           echo "skipped: $skipped"
           [ "$skipped" = 0 ]
+
+      # numbers to look at; a rented machine is too uneven to fail because of them
+      - name: Measure how long Excel takes
+        env:
+          MATTRANSFORM_SPEED: 1
+        run: |
+          dotnet test tests/MatTransform.Tests -c Release --no-build --filter "FullyQualifiedName~.Speed." --logger "console;verbosity=detailed" | tee artifacts/speed.txt
+          grep ' MB: open ' artifacts/speed.txt >> "$GITHUB_STEP_SUMMARY"
 
       - uses: docker/setup-buildx-action@v3
 
