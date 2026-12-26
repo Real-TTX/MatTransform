@@ -1,0 +1,64 @@
+# MatTransform
+#   docker compose up -d        ->  http://localhost:7130
+# The first account that registers is the administrator. No variable is needed.
+name: mattransform
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+services:
+  web:
+    image: ghcr.io/real-ttx/mattransform:${MATTRANSFORM_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${MATTRANSFORM_PORT:-7130}:7130"
+    volumes:
+      - web-data:/data
+    environment:
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=mattransform;Username=mattransform;Password=mattransform"
+      # Optional:
+      # TimeZone: "Europe/Berlin"            # the clock of the pages
+      # MATTRANSFORM_ADMIN_PASSWORD: ""      # makes the administrator at the first start, then nobody can register
+      # MATTRANSFORM_ADMIN_EMAIL: ""         # the address of that administrator, otherwise admin@mattransform.local
+      # MATTRANSFORM_TRUSTED_PROXIES: ""     # addresses or networks of the reverse proxy, otherwise all private networks
+    depends_on:
+      db:
+        condition: service_healthy
+    # the app writes only to /data and needs no rights of the system
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    stop_grace_period: 40s
+    logging: *logging
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mattransform
+      POSTGRES_USER: mattransform
+      POSTGRES_PASSWORD: mattransform
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # over TCP: while PostgreSQL sets itself up it answers on its socket already, and then restarts
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mattransform -d mattransform"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    stop_grace_period: 1m
+    logging: *logging
+
+# A fixed network: on a machine with many stacks Docker runs out of addresses otherwise.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.253.130.0/24
+
+volumes:
+  web-data:
+  db-data:
