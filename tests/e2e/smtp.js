@@ -14,9 +14,10 @@ function plain(mail) {
   return /encoding: quoted-printable/i.test(head) ? quoted(body) : Buffer.from(body, 'latin1').toString('utf8');
 }
 
-/** Starts it on a free port. `next(address)` waits for the next mail to somebody and gives its text. */
+/** Starts it on a free port. `next(address)` waits for the next mail to somebody and gives its text, `refuse(address, answer)` lets it say no. */
 async function smtp() {
   const mails = [];
+  const refused = new Map();
   const sockets = new Set();
   const server = net.createServer(socket => {
     sockets.add(socket.setEncoding('latin1'));
@@ -30,7 +31,7 @@ async function smtp() {
         say('250 taken');
       } else if (/^EHLO/i.test(line)) { say('250-walk'); say('250 AUTH PLAIN');
       } else if (/^AUTH/i.test(line)) { say('235 welcome');
-      } else if (/^RCPT/i.test(line)) { to.push(/<(.*)>/.exec(line)[1].toLowerCase()); say('250 ok');
+      } else if (/^RCPT/i.test(line)) { to.push(/<(.*)>/.exec(line)[1].toLowerCase()); say(refused.get(to.at(-1)) ?? '250 ok');
       } else if (/^DATA/i.test(line)) { body = []; say('354 go on');
       } else if (/^QUIT/i.test(line)) { say('221 bye'); socket.end();
       } else say('250 ok');
@@ -46,6 +47,7 @@ async function smtp() {
 
   return {
     port: server.address().port,
+    refuse: (address, answer) => refused.set(address, answer),
     async next(address) {
       for (let i = 0; i < 150; i++) {
         const found = mails.findIndex(mail => mail.to.includes(address.toLowerCase()));

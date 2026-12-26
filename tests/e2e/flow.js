@@ -63,7 +63,7 @@ async function walk(browser) {
   await people(browser, page);
   await longName(browser, page);
   await refusals(page);
-  await offline(page);
+  await offline(browser, await computer.storageState());
   await computer.close();
 }
 
@@ -182,19 +182,21 @@ async function phone(browser, state) {
   await context.close();
 }
 
-/** Without a network the app says so instead of the browser. */
-async function offline(page) {
+/** Without a network the app says so instead of the browser. In a window of its own: a service worker that has rested is woken without being told that there is no network. */
+async function offline(browser, state) {
+  const context = await browser.newContext({ ...SCREENS[1440], locale: LOCALES.de, storageState: state });
+  const page = await open(context);
   await page.goto(HOME + '/');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   page.expectsErrors = true;
-  await page.context().setOffline(true);
+  await context.setOffline(true);
   await page.goto(HOME + '/about');
   check((await text(page)).includes('Keine Verbindung zu MatTransform.'), 'without a network the offline page opens');
   await shoot(page, 'offline-de-1440-light');
-  await Promise.all([page.waitForNavigation(), page.context().setOffline(false)]);
+  await Promise.all([page.waitForNavigation(), context.setOffline(false)]);
   check((await page.locator('h1').innerText()) === 'Über MatTransform', 'and the page comes back with the network');
-  page.expectsErrors = false;
+  await context.close();
 }
 
 (async () => {

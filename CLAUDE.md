@@ -41,9 +41,13 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a
   stranger's wrong password changes neither its audit columns nor its version. A code of a second factor has counts of its own.
 - **Jobs:** what may fail or take long is a `Job`, written in the same transaction as what caused it. A runner leases it for two minutes and renews the lease; when a process dies, the next one takes the job over.
-  A handler may therefore run twice and has to bear it. A mail keeps its message id.
-- **Links in mails** begin with `MAT_PUBLIC_URL` or the address saved under System, never with one from the request. In the database lies only the hash of a token.
-- **Log:** every change of a service writes a `LogAction` with its values in the same transaction; the sentence is made when somebody reads it, in their language (`Texts/log.json`). No secrets in it.
+  A handler may therefore run twice and has to bear it. A mail keeps its message id. A mail that is given up stands in the log with its reason, never only in the log of the program.
+- **Links in mails** begin with `MAT_PUBLIC_URL` or the address saved under System, never with one from the request; a form may suggest that one. In the database lies only the hash of a token.
+- **What is shown once** (a link to hand over, recovery codes) stands in the answer to the form that made it, never in a note for the next page: that one lies in a cookie. Signing in or out drops the notes.
+- **Links and codes end** with what they are for: a new password, another address or a blocked account closes every open link for a new password (`ResetService.EndLinksAsync`).
+- **Changes to others** ask for the right once more when they hold their lock (`PeopleLock`, `StillAllowed`), because it may have been taken away since the page was sent.
+- **Log:** every change of a service writes a `LogAction` with its values in the same transaction, and who did it with name and address; the sentence is made when somebody reads it, in their language
+  (`Texts/log.json`). No secrets in it.
 - **Forms** belong to whoever opened them: `FormOwner` writes the account into the token, and a page left open does not change the account of somebody who signed in since.
 - **Texts:** `Texts/*.json`, German and English for every key, none unused. One short sentence that says what to do, plus the button. No paragraphs that explain. Nothing on a page that does not work yet.
 - **UI:** components of MatUi first; own classes start with `tf-` (`wwwroot/css/mattransform.css`), colours only from its tokens. No inline script or style, the content policy forbids them. A form with an `action` needs
