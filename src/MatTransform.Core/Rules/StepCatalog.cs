@@ -57,6 +57,15 @@ public static class StepCatalog
 
     public static StepOffer? Find(string? key) => Array.Find(Offers, offer => offer.Key == key);
 
+    /// <summary>The offer that a step was made from.</summary>
+    /// <exception cref="NotFoundException">Rules do not offer it.</exception>
+    public static StepOffer Of(Step step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        var on = step with { Off = false };
+        return Array.Find(Offers, offer => offer.Ready && offer.Step == on) ?? Array.Find(Offers, offer => offer.Step.GetType() == step.GetType()) ?? throw new NotFoundException();
+    }
+
     public static bool Allows(RuleStage stage, Step step)
     {
         ArgumentNullException.ThrowIfNull(step);

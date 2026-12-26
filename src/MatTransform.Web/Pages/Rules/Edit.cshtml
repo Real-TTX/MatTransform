@@ -1,0 +1,66 @@
+@page "/rules/{rule}"
+@using MatTransform.Core.Rules
+@using MatTransform.Engine.Values
+@model EditModel
+@{
+  ViewData["Title"] = Model.Stored ?? T["Rules.New"];
+  ViewData["Sub"] = Model.Stored is null ? T["Rules.Sub"] : null;
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Rules"], "/rules") };
+}
+<form class="mat-form" id="rule" method="post" action="@Model.Here?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved" data-live="@Model.Here?handler=Probe" data-live-parts="chain probe">
+  <div data-part="notes"><partial name="_MatFormSummary" model="ViewData.ModelState" /></div>
+  <input type="hidden" name="Version" value="@Model.Version" />
+  <div class="tf-split">
+    <div class="mat-card">
+      <div class="mat-card__body mat-form">
+        <div class="mat-form__grid">
+          <mat-field name="Name" label="@T["Targets.Name"]" value="@Model.Name" required maxlength="@Limits.Name" autocomplete="off" msg-required="@T["Rule.RuleName"]" autofocus="@(Model.FocusOn(Model.Stored is null ? "Name" : null) == "Name")" />
+          <mat-field name="Stage" kind="select" label="@T["Rules.Stage"]" value="@Model.Stage" options="@Choices.Of<RuleStage>()" />
+          <mat-field name="Description" label="@T["Targets.Description"]" value="@Model.Description" maxlength="@Limits.Description" autocomplete="off" full />
+        </div>
+        <div class="tf-steps" id="Steps" data-part="chain">
+          <input type="hidden" name="Document" value="@Model.Document" />
+          <partial name="_Chain" model="Model.Chain" />
+        </div>
+      </div>
+    </div>
+    <section class="mat-card" aria-labelledby="probe-title">
+      <div class="mat-card__head">@UiHtml.Icon("play")<h2 class="mat-card__title" id="probe-title">@T["Rules.Probe"]</h2></div>
+      <div class="mat-card__body mat-form">
+        <div class="mat-field"><label class="mat-label" for="TestValues">@T["Rules.TestValues"]</label><textarea class="mat-textarea mat-mono" id="TestValues" name="TestValues" rows="5" maxlength="@Limits.TestValues" spellcheck="false" placeholder="1.249,00 €" data-free>@("\n" + Model.TestValues)</textarea></div>
+        <div data-part="probe" aria-live="polite">
+          @if (Model.Problem is { } problem)
+          {
+            <p class="tf-bad">@problem</p>
+          }
+          else if (Model.Probed.Count > 0)
+          {
+            <table class="tf-probe tf-probe--choose">
+              <thead><tr><th scope="col">@T["Steps.Before"]</th><th scope="col">@T["Steps.After"]</th></tr></thead>
+              <tbody>
+                @foreach (var (line, value) in Model.Probed.Index())
+                {
+                  <tr>
+                    <td data-label="@T["Steps.Before"]"><label><input type="radio" class="mat-sr-only" id="line-@line" name="Line" value="@line" checked="@(line == Model.Line)" data-free />@StepLook.Of(Value.Of(value.Before))</label></td>
+                    <td data-label="@T["Steps.After"]" class="@(value.After.Problem is { Blocks: true } ? "is-bad" : "")">@StepLook.Of(value.After)</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+      </div>
+    </section>
+  </div>
+  <partial name="_FormButtons" model="@(new FormButtons(Model.Here, "/rules", Delete: Model.Stored is { } name ? new DeleteQuestion(name, T["Rules.Delete.Then"]) : null))" />
+</form>
+<div data-part="dialog">
+  @if (Model.Catalog is { } catalog)
+  {
+    <partial name="_StepCatalog" model="catalog" />
+  }
+  else if (Model.Dialog is { } dialog)
+  {
+    <partial name="_StepForm" model="dialog" />
+  }
+</div>

@@ -1,0 +1,6 @@
+@model (string? From, string? To, bool Focus)
+<div class="tf-pair" data-line>
+  <input class="mat-input" name="From" value="@Model.From" aria-label="@T["Steps.From"]" maxlength="@Limits.Text" autocomplete="off" autofocus="@Model.Focus" />
+  <input class="mat-input" name="To" value="@Model.To" aria-label="@T["Steps.To"]" maxlength="@Limits.Text" autocomplete="off" />
+  <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon" data-remove-line aria-label="@T["Steps.RemoveWord"]" data-tip="@T["Steps.RemoveWord"]">@UiHtml.Icon("x")</button>
+</div>

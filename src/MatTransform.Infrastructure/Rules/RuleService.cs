@@ -7,6 +7,7 @@ using MatTransform.Core.Rights;
 using MatTransform.Core.Rules;
 using MatTransform.Core.Targets;
 using MatTransform.Infrastructure.Accounts;
+using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
 using Microsoft.EntityFrameworkCore;
@@ -89,6 +90,22 @@ public sealed class RuleService(AppDbContext db, LogWriter log)
         ArgumentNullException.ThrowIfNull(content);
         var steps = content.Steps is { Count: 0 } none ? none : RuleCheck.Demand(content, stage, actor.Language);
         return RuleProbe.Run(steps, stage, RuleProbe.Lines(Typed.Exactly(testValues, nameof(RuleInput.TestValues), Limits.TestValues)));
+    }
+
+    /// <summary>What one step makes of typed values, where it stands or would stand.</summary>
+    /// <param name="at">The place of the step it replaces; nothing for a new one.</param>
+    /// <param name="first">The value that is looked at first.</param>
+    /// <exception cref="RuleException">The steps cannot run.</exception>
+    public static IReadOnlyList<TriedValue> Try(Person actor, RuleStage stage, RuleContent content, Step step, int? at, int first, string? testValues)
+    {
+        Check(actor);
+        ArgumentNullException.ThrowIfNull(content);
+        var old = content.Steps ?? [];
+        var steps = at is null ? StepCatalog.Add(old, step) : [.. old.Select((other, place) => place == at ? step : other)];
+        RuleCheck.Demand(new RuleContent(steps), stage, actor.Language);
+        var place = at ?? steps.Index().First(one => ReferenceEquals(one.Item, step)).Index;
+        var lines = RuleProbe.Lines(Typed.Exactly(testValues, nameof(RuleInput.TestValues), Limits.TestValues));
+        return RuleProbe.Try(steps, place, stage, [.. lines.Skip(first).Take(1), .. lines.Take(first), .. lines.Skip(first + 1)]);
     }
 
     /// <summary>The names of the rules that contain this one.</summary>

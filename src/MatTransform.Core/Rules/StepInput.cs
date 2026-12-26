@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatTransform.Core.Documents;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
@@ -12,7 +13,12 @@ public sealed record StepInput
 
     /// <summary>The name of the kind: RemoveText.</summary>
     public string? Kind { get; init; }
+
+    /// <summary>A blank is a text too, and a form would make nothing of it.</summary>
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string? Text { get; init; }
+
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string? With { get; init; }
     public Side Side { get; init; }
     public string? Count { get; init; }

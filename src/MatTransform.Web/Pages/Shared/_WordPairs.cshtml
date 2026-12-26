@@ -1,0 +1,17 @@
+@model MatTransform.Core.Rules.StepInput
+@{
+  var problem = ViewData.ModelState["From"]?.Errors.FirstOrDefault()?.ErrorMessage;
+  var pairs = Model.From.Select((from, place) => (From: from, To: Model.To.ElementAtOrDefault(place))).DefaultIfEmpty((From: null, To: null)).ToList();
+}
+<div class="mat-field @(problem is null ? "" : "is-invalid")">
+  <div class="tf-pairs__head" aria-hidden="true"><span>@T["Steps.From"]</span><span>@T["Steps.To"]</span></div>
+  <div class="tf-pairs" id="pairs">
+    @foreach (var (place, pair) in pairs.Index())
+    {
+      <partial name="_WordPair" model="@((pair.From, pair.To, place == 0))" />
+    }
+  </div>
+  <template id="pairs-new"><partial name="_WordPair" model="@(((string?)null, (string?)null, false))" /></template>
+  <span class="mat-error">@problem</span>
+  <div><button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-add-line="pairs">@UiHtml.Icon("plus")<span>@T["Steps.NewWord"]</span></button></div>
+</div>

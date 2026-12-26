@@ -26,7 +26,7 @@ public sealed record Menu(IReadOnlyList<MenuGroup> Groups)
         var groups = new List<MenuGroup>
         {
             new(null, [new("home", PageTexts.Get("Nav.Home"), "/")]),
-            new(PageTexts.Get("Nav.Build"), [new("table", PageTexts.Get("Nav.Targets"), "/targets")]),
+            new(PageTexts.Get("Nav.Build"), [new("table", PageTexts.Get("Nav.Targets"), "/targets"), new("wrench", PageTexts.Get("Nav.Rules"), "/rules")]),
         };
         if (person.Can(Right.Manage))
         {

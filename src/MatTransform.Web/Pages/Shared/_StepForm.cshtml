@@ -1,0 +1,110 @@
+@using MatTransform.Core.Rules
+@using MatTransform.Engine.Rules
+@using MatTransform.Engine.Values
+@model StepForm
+@{
+  var (offer, input) = (Model.Offer, Model.Input);
+}
+<dialog class="mat-dialog @(offer.Step is Translate ? "mat-dialog--lg" : "")" id="step-dialog" aria-labelledby="step-title" data-static>
+  <form class="mat-dialog__form" method="post" action="@Model.Here?handler=Put" novalidate asp-antiforgery="true" data-with="@Model.Form" data-live="@Model.Here?handler=Try" data-live-parts="trial">
+    <div class="mat-dialog__head">@UiHtml.Icon(StepLook.IconOf(offer.Step))<h2 class="mat-dialog__title" id="step-title">@offer.Name(PageTexts.Language)</h2><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="@T["Dialog.Close"]">@UiHtml.Icon("x")</button></div>
+    <div class="mat-dialog__body tf-step">
+      <input type="hidden" name="Offer" value="@offer.Key" />
+      <input type="hidden" name="Kind" value="@input.Kind" />
+      @if (Model.At is { } place)
+      {
+        <input type="hidden" name="At" value="@place" />
+      }
+      @if (!offer.Ready)
+      {
+        <div class="mat-form__grid">
+          @switch (offer.Step)
+          {
+            case RemoveText:
+              <mat-field name="Text" label="@T["Steps.Character"]" value="@input.Text" required msg-required="@T["Rule.WhichCharacter"]" maxlength="@Limits.Text" autocomplete="off" full autofocus />
+              break;
+            case CutOff:
+              <mat-field name="Side" kind="select" label="@T["Steps.Side"]" value="@input.Side" options="@Choices.Of<Side>()" />
+              <mat-field name="Count" label="@T["Steps.Count"]" value="@input.Count" inputmode="numeric" autocomplete="off" autofocus />
+              break;
+            case ReplaceText:
+              <mat-field name="Text" label="@T["Steps.Find"]" value="@input.Text" required msg-required="@T["Rule.WhatToReplace"]" maxlength="@Limits.Text" autocomplete="off" autofocus />
+              <mat-field name="With" label="@T["Steps.With"]" value="@input.With" maxlength="@Limits.Text" autocomplete="off" />
+              break;
+            case ChangeCase:
+              <mat-field name="Case" kind="select" label="@T["Steps.Case"]" value="@input.Case" options="@Choices.Of<LetterCase>()" full />
+              break;
+            case PutInFront:
+              <mat-field name="Text" label="@T["Steps.Text"]" value="@input.Text" placeholder="LV-" required msg-required="@T["Rule.ValueMissing"]" maxlength="@Limits.Text" autocomplete="off" full autofocus />
+              break;
+            case Calculate:
+              <mat-field name="Calculation" kind="select" label="@T["Steps.Calculation"]" value="@input.Calculation" options="@Choices.Of<Calculation>()" />
+              <mat-field name="By" label="@T["Steps.Number"]" value="@input.By" required msg-required="@T["Rule.ValueMissing"]" inputmode="decimal" autocomplete="off" autofocus />
+              break;
+            case RoundTo:
+              <mat-field name="Places" label="@T["Steps.Places"]" value="@input.Places" required msg-required="@T["Rule.ValueMissing"]" inputmode="numeric" autocomplete="off" full autofocus />
+              break;
+            case KeepBetween:
+              <mat-field name="Minimum" label="@T["Fields.Minimum"]" value="@input.Minimum" placeholder="@T["Fields.NoLimit"]" inputmode="decimal" autocomplete="off" autofocus />
+              <mat-field name="Maximum" label="@T["Fields.Maximum"]" value="@input.Maximum" placeholder="@T["Fields.NoLimit"]" inputmode="decimal" autocomplete="off" />
+              break;
+            case ReadDate:
+              <mat-field name="Dates" kind="select" label="@T["Steps.Dates"]" value="@input.Dates" options="@Choices.Of<DateStyle>()" full />
+              break;
+            case EmptyWhen:
+              <mat-field name="Text" label="@T["Steps.Text"]" value="@input.Text" placeholder="@T["Steps.Word.Example"]" required msg-required="@T["Rule.ValueMissing"]" maxlength="@Limits.Text" autocomplete="off" full autofocus />
+              break;
+            case WhenEmpty:
+              <mat-field name="Text" label="@T["Steps.Value"]" value="@input.Text" required msg-required="@T["Rule.ValueMissing"]" maxlength="@Limits.Text" autocomplete="off" full autofocus />
+              break;
+          }
+        </div>
+        @if (offer.Step is Translate)
+        {
+          <partial name="_WordPairs" model="input" />
+        }
+      }
+      else
+      {
+        <input type="hidden" name="Numbers" value="@input.Numbers" />
+      }
+      <section data-part="trial" aria-live="polite">
+        @if (Model.Tried.Count > 0)
+        {
+          <h3 class="mat-label">@T["Preview.Title"]</h3>
+          <table class="tf-probe">
+            <thead><tr><th scope="col">@T["Steps.Before"]</th><th scope="col">@T["Steps.After"]</th></tr></thead>
+            <tbody>
+              @foreach (var tried in Model.Tried)
+              {
+                <tr><td data-label="@T["Steps.Before"]">@StepLook.Of(tried.Before)</td><td data-label="@T["Steps.After"]" class="@(tried.After.Problem is { Blocks: true } ? "is-bad" : "")">@StepLook.Of(tried.After)</td></tr>
+              }
+            </tbody>
+          </table>
+        }
+        else if (Model.Problem is { } problem)
+        {
+          <p class="mat-muted">@problem</p>
+        }
+      </section>
+    </div>
+    <div class="mat-dialog__foot">
+      <div class="mat-btn-row mat-btn-row--plain">
+        @if (Model.At is null || !offer.Ready)
+        {
+          <button type="submit" class="mat-btn mat-btn--primary" data-fetch>@T[Model.At is null ? "Steps.Put" : "Steps.Take"]</button>
+          <button type="button" class="mat-btn mat-btn--secondary" data-dialog-close>@T["Dialog.Cancel"]</button>
+        }
+        else
+        {
+          <button type="button" class="mat-btn mat-btn--secondary" data-dialog-close autofocus>@T["Dialog.Close"]</button>
+        }
+        @if (Model.At is not null)
+        {
+          <span class="mat-btn-row__spacer"></span>
+          <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="@Model.Here?handler=Remove" data-fetch aria-label="@T["Page.Remove"]" data-tip="@T["Page.Remove"]">@UiHtml.Icon("trash")<span>@T["Page.Remove"]</span></button>
+        }
+      </div>
+    </div>
+  </form>
+</dialog>

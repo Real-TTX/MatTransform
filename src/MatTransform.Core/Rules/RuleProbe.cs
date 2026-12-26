@@ -14,11 +14,15 @@ namespace MatTransform.Core.Rules;
 /// <param name="After">What comes out.</param>
 public sealed record ProbedValue(string Before, IReadOnlyList<Outcome?> Steps, Outcome After);
 
+/// <summary>What one step makes of a value on its way.</summary>
+public sealed record TriedValue(Outcome Before, Outcome After);
+
 /// <summary>Runs typed values through the engine, the same way as a file.</summary>
 public static class RuleProbe
 {
     private const string Column = "value";
     private const string Field = "value";
+    private const int MostTried = 4;
 
     /// <summary>The lines of a text area, without the empty ones at the end.</summary>
     public static IReadOnlyList<string> Lines(string? typed)
@@ -49,6 +53,15 @@ public static class RuleProbe
             : new Profile { Fields = [new FieldMapping(Field, Column) { Steps = steps }] };
         var run = new Transformation(table, [new TargetField(Field, Field, Field, TypeFor(steps))], profile with { Numbers = NumberStyle.German });
         return [.. run.Rows().Zip(values, (row, value) => Read(steps, run.Trace(row, Field), value))];
+    }
+
+    /// <summary>What one step makes of the values as they reach it: each of them once.</summary>
+    /// <param name="place">Where the step stands in the list.</param>
+    public static IReadOnlyList<TriedValue> Try(IReadOnlyList<Step> steps, int place, RuleStage stage, IReadOnlyList<string> values)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        var (before, after) = (steps.Take(place).ToList(), steps.Take(place).Append(steps[place] with { Off = false }).ToList());
+        return [.. Run(before, stage, values).Zip(Run(after, stage, values), (one, two) => new TriedValue(one.After, two.After)).DistinctBy(tried => tried.Before).Take(MostTried)];
     }
 
     /// <summary>Whoever reads a number has a field for numbers in mind, and there the engine watches the sign in front of the cents.</summary>

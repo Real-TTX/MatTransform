@@ -1,0 +1,280 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using MatTransform.Core.Documents;
+using MatTransform.Core.Rights;
+using MatTransform.Core.Rules;
+using MatTransform.Engine.Rules;
+using MatTransform.Engine.Values;
+using MatTransform.Infrastructure.Rules;
+using MatTransform.Web.Infrastructure;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+
+namespace MatTransform.Web.Pages.Rules;
+
+/// <summary>
+/// One rule: its steps and what they make of typed values. "new" in the address stands for one that is not there yet. Nothing is stored before "save": until then the steps travel in a hidden
+/// field from page to page.
+/// </summary>
+[Needs(Right.EditProfiles)]
+public sealed class EditModel(RuleService rules) : PersonPage
+{
+    private const string New = "new";
+    private const string FormId = "rule";
+
+    [BindProperty]
+    public string? Name { get; set; }
+
+    [BindProperty]
+    public RuleStage Stage { get; set; }
+
+    [BindProperty]
+    public string? Description { get; set; }
+
+    /// <summary>The steps as JSON.</summary>
+    [BindProperty]
+    public string? Document { get; set; }
+
+    [BindProperty]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string? TestValues { get; set; }
+
+    /// <summary>The test value that the chain shows.</summary>
+    [BindProperty]
+    public int Line { get; set; }
+
+    [BindProperty]
+    public uint Version { get; set; }
+
+    /// <summary>The form of a step.</summary>
+    [BindProperty]
+    public StepInput Input { get; set; } = new();
+
+    /// <summary>The word list of that form. Lists that are not empty at the start are not filled in from a form, so they stand here on their own.</summary>
+    [BindProperty]
+    public List<string?> From { get; set; } = [];
+
+    [BindProperty]
+    public List<string?> To { get; set; } = [];
+
+    /// <summary>The key of the step that somebody has chosen.</summary>
+    [BindProperty]
+    public string? Offer { get; set; }
+
+    /// <summary>The place of the step that somebody changes.</summary>
+    [BindProperty]
+    public int? At { get; set; }
+
+    /// <summary>The old places of the steps in their new order.</summary>
+    [BindProperty]
+    public List<int> Order { get; set; } = [];
+
+    /// <summary>The name of the rule as it is stored; nothing for a new one.</summary>
+    public string? Stored { get; private set; }
+
+    public string Here { get; private set; } = "";
+
+    public IReadOnlyList<Step> Steps { get; private set; } = [];
+
+    public IReadOnlyList<ProbedValue> Probed { get; private set; } = [];
+
+    /// <summary>Why the steps cannot run.</summary>
+    public string? Problem { get; private set; }
+
+    public Chain Chain { get; private set; } = null!;
+
+    public StepChoice? Catalog { get; private set; }
+
+    public StepForm? Dialog { get; private set; }
+
+    public override void OnPageHandlerExecuting(PageHandlerExecutingContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (Document is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Steps = EngineJson.Read<RuleContent>(Document).Steps ?? [];
+        }
+        catch (JsonException)
+        {
+            context.Result = BadRequest(); // nobody types into this field
+        }
+    }
+
+    public async Task OnGetAsync(string rule)
+    {
+        await LoadAsync(rule, fill: true);
+        Draw();
+    }
+
+    public async Task<IActionResult> OnPostSaveAsync(string rule)
+    {
+        if (await TryAsync(() => rules.SaveAsync(Person, Number(rule), new RuleInput(Name, Stage, Description, new RuleContent(Steps), TestValues, Version), Ct)))
+        {
+            Flash(T("Rules.Saved"));
+            return Redirect("/rules");
+        }
+
+        return await ShowAsync(rule);
+    }
+
+    public async Task<IActionResult> OnPostDeleteAsync(string rule)
+    {
+        if (await TryAsync(() => rules.DeleteAsync(Person, Number(rule) ?? throw new NotFoundException(), Ct)))
+        {
+            Flash(T("Rules.Deleted"));
+            return Redirect("/rules");
+        }
+
+        return await ShowAsync(rule);
+    }
+
+    /// <summary>The page for what is typed right now.</summary>
+    public Task<IActionResult> OnPostProbeAsync(string rule) => ShowAsync(rule);
+
+    public async Task<IActionResult> OnPostCatalogAsync(string rule)
+    {
+        var page = await ShowAsync(rule);
+        Catalog = new StepChoice(StepCatalog.For(Stage), Here, FormId);
+        return page;
+    }
+
+    /// <summary>A step without settings is there at once, the others ask for them first.</summary>
+    public async Task<IActionResult> OnPostChooseAsync(string rule)
+    {
+        var offer = StepCatalog.Find(Offer) ?? throw new NotFoundException();
+        if (offer.Ready)
+        {
+            Steps = StepCatalog.Add(Steps, offer.Step);
+            return await ShowAsync(rule);
+        }
+
+        var page = await ShowAsync(rule);
+        Ask(offer, StepInput.Of(PageTexts.Language, offer.Step), null);
+        return page;
+    }
+
+    public async Task<IActionResult> OnPostOpenAsync(string rule)
+    {
+        var step = Chosen();
+        var page = await ShowAsync(rule);
+        Ask(StepCatalog.Of(step), StepInput.Of(PageTexts.Language, step), At);
+        return page;
+    }
+
+    /// <summary>What the step makes of the values, with the settings that are typed right now.</summary>
+    public async Task<IActionResult> OnPostTryAsync(string rule)
+    {
+        var page = await ShowAsync(rule);
+        AskAgain();
+        return page;
+    }
+
+    public async Task<IActionResult> OnPostPutAsync(string rule)
+    {
+        var done = await TryAsync(() =>
+        {
+            var step = Typed().Read();
+            Steps = At is null ? StepCatalog.Add(Steps, step) : [.. Steps.Select((old, place) => place == At ? step with { Off = old.Off } : old)];
+            return Task.CompletedTask;
+        });
+        var page = await ShowAsync(rule);
+        if (!done)
+        {
+            AskAgain();
+        }
+
+        return page;
+    }
+
+    public Task<IActionResult> OnPostRemoveAsync(string rule)
+    {
+        Steps = [.. Steps.Where((_, place) => place != At)];
+        return ShowAsync(rule);
+    }
+
+    public Task<IActionResult> OnPostSwitchAsync(string rule)
+    {
+        Steps = [.. Steps.Select((step, place) => place == At ? step with { Off = !step.Off } : step)];
+        return ShowAsync(rule);
+    }
+
+    public Task<IActionResult> OnPostSortAsync(string rule)
+    {
+        if (Order.Order().SequenceEqual(Enumerable.Range(0, Steps.Count)))
+        {
+            Steps = [.. Order.Select(place => Steps[place])];
+        }
+
+        return ShowAsync(rule);
+    }
+
+    /// <summary>The page once more, with what was typed.</summary>
+    private async Task<IActionResult> ShowAsync(string rule)
+    {
+        await LoadAsync(rule, Overtaken);
+        Draw();
+        return Page();
+    }
+
+    private async Task LoadAsync(string rule, bool fill)
+    {
+        Here = "/rules/" + rule;
+        if (Number(rule) is not { } id)
+        {
+            return;
+        }
+
+        var view = await rules.GetAsync(Person, id, Ct);
+        Stored = view.Name;
+        if (fill)
+        {
+            (Name, Stage, Description, Steps, TestValues, Version) = (view.Name, view.Stage, view.Description, view.Content.Steps ?? [], view.TestValues, view.Version);
+        }
+    }
+
+    private void Draw()
+    {
+        var content = new RuleContent(Steps);
+        Document = EngineJson.Write(content);
+        try
+        {
+            Probed = RuleService.Probe(Person, Stage, content, TestValues);
+        }
+        catch (RuleException ex)
+        {
+            Problem = T(ex.Key, [.. ex.Values]);
+        }
+
+        Line = Math.Clamp(Line, 0, Math.Max(0, Probed.Count - 1));
+        var shown = Probed.ElementAtOrDefault(Line);
+        Chain = new Chain(shown is null ? (Outcome?)null : new Outcome(Value.Of(shown.Before)), [.. Steps.Select((step, place) => new ChainLink(step, shown?.Steps[place]))], Here);
+    }
+
+    private Step Chosen() => At is { } at && at >= 0 && at < Steps.Count ? Steps[at] : throw new NotFoundException();
+
+    private StepInput Typed() => Input with { From = From, To = To };
+
+    private void AskAgain() => Ask(StepCatalog.Find(Offer) ?? throw new NotFoundException(), Typed(), At);
+
+    private void Ask(StepOffer offer, StepInput input, int? at)
+    {
+        var (tried, problem) = ((IReadOnlyList<TriedValue>)[], (string?)null);
+        try
+        {
+            tried = RuleService.Try(Person, Stage, new RuleContent(Steps), input.Read(), at, Line, TestValues);
+        }
+        catch (RuleException ex)
+        {
+            problem = T(ex.Key, [.. ex.Values]);
+        }
+
+        Dialog = new StepForm(offer, input, at, tried, problem, Here, FormId);
+    }
+
+    private static long? Number(string rule) => rule == New ? null : long.TryParse(rule, out var number) ? number : throw new NotFoundException();
+}
