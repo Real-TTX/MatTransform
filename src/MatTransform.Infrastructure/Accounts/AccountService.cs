@@ -6,12 +6,13 @@ using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
 using MatTransform.Infrastructure.Mail;
+using MatTransform.Infrastructure.Targets;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Accounts;
 
 /// <summary>The own account: registering the first person, name, address, look and password.</summary>
-public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionService sessions, ResetService resets, MailQueue mails, LogWriter log)
+public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionService sessions, ResetService resets, MailQueue mails, SampleMaker sample, LogWriter log)
 {
     /// <summary>The address of the administrator made at the start when none is given.</summary>
     public const string SeededAddress = "admin@mattransform.local";
@@ -126,6 +127,7 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
             log.AddOwn(LogAction.FirstAccount, Severity.Info, account, account.Name);
         }
 
+        await sample.MakeAsync(account.Language, cancel);
         var made = await then();
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);

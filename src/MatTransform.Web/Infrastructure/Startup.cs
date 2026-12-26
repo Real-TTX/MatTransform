@@ -1,6 +1,7 @@
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Settings;
+using MatTransform.Infrastructure.Targets;
 
 namespace MatTransform.Web.Infrastructure;
 
@@ -29,6 +30,8 @@ internal static class Startup
             {
                 app.Logger.LogInformation("The first administrator is made from {Setting}.", AdminPassword);
             }
+
+            await scope.ServiceProvider.GetRequiredService<SampleMaker>().MakeMissingAsync();
 
             return true;
         }

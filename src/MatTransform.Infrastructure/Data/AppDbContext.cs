@@ -2,7 +2,9 @@ using MatTransform.Core;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Jobs;
 using MatTransform.Core.Log;
+using MatTransform.Core.Rules;
 using MatTransform.Core.Settings;
+using MatTransform.Core.Targets;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -19,6 +21,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<LogEntry> Log => Set<LogEntry>();
+    public DbSet<Target> Targets => Set<Target>();
+    public DbSet<TargetOutput> Outputs => Set<TargetOutput>();
+    public DbSet<SavedRule> Rules => Set<SavedRule>();
 
     /// <summary>Saves, and says so when somebody else has changed the same record in the meantime.</summary>
     /// <exception cref="ConflictException">The version of the form is no longer the one in the database.</exception>
@@ -36,7 +41,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     /// <summary>Saves an account with a new address, which somebody else may have taken at the same moment.</summary>
     /// <exception cref="RuleException">There is an account with this address.</exception>
-    internal async Task SaveEmailAsync(CancellationToken cancel)
+    internal Task SaveEmailAsync(CancellationToken cancel) => SaveUniqueAsync("Rule.EmailTaken", "Email", cancel);
+
+    /// <summary>Saves something with a new name, which somebody else may have taken at the same moment.</summary>
+    /// <exception cref="RuleException">There is something with this name.</exception>
+    internal Task SaveNameAsync(CancellationToken cancel) => SaveUniqueAsync("Rule.NameTaken", "Name", cancel);
+
+    internal static bool IsDuplicate(Exception? ex) => ex is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    /// <summary>Whether what a new row belongs to is no longer there.</summary>
+    internal static bool IsGone(Exception? ex) => ex is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation };
+
+    private async Task SaveUniqueAsync(string taken, string field, CancellationToken cancel)
     {
         try
         {
@@ -44,14 +60,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         }
         catch (DbUpdateException ex) when (IsDuplicate(ex.InnerException))
         {
-            throw new RuleException("Rule.EmailTaken", "Email");
+            throw new RuleException(taken, field);
         }
     }
-
-    internal static bool IsDuplicate(Exception? ex) => ex is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
-
-    /// <summary>Whether what a new row belongs to is no longer there.</summary>
-    internal static bool IsGone(Exception? ex) => ex is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation };
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
