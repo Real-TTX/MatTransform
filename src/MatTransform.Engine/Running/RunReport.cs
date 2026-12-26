@@ -72,23 +72,37 @@ public sealed class RunReport
         HeldBack += row.HeldBack ? 1 : 0;
         foreach (var problem in row.Problems)
         {
-            var key = (problem.Stage, problem.FieldId, problem.Rule, problem.Problem.Code, problem.Problem.Limit);
-            if (!_groups.TryGetValue(key, out var group))
-            {
-                _groups.Add(key, group = new Group(problem.Problem));
-            }
-
-            group.Add(row.Number);
+            Add(row.Number, problem);
         }
+    }
+
+    /// <summary>For a row that is left out as well.</summary>
+    internal void Add(int row, RowProblem problem)
+    {
+        var key = (problem.Stage, problem.FieldId, problem.Rule, problem.Problem.Code, problem.Problem.Limit);
+        if (!_groups.TryGetValue(key, out var group))
+        {
+            _groups.Add(key, group = new Group(problem.Problem));
+        }
+
+        group.Add(row);
     }
 
     private sealed class Group(Problem first)
     {
         private readonly List<int> _first = [];
         private int _count;
+        private int _last;
 
+        /// <summary>Two tiers with the same problem are still one row.</summary>
         public void Add(int row)
         {
+            if (row == _last)
+            {
+                return;
+            }
+
+            _last = row;
             _count++;
             if (_first.Count < RowsToName)
             {

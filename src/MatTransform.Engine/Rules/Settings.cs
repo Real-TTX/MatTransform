@@ -18,6 +18,7 @@ internal static class Settings
         // a "false" in a column of prices is no price of nothing
         ValueKind.YesNo when context.YesNoWanted => Value.Of(value.YesNo ? 1m : 0m),
         ValueKind.Date or ValueKind.YesNo => Outcome.Bad(ProblemCode.NotANumber, value.AsText()),
+        ValueKind.Error when value == FillFromAbove.Unknown => Outcome.Bad(ProblemCode.UnknownAbove),
         ValueKind.Error => Outcome.Bad(value.AsText().StartsWith('=') ? ProblemCode.NotCalculated : ProblemCode.CellError, value.AsText()),
         _ => context.ReadNumber(value.AsText()),
     };

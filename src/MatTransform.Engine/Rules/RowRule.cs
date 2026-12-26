@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using MatTransform.Engine.Values;
 
 namespace MatTransform.Engine.Rules;
 
@@ -39,19 +40,23 @@ public enum Occurrence
 }
 
 /// <summary>
-/// One number, one row. Rows without the number all stay. Among the finished rows a row with an error does not count, so a good one with the same number still goes out;
-/// among the rows of the file nobody knows yet which row is good.
+/// One number, one row. Rows without a number all stay, and so do those with an error in its place. Among the finished rows a row with an error does not count, so a good one with the
+/// same number still goes out; among the rows of the file nobody knows yet which row is good.
 /// </summary>
 public sealed record DropRepeated(string Of, Occurrence Keep) : RowRule;
 
 /// <summary>An empty cell takes the value above it. Only for the rows of the file.</summary>
-public sealed record FillFromAbove(string Column) : RowRule;
+public sealed record FillFromAbove(string Column) : RowRule
+{
+    /// <summary>What an empty cell takes below a line with too many cells, where nobody knows which value stands in which column.</summary>
+    internal static Value Unknown { get; } = Value.OfError("\u2191?");
+}
 
 /// <param name="Quantity">The id of the field with the quantity from which the price is valid.</param>
 /// <param name="Price">The id of the field with the price.</param>
 public sealed record Tier(string Quantity, string Price);
 
-/// <summary>Brings the tiers of a row into order, the smallest quantity first. Only for the finished rows.</summary>
+/// <summary>Brings the tiers of a row into order, the smallest quantity first. Only for the finished rows, and always before a <see cref="DropRepeated"/> that stands right in front.</summary>
 public sealed record SortTiers(IReadOnlyList<Tier> Tiers) : RowRule;
 
 /// <summary>A rule from the library.</summary>

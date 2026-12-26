@@ -15,6 +15,9 @@ public sealed record WriteResult(int Rows, IReadOnlyCollection<Rune> ChangedChar
 /// <summary>Writes finished rows one at a time. Rows with an error are left out.</summary>
 public static class OutputWriter
 {
+    /// <summary>The byte order mark at the start of a template that comes from a file. Nobody can see it.</summary>
+    internal const char Mark = '\uFEFF';
+
     /// <param name="stream">Stays open.</param>
     /// <exception cref="OutputException">The settings do not work. Nothing was written.</exception>
     public static WriteResult Write(Stream stream, Output output, IReadOnlyList<TargetField> fields, IEnumerable<ResultRow> rows)
@@ -61,7 +64,7 @@ public static class OutputWriter
     private static List<OutputColumn> Columns(Output output, IReadOnlyList<TargetField> fields)
     {
         var all = fields.Select((field, place) => new OutputColumn(field, place)).ToList();
-        var listed = output.Fields.Distinct().Select(id => all.Find(column => column.Field.Id == id) ?? throw new OutputException(OutputProblem.FieldMissing, id)).ToList();
+        var listed = output.Fields.Select(id => all.Find(column => column.Field.Id == id) ?? throw new OutputException(OutputProblem.FieldMissing, id)).ToList();
         return output.AllOtherFields ? [.. listed, .. all.Except(listed)] : listed;
     }
 }

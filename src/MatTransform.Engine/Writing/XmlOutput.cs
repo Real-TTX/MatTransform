@@ -142,7 +142,7 @@ internal static class XmlOutput
         {
             // a document type stays, but the file it names is never fetched and entities of its own are refused
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = null, MaxCharactersFromEntities = 1024, IgnoreWhitespace = true };
-            using var reader = XmlReader.Create(new StringReader(format.Template!.Trim()), settings);
+            using var reader = XmlReader.Create(new StringReader(format.Template!.TrimStart(OutputWriter.Mark).Trim()), settings);
             document = XDocument.Load(reader);
         }
         catch (XmlException e)
@@ -164,22 +164,24 @@ internal static class XmlOutput
             return (document, root.DescendantsAndSelf().FirstOrDefault(element => !element.Nodes().Any(node => node is XElement or XText)) ?? throw new OutputException(OutputProblem.NoPlaceForRows));
         }
 
-        var place = root.Name.LocalName == steps[0] ? root : null;
+        // of two shops only the second one may have the place
+        IEnumerable<XElement> places = root.Name.LocalName == steps[0] ? [root] : [];
         foreach (var step in steps.Skip(1))
         {
-            place = place?.Elements().FirstOrDefault(element => element.Name.LocalName == step);
+            places = places.Elements().Where(element => element.Name.LocalName == step);
         }
 
-        return (document, place ?? throw new OutputException(OutputProblem.PathMissing, format.Path));
+        return (document, places.FirstOrDefault() ?? throw new OutputException(OutputProblem.PathMissing, format.Path));
     }
 
     /// <summary>
-    /// The name with its namespace. Without a prefix it belongs to the element around it, else every row would say xmlns="". <c>g:price</c> keeps its prefix when the template declares it.
+    /// The name with its namespace. Without a prefix it belongs to the element around it, else every row would say xmlns="". <c>g:price</c> keeps its prefix when the template declares it;
+    /// xmlns is never one.
     /// </summary>
     private static (string? Prefix, string Local, string Namespace) NameIn(XElement place, string name, string otherwise)
     {
         var colon = name.IndexOf(':', StringComparison.Ordinal);
-        return colon > 0 && ElementName(name[..colon], string.Empty) is var prefix && prefix == name[..colon] && place.GetNamespaceOfPrefix(prefix) is { } space
+        return colon > 0 && ElementName(name[..colon], string.Empty) is var prefix && prefix == name[..colon] && prefix != "xmlns" && place.GetNamespaceOfPrefix(prefix) is { } space
             ? (prefix, ElementName(name[(colon + 1)..], otherwise), space.NamespaceName)
             : (null, ElementName(name, otherwise), place.GetDefaultNamespace().NamespaceName);
     }

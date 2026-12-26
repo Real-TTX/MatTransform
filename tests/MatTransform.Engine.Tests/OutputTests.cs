@@ -100,6 +100,8 @@ public sealed class OutputTests
     [InlineData("""{"v":1,"data":{"items":[]},"more":[]}""", "more", """{"v":1,"data":{"items":[]},"more":[{"a":"1"}]}""")]
     [InlineData("""{"data":{"items":null}}""", "data/items", """{"data":{"items":[{"a":"1"}]}}""")]
     [InlineData("[]", null, """[{"a":"1"}]""")]
+    [InlineData("\uFEFF[]", null, """[{"a":"1"}]""")] // the mark of a file, nobody can see it
+    [InlineData("""{/* hier */"items":[]}""", null, """{"items":[{"a":"1"}]}""")]
     public void Json_template(string template, string? path, string expected) =>
         Assert.Equal(expected, Make.Write(new JsonFormat { Indented = false, Template = template, Path = path }, Make.Csv("a\n1", new ReadOptions { HeaderRow = 1 })));
 
@@ -132,6 +134,8 @@ public sealed class OutputTests
     [Theory]
     [InlineData("""<import v="1"><head><s>x</s></head><items/></import>""", null, """<import v="1"><head><s>x</s></head><items><article><a>1 &lt; 2</a></article></items></import>""")]
     [InlineData("""<import><one/><two/></import>""", "import/two", """<import><one /><two><article><a>1 &lt; 2</a></article></two></import>""")]
+    [InlineData("\uFEFF<import/>", null, """<import><article><a>1 &lt; 2</a></article></import>""")]
+    [InlineData("""<shops><shop/><shop><items/></shop></shops>""", "shops/shop/items", """<shops><shop /><shop><items><article><a>1 &lt; 2</a></article></items></shop></shops>""")]
     [InlineData("""<i:import xmlns:i="urn:i" xmlns="urn:d"><i:items i:x="1"/></i:import>""", null, """<i:import xmlns:i="urn:i" xmlns="urn:d"><i:items i:x="1"><article><a>1 &lt; 2</a></article></i:items></i:import>""")]
     public void Xml_template(string template, string? path, string expected) =>
         Assert.Equal("""<?xml version="1.0" encoding="utf-8"?>""" + expected, Make.Write(new XmlFormat { Indented = false, Template = template, Path = path }, Make.Csv("a\n1 < 2", new ReadOptions { HeaderRow = 1 })));
@@ -211,6 +215,13 @@ public sealed class OutputTests
     }
 
     [Fact]
+    public void Xmlns_is_no_prefix()
+    {
+        TargetField[] fields = [new("a", "a", "xmlns:x", FieldType.Text), new("b", "b", "xml:lang", FieldType.Text)];
+        Assert.Contains("<xmlnsitem><xmlnsx>1</xmlnsx><xml:lang>2</xml:lang></xmlnsitem>", Make.Write(new XmlFormat { Indented = false, Element = "xmlns:item" }, Make.Csv("a;b\n1;2", new ReadOptions { HeaderRow = 1 }), fields), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_control_character_becomes_a_blank_and_is_named()
     {
         var run = Make.Run(Make.Csv("a;b\nM8\u001f8 mm;Zeile 1\u000bZeile 2"));
@@ -268,6 +279,17 @@ public sealed class OutputTests
     [InlineData("TT.MM.JJJJ hh:MM", false)]
     [InlineData("TT.MM.JJJJ HH:mm", false)]
     [InlineData("heute", false)]
+    [InlineData("gültig ab TT.MM.JJJJ um hh:mm Uhr", true)]
+    [InlineData("JJJJMMTThhmmss", true)]
+    [InlineData("Sommer JJJJ", true)]
+    [InlineData("TT. MMMM JJJJ", false)]
+    [InlineData("TTTT, TT.MM.JJJJ", false)]
+    [InlineData("TT.MM.JJJJJJ", false)]
+    [InlineData("JJJJ-MM-TTThh:mm:ss.fffZ", false)]
+    [InlineData("JJJJ-MM-TTThh:mm:sszzz", false)]
+    [InlineData("JJJJ-MM-TT'T'hh:mm", false)]
+    [InlineData("KWJJ", false)]
+    [InlineData("hhmin TT", false)]
     public void Wrong_date_patterns_are_noticed(string? pattern, bool valid) => Assert.Equal(valid, DatePattern.IsValid(pattern));
 
     [Fact]
@@ -276,6 +298,10 @@ public sealed class OutputTests
         var run = Make.Run(Make.Csv("a;b;c\n1;2;3"));
         Assert.Equal("c;a\r\n3;1\r\n", Text(new Output("x", new CsvFormat()) { Fields = ["c", "a"] }));
         Assert.Equal("c;a;b\r\n3;1;2\r\n", Text(new Output("x", new CsvFormat()) { Fields = ["c", "a"], AllOtherFields = true }));
+
+        // a till that reads by position may want the price in two places
+        Assert.Equal("1;2;2;3\r\n", Text(new Output("x", new CsvFormat { Header = false }) { Fields = ["a", "b", "b", "c"] }));
+        Assert.Equal(OutputProblem.NameTwice, Assert.Throws<OutputException>(() => Text(new Output("x", new JsonFormat()) { Fields = ["a", "b", "b"] })).Problem);
         Assert.Equal(OutputProblem.NoFields, Assert.Throws<OutputException>(() => Text(new Output("x", new CsvFormat()))).Problem);
 
         TargetField[] fields = [Make.Field("a", required: true), Make.Field("b")];
@@ -302,5 +328,7 @@ public sealed class OutputTests
     [InlineData("TT.MM.JJJJ hh:mm:ss", "31.01.2027 08:05:09")]
     [InlineData("JJMMTT", "270131")]
     [InlineData("Tag TT", "Tag 31")]
+    [InlineData("JJJJ-MM-TTThh:mm:ssZ", "2027-01-31T08:05:09Z")]
+    [InlineData("Komm vomTT.MM. hh:mmUhr", "Komm vom31.01. 08:05Uhr")]
     public void Date_patterns(string pattern, string expected) => Assert.Equal(expected, DatePattern.Write(new DateTime(2027, 1, 31, 8, 5, 9), pattern, withTime: false));
 }

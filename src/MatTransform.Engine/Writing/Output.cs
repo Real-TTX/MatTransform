@@ -7,7 +7,7 @@ namespace MatTransform.Engine.Writing;
 /// <param name="Format">CSV, JSON or XML with its settings.</param>
 public sealed record Output(string Name, OutputFormat Format)
 {
-    /// <summary>The ids of the fields in the order in which they are written.</summary>
+    /// <summary>The ids of the fields in the order in which they are written. In a CSV the same one may stand in two places.</summary>
     public IReadOnlyList<string> Fields { get; init; } = [];
 
     /// <summary>All fields that are not listed follow behind.</summary>
@@ -90,7 +90,7 @@ public sealed record JsonFormat : OutputFormat
     /// <summary>JSON around the rows. Null or blank for the bare list.</summary>
     public string? Template { get; init; }
 
-    /// <summary>Where in the template the rows go: <c>data/items</c>, an empty list or null. Null for the first empty list.</summary>
+    /// <summary>Where in the template the rows go: <c>data/items</c>, an empty list or null. Null for the first empty list. Means nothing without a template.</summary>
     public string? Path { get; init; }
 
     public EmptyFields EmptyFields { get; init; }
@@ -150,7 +150,7 @@ public enum OutputProblem
     /// <summary>Two fields have the same technical name, or XML makes the same one of both. Who reads the file would see only one of them.</summary>
     NameTwice,
 
-    /// <summary>The pattern for dates has letters that mean nothing here, YYYY for example, or minutes without hours.</summary>
+    /// <summary>The pattern for dates has letters that mean nothing here, YYYY or MMMM for example, or minutes without hours.</summary>
     DatePatternInvalid,
 }
 

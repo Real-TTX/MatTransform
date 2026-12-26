@@ -16,7 +16,6 @@ public sealed class RowRuleTests
     [InlineData("Nr", Comparison.IsNot, "A1", "A2 Zwischentitel A3")]
     [InlineData("Gruppe", Comparison.Contains, "TITEL", "Zwischentitel")]
     [InlineData("Gruppe", Comparison.StartsWith, "lo", "A1")]
-    [InlineData("Gruppe", Comparison.Contains, "", "")]
     public void Conditions(string column, Comparison comparison, string value, string hit)
     {
         using var table = Make.Csv(List);
@@ -159,6 +158,43 @@ public sealed class RowRuleTests
         }
     }
 
+    /// <summary>Two articles without a readable number are still two articles.</summary>
+    [Fact]
+    public void Two_errors_are_not_the_same_number()
+    {
+        var error = new Make.Raw("t=\"e\"", "<v>#N/A</v>");
+        using var table = Make.Sheet([["EAN", "Preis"], [error, 12.5], [error, 9.9], ["4006381333931", 5]]);
+        TargetField[] fields = [Make.Field("EAN", FieldType.Gtin), Make.Field("Preis", FieldType.Money)];
+        foreach (var keep in new[] { Occurrence.First, Occurrence.Last })
+        {
+            var profile = new Profile { RowRules = [new DropRepeated("EAN", keep)], Fields = [new("EAN", "EAN") { Steps = [new EmptyWhenGtinWrong()] }, new("Preis", "Preis")] };
+            Assert.Equal(["|12.5", "|9.9", "4006381333931|5"], Make.Run(table, profile, null, fields).Lines());
+            Assert.Equal(2, Assert.Single(Make.Run(table, new Profile { RowRules = [new DropRepeated("EAN", keep)] }, null, fields).Check().Findings).Rows);
+        }
+    }
+
+    /// <summary>31.12.2026 at 23:00 in London is the new year in Berlin. Nobody has said where the user is, so the row goes, but not without a word.</summary>
+    [Fact]
+    public void A_row_that_is_gone_because_of_an_ignored_time_zone_is_named()
+    {
+        using var table = Make.Json("""[{"nr":"A1","ab":"2026-12-31T23:00:00Z"},{"nr":"A2","ab":"2027-05-01"}]""");
+        TargetField[] fields = [Make.Field("nr"), Make.Field("ab", FieldType.Date)];
+        var rule = new DropWhen(new Condition("ab", Comparison.IsLess, "01.01.2027"));
+        Assert.Equal((ProblemCode.TimeZoneIgnored, Stage.Rows, 1), Only(new Profile { RowRules = [rule] }));
+        Assert.Equal((ProblemCode.TimeZoneIgnored, Stage.Result, 1), Only(new Profile { ResultRules = [rule] }));
+
+        var berlin = Make.Run(table, new Profile { TimeZone = "Europe/Berlin", RowRules = [rule], ResultRules = [rule] }, null, fields);
+        Assert.Equal((0, 0), (berlin.Check().Dropped, berlin.Codes().Length));
+
+        (ProblemCode, Stage, int) Only(Profile profile)
+        {
+            var report = Make.Run(table, profile, null, fields).Check();
+            var finding = Assert.Single(report.Findings);
+            Assert.Equal((1, 1), (report.Dropped, report.Good));
+            return (finding.Code, finding.Stage, finding.FirstRows.Single());
+        }
+    }
+
     [Fact]
     public void The_same_day_may_be_written_in_two_ways()
     {
@@ -218,6 +254,59 @@ public sealed class RowRuleTests
         Assert.Equal(("p1", ProblemCode.Rounded), (row.Problems.Single().FieldId, row.Problems.Single().Problem.Code));
     }
 
+    private static readonly TargetField[] Tiers =
+    [
+        Make.Field("Nr"), Make.Field("m1", FieldType.WholeNumber), Make.Field("p1", FieldType.Money, required: true) with { Minimum = 0.01m, Maximum = 20 },
+        Make.Field("m2", FieldType.WholeNumber), Make.Field("p2", FieldType.Number),
+    ];
+
+    /// <summary>After the sorting a value stands in another field, and that one may have other limits and another type.</summary>
+    [Theory]
+    [InlineData("100;1,00;1;25,00", "A1|1||100|1", ProblemCode.AboveMaximum)]
+    [InlineData("100;1,00;1;0,0345", "A1|1|0.03|100|1", ProblemCode.Rounded)]
+    [InlineData("100;1,00;1;5,00", "A1|1|5|100|1", null)]
+    [InlineData("1;5,00;0;0,00", "A1|1|5|0|0", null)] // 0 pieces for nothing is a tier nobody uses
+    [InlineData("1;5,00;;0,00", "A1|1|5||0", null)]
+    [InlineData("10;5,00;0;7,00", "A1|0|7|10|5", null)]
+    public void Sorted_tiers_are_checked_like_those_of_the_file(string tiers, string expected, ProblemCode? problem)
+    {
+        using var table = Make.Csv($"Nr;m1;p1;m2;p2\nA1;{tiers}");
+        var row = Make.Run(table, new Profile { ResultRules = [new SortTiers([new("m1", "p1"), new("m2", "p2")])] }, null, Tiers).Rows().Single();
+        Assert.Equal(expected, string.Join('|', row.Values.Select(value => value.AsText())));
+        Assert.Equal(problem, row.Problems.SingleOrDefault()?.Problem.Code);
+    }
+
+    /// <summary>A price of 1.250 in a column that writes 990.50 still is one thousand two hundred and fifty after it came from a German one.</summary>
+    [Fact]
+    public void Sorted_tiers_are_still_read_like_their_own_column()
+    {
+        using var table = Make.Csv("Nr;Preis;m1;p1;m2;p2\nA1;999,00;100;990.50;10;1.250\nA2;999,00;1;998.90;10;998,10");
+        var run = Make.Run(table, new Profile { ResultRules = [new SortTiers([new("m1", "p1"), new("m2", "p2")]), new ReportHigher(["p1", "p2"], "Preis")] });
+        var finding = Assert.Single(run.Check().Findings);
+        Assert.Equal((ProblemCode.Reported, 2), (finding.Code, finding.FirstRows.Single()));
+    }
+
+    /// <summary>The sorting puts the first row right in one list and breaks it in the other. Either way one A1 goes out, and not two or none.</summary>
+    [Theory]
+    [InlineData("A1;;;10;2,00\nA1;1;3,00;10;2,00", "A1|10|2||")]
+    [InlineData("A1;10;2,00;1;\nA1;1;3,00;10;2,00", "A1|1|3|10|2")]
+    public void Tiers_are_sorted_before_one_of_two_rows_is_chosen(string rows, string expected)
+    {
+        using var table = Make.Csv($"Nr;m1;p1;m2;p2\n{rows}");
+        var profile = new Profile { ResultRules = [new DropRepeated("Nr", Occurrence.First), new SortTiers([new("m1", "p1"), new("m2", "p2")])] };
+        var good = Make.Run(table, profile, null, Tiers).Rows().Where(row => !row.HeldBack);
+        Assert.Equal([expected], good.Select(row => string.Join('|', row.Values.Select(value => value.AsText()))));
+    }
+
+    [Fact]
+    public void A_row_counts_once_however_many_of_its_tiers_have_the_problem()
+    {
+        using var table = Make.Csv("Nr;Preis;S1;S2\nA1;5,00;auf Anfrage;auf Anfrage\nA2;5,00;auf Anfrage;4,00");
+        var finding = Assert.Single(Make.Run(table, new Profile { RowRules = [new ReportHigher(["S1", "S2"], "Preis")] }).Check().Findings);
+        Assert.Equal((ProblemCode.NotComparable, 2), (finding.Code, finding.Rows));
+        Assert.Equal([2, 3], finding.FirstRows);
+    }
+
     [Fact]
     public void The_way_of_a_value_ends_with_what_goes_out()
     {
@@ -238,6 +327,39 @@ public sealed class RowRuleTests
 
         // a saved rule that is switched off stays off
         Assert.Equal(["A1|1,00", "|2,00"], run.Lines());
+    }
+
+    /// <summary>A rule somebody has only begun leaves nothing out.</summary>
+    [Theory]
+    [InlineData(Comparison.Contains)]
+    [InlineData(Comparison.StartsWith)]
+    [InlineData(Comparison.IsGreater)]
+    [InlineData(Comparison.IsLess)]
+    public void A_condition_without_a_value_does_nothing_and_is_named(Comparison comparison)
+    {
+        using var table = Make.Csv(List);
+        var condition = new Condition("Nr", comparison, " ");
+        var run = Make.Run(table, new Profile { RowRules = [new KeepWhen(condition), new DropWhen(condition), new ReportWhen(condition), new ReportHigher([], "Preis")] });
+        Assert.Equal([0, 1, 2, 3], run.IdleRules.Select(place => place.Rule));
+        Assert.Equal((5, 0), (run.Lines().Length, run.Codes().Length));
+    }
+
+    [Fact]
+    public void Is_without_a_value_asks_for_an_empty_cell()
+    {
+        using var table = Make.Csv(List);
+        Assert.Equal(["|Zwischentitel|"], Make.Run(table, new Profile { RowRules = [new KeepWhen(new Condition("Nr", Comparison.Is))] }).Lines());
+        Assert.Equal(4, Make.Run(table, new Profile { RowRules = [new KeepWhen(new Condition("Nr", Comparison.IsNot))] }).Lines().Length);
+    }
+
+    [Fact]
+    public void A_field_that_is_gone_is_named_and_its_rules_do_nothing()
+    {
+        using var table = Make.Csv("Nr;Preis\nA1;1,00\nA2;2,00");
+        var profile = new Profile { Fields = [new("Nr", "Nr"), new("Farbe", "Preis")], ResultRules = [new DropWhen(new Condition("Bestand", Comparison.IsEmpty)), new ReportHigher(["Preis"], "UVP")] };
+        var run = Make.Run(table, profile, null, Make.Field("Nr"), Make.Field("Preis"));
+        Assert.Equal(["Bestand", "Farbe", "UVP"], run.MissingFields);
+        Assert.Equal((2, 0), (run.Lines().Length, run.Codes().Length));
     }
 
     [Fact]

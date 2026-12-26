@@ -150,6 +150,35 @@ public sealed class NeverAgainTests
         Assert.Equal("zwölf", Assert.Single(report.Findings).Example);
     }
 
+    /// <summary>In "Muffe; matt" the price stands where the group belongs. No row below may take it over, and the group before it is just as wrong.</summary>
+    [Fact]
+    public void A_line_with_too_many_cells_gives_nothing_to_the_rows_below()
+    {
+        using var table = Make.Csv("Nr;Name;Preis;Gruppe\nA1;Rohr;8,00;Rohre\nA2;Bogen;9,00;\nA3;Muffe; matt;5,00;Muffen\nA4;Muffe rot;5,20;\nA5;Muffe blau;5,30;\nA6;Kappe;3,00;Kappen\nA7;Kappe rot;3,10;");
+        TargetField[] fields = [Make.Field("Nr"), Make.Field("Preis", FieldType.Money), Make.Field("Gruppe")];
+        var run = Make.Run(table, new Profile { RowRules = [new FillFromAbove("Gruppe")] }, null, fields);
+        Assert.Equal(["A1|8|Rohre", "A2|9|Rohre", "A6|3|Kappen", "A7|3.1|Kappen"], run.Rows().Where(row => !row.HeldBack).Select(row => string.Join('|', row.Values.Select(value => value.AsText()))));
+        Assert.Equal([5, 6], Assert.Single(run.Check().Findings, finding => finding.Code == ProblemCode.UnknownAbove).FirstRows);
+    }
+
+    /// <summary>What a rule sees in such a line stands in the wrong column. The line is held back and named, and it pushes no good one out.</summary>
+    [Fact]
+    public void No_rule_looks_at_a_line_with_too_many_cells()
+    {
+        using var table = Make.Csv("Nr;Name;Preis;Land\nA1;Rohr;1,00;DE\nA2;Rohr; lang;2,00;DE\nA2;Rohr lang;2,00;DE\nA3;Bogen;3,00;DE\nA3;Bogen; rot;3,00;DE");
+        RowRule[] rules =
+        [
+            new KeepWhen(new Condition("Land", Comparison.Is, "DE")), new DropWhen(new Condition("Land", Comparison.IsNot, "DE")),
+            new DropRepeated("Nr", Occurrence.First), new DropRepeated("Nr", Occurrence.Last),
+        ];
+        foreach (var profile in rules.SelectMany(rule => new[] { new Profile { RowRules = [rule] }, new Profile { ResultRules = [rule] } }))
+        {
+            var run = Make.Run(table, profile);
+            Assert.Equal([2, 4, 5], run.Rows().Where(row => !row.HeldBack).Select(row => row.Number));
+            Assert.Equal([3, 6], Assert.Single(run.Check().Findings).FirstRows);
+        }
+    }
+
     [Fact]
     public void Limits_say_which_one_was_broken()
     {

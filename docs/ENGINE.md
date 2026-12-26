@@ -1,6 +1,6 @@
 # How the engine decides
 
-What it recognises, what it reports and what it leaves to the user. Every rule here has a test.
+What it recognises, what it reports and what it leaves to the user. Every rule here has a test, except for what only concerns XLS and XLSB.
 
 ## Reading
 
@@ -15,7 +15,7 @@ What it recognises, what it reports and what it leaves to the user. Every rule h
 | Header | Each row is compared with the rows below it. A name is a word above numbers or article numbers; a value looks like the values below it. A row with a price or an EAN is never a header. Titles above the header do not count. |
 | Names | `Column 1` without a header, `Empty1` for a column without a name, `Preis_2` for the second one of the same name. Capital and small letters are the same. |
 | Left out | Empty rows, and columns with neither a name nor a value. |
-| Too many cells | A line of a CSV with more cells than the header is `TooManyCells` and held back, because everything behind the surplus delimiter stands in the wrong column. Not when most lines are like that: then the header lacks a name. |
+| Too many cells | A line of a CSV with more cells than the header is `TooManyCells` and held back, because everything behind the surplus delimiter stands in the wrong column. No rule looks at it. Not when most lines are like that: then the header lacks a name. |
 | JSON, XML | The list with the most values. Tiers and variants belong to their article; a category gives way to the articles in it. A single article is one row. Paths skip the lists on the way: `shops/items` is all items of all shops. |
 
 Row numbers are the ones a person sees in the file or at the edge of the sheet.
@@ -71,18 +71,27 @@ around unit, pro and je: a price unit is no unit price. Names with different sig
 After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, the doubts and roundings above, and what a rule reports.
 
 A rule cannot make a row vanish because a value could not be read. Unreadable is not empty, and what cannot be compared (`auf Anfrage` greater than 0, `500 g` less than `1 kg`, `#N/A`)
-leaves the row where it is, with the hint `NotComparable`. So does a value in doubt, when its two meanings give two answers: `1.450` less than 5.
+leaves the row where it is, with the hint `NotComparable`. So does a value in doubt, when its two meanings give two answers: `1.450` less than 5. In a finished row any doubt about the
+number or the day is enough. Only a time whose zone is ignored counts as it stands: when a rule leaves a row out by such a time, `TimeZoneIgnored` stands at the rule.
 
 One row per number: among the finished rows a row with an error does not count, so it cannot push out the good one with the same number. Among the rows of the file nobody knows yet which
-row is good, so there every row counts.
+row is good, so there every row counts that has a number. `#N/A` is none.
 
-What a profile speaks of and the file or the library does not have is named in `MissingColumns`, `MissingRules` and `MissingFields`; rules that can do nothing where they stand are in
-`IdleRules`. A rule for rows without its column does nothing, a field with a missing saved rule is an error in every row.
+Nothing is filled from a line with too many cells, because nobody knows what stands in the column there. A field that needs one of the empty cells below it is `UnknownAbove`, and the row
+is held back, up to the next filled cell.
+
+Tiers are sorted by their quantity, and what comes to another field is checked again for its type and its limits. A tier of 0 pieces for 0,00 is an unused one and goes to the end. When
+`dropRepeated` stands right in front of `sortTiers`, the sorting comes first: it can put a row right that would not have counted.
+
+What a profile speaks of and the file or the library does not have is named in `MissingColumns`, `MissingRules` and `MissingFields`. Rules that can do nothing where they stand, or without
+a value to compare with, are in `IdleRules`, and shared steps that speak of another column in `IdleSteps`. A rule for rows without its column does nothing, a field with a missing saved rule
+is an error in every row.
 
 ## Writing
 
-Settings that cannot work are an `OutputException` before the first byte: a field that is listed and gone, two fields with the same technical name in JSON or XML, a date pattern with letters
-that mean nothing (`YYYY`), a template without a place for the rows. What a template holds stays, comments and document type included; in XML the rows follow what is already there.
+Settings that cannot work are an `OutputException` before the first byte: a field that is listed and gone, the same technical name twice in JSON or XML, a date pattern with letters that mean
+nothing (`YYYY`, `MMMM`), a template without a place for the rows. Other words in a pattern stay: `gültig ab TT.MM.JJJJ`. What a template holds stays, in XML comments and document type
+included, and the rows follow what is already there. JSON knows no comments, so those of a template are left out. A CSV may have the same field in two columns.
 
 `ChangedCharacters` names what the file cannot hold: letters unknown to Windows-1252, and control characters in XML, where a blank takes their place.
 

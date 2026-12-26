@@ -66,6 +66,9 @@ public enum ProblemCode
 
     /// <summary>The line has more cells than the list has columns, so everything behind the surplus one stands in the wrong place.</summary>
     TooManyCells,
+
+    /// <summary>The empty cell takes the value above it, and the line there has too many cells, so nobody knows the value.</summary>
+    UnknownAbove,
 }
 
 /// <param name="Code">What is wrong.</param>

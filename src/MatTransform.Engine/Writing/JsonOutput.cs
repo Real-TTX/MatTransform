@@ -150,7 +150,7 @@ internal static class JsonOutput
         JsonNode? root;
         try
         {
-            root = JsonNode.Parse(format.Template!, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, AllowDuplicateProperties = false });
+            root = JsonNode.Parse(format.Template!.TrimStart(OutputWriter.Mark), documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, AllowDuplicateProperties = false });
         }
         catch (JsonException e)
         {

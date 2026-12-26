@@ -177,4 +177,16 @@ public sealed class StepTests
         Assert.Equal(4.98m, trace.Result.Value.Number);
         Assert.Equal(4.98m, trace.Final.Number);
     }
+
+    [Fact]
+    public void A_shared_step_that_speaks_of_another_column_is_named()
+    {
+        using var table = Make.Csv("Nr;Farbe\nA1;rot");
+        var library = new RuleLibrary { Steps = new Dictionary<string, IReadOnlyList<Step>> { ["Nummer"] = [new TidySpaces(), new WhenEmptyColumn("Ersatz")] } };
+        SharedStep[] shared = [new("a", new AppendColumn("Farbe", " ")), new("b", new SavedSteps("Nummer")), new("c", new TidySpaces()), new("d", new AppendColumn("Farbe", " ") { Off = true })];
+        var run = Make.Run(table, new Profile { SharedSteps = shared, Fields = [new("Nr", "Nr")] }, library, Make.Field("Nr"));
+        Assert.Equal(["a", "b"], run.IdleSteps);
+        Assert.Empty(run.MissingColumns);
+        Assert.Equal(["A1"], run.Lines());
+    }
 }

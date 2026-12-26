@@ -20,6 +20,12 @@ public enum Comparison
 /// <param name="Value">What it is compared with. Capital and small letters are the same.</param>
 public sealed record Condition(string Of, Comparison Comparison, string Value = "")
 {
+    /// <summary>Greater, less, contains and starts with ask for nothing as long as there is no value. "Is" without one asks for an empty cell.</summary>
+    internal bool IsUnfinished => string.IsNullOrWhiteSpace(Value) && Comparison is Comparison.IsGreater or Comparison.IsLess or Comparison.Contains or Comparison.StartsWith;
+
+    /// <summary>What the value is, and not only whether there is one.</summary>
+    internal bool AsksForValue => Comparison is not (Comparison.IsEmpty or Comparison.IsNotEmpty);
+
     /// <summary>
     /// Null when nobody can say: "auf Anfrage" is neither greater nor less than 100, #N/A may be anything, and 1.450 is less than 5 or not. An empty cell is neither of them for sure.
     /// </summary>
@@ -43,8 +49,8 @@ public sealed record Condition(string Of, Comparison Comparison, string Value = 
 
         var fits = Comparison switch
         {
-            Comparison.Contains => with.Length > 0 && text.Contains(with, StringComparison.OrdinalIgnoreCase),
-            Comparison.StartsWith => with.Length > 0 && text.StartsWith(with, StringComparison.OrdinalIgnoreCase),
+            Comparison.Contains => text.Contains(with, StringComparison.OrdinalIgnoreCase),
+            Comparison.StartsWith => text.StartsWith(with, StringComparison.OrdinalIgnoreCase),
             _ => Comparer.IsSame(value, with, style, zone),
         };
 
