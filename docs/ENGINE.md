@@ -21,6 +21,8 @@ What it recognises, what it reports and what it leaves to the user. Every rule h
 
 Row numbers are the ones a person sees in the file or at the edge of the sheet.
 
+No file can hold the reader up with what stands in front: blank lines before the first element and blanks in a cell are passed once and never tried again.
+
 **Excel.** The first visible sheet with content. Numbers, dates and yes or no keep their kind. Two formats make another value: zeros (`00000`, `"F-"0000`) give the code the sheet shows,
 and percent gives `19%` instead of 0.19. Colours, languages and conditions in a format change nothing about that. A percent cell is a text only for text fields; behind a number field it is 19,
 whatever way the column writes numbers, and it does not vote on that way.

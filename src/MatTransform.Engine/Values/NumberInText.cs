@@ -28,6 +28,9 @@ internal readonly partial record struct NumberInText(string Number, string Unit 
     private const string MinusBehind = @"[\-\u2212]";
     private const string Sign = @"[+\-\u2212\u2013]";
 
+    /// <summary>Blanks that are never given back: a cell with a thousand of them must not be tried in a million ways.</summary>
+    private const string Blanks = @"(?>\s*)";
+
     private const string Piece = "stk";
 
     public bool IsMoney => !string.IsNullOrEmpty(Currency);
@@ -95,20 +98,21 @@ internal readonly partial record struct NumberInText(string Number, string Unit 
         + @"(?<dash>[.,]" + Minus + "{1,2}(?![0-9]))?", RegexOptions.CultureInvariant)]
     private static partial Regex Digits();
 
-    [GeneratedRegex(@"^\s*(?:" + Sign + @"?\s*(?:(?<money>" + AnyCurrency + @")\s*)?(?<open>\(\s*)?(?:(?<money>" + AnyCurrency + @")\s*)?" + Sign + @"?\s*"
-        + @"|(?<word>\p{L}{1,4}\.?)\s+(?:(?<money>" + AnyCurrency + @")\s*)?" + Sign + "?)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^" + Blanks + "(?:" + Sign + "?" + Blanks + "(?:(?<money>" + AnyCurrency + ")" + Blanks + @")?(?<open>\(" + Blanks + ")?(?:(?<money>" + AnyCurrency + ")" + Blanks + ")?" + Sign + "?" + Blanks
+        + @"|(?<word>\p{L}{1,4}\.?)(?>\s+)(?:(?<money>" + AnyCurrency + ")" + Blanks + ")?" + Sign + "?)$", RegexOptions.CultureInvariant)]
     private static partial Regex Front();
 
     // a price may be for a number of pieces: €/100 Stk.
-    [GeneratedRegex("^" + MinusBehind + @"?\s*(?:(?<money>" + AnyCurrency + ")" + MinusBehind + @"?|(?<unit>[%‰]|°?\p{L}{1,5}[²³]?\.?))?(?:\s*/\s*(?:(?<many>[0-9]{1,5})(?:\s*(?<per>\p{L}+[²³]?\.?))?|(?<per>\p{L}+[²³]?\.?)))?"
-        + @"\s*(?<close>\)\s*(?:(?<money>" + AnyCurrency + @")\s*)?)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^" + MinusBehind + "?" + Blanks + "(?:(?<money>" + AnyCurrency + ")" + MinusBehind + @"?|(?<unit>[%‰]|°?\p{L}{1,5}[²³]?\.?))?"
+        + "(?:" + Blanks + "/" + Blanks + "(?:(?<many>[0-9]{1,5})(?:" + Blanks + @"(?<per>\p{L}+[²³]?\.?))?|(?<per>\p{L}+[²³]?\.?)))?"
+        + Blanks + @"(?<close>\)" + Blanks + "(?:(?<money>" + AnyCurrency + ")" + Blanks + ")?)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Behind();
 
     [GeneratedRegex(@"^\s*" + AnyCurrency, RegexOptions.CultureInvariant)]
     private static partial Regex MoneyFirst();
 
     // the minus only counts when it does not hang on a word and does not divide two: LV-10 and "Rohr - 10" are ten
-    [GeneratedRegex(@"(?:^|[\s(]|\p{Sc})" + Minus + @"$|^\s*(?:" + AnyCurrency + @"\s*)?" + Minus + @"\s*(?:" + AnyCurrency + @"\s*)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|[\s(]|\p{Sc})" + Minus + "$|^" + Blanks + "(?:" + AnyCurrency + Blanks + ")?" + Minus + Blanks + "(?:" + AnyCurrency + Blanks + ")?$", RegexOptions.CultureInvariant)]
     private static partial Regex NegativeFront();
 
     // 12,50- EUR and 12,50 EUR-, as some systems write it; 2-3 is a range and 10-STK a unit

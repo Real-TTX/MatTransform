@@ -95,13 +95,14 @@ public static partial class FileKinds
         }
     }
 
-    [GeneratedRegex(@"^(?:<\?xml[^>]*>|<!--.*?-->|<!doctype\s+(?!html)[^>]*>|\s+)*<(?:!doctype\s+html|html)\b", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    // what was passed once is never looked at again, "(?>": else a file with many blank lines on top would take minutes
+    [GeneratedRegex(@"^(?>(?:<\?xml[^>]*>|<!--.*?-->|<!doctype\s+(?!\s|html)[^>]*>|\s+)*)<(?:!doctype\s+html|html)\b", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex WebPage();
 
-    [GeneratedRegex(@"^(?:<\?.*?\?>|<!--.*?-->|\s+)*<(?:\w+:)?Workbook\s[^>]*urn:schemas-microsoft-com:office:spreadsheet", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?>(?:<\?.*?\?>|<!--.*?-->|\s+)*)<(?:\w+:)?Workbook\s[^>]*urn:schemas-microsoft-com:office:spreadsheet", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex OldXmlSheet();
 
-    [GeneratedRegex(@"^(?:<!--.*?-->|\s+)*<([\w:.-]+)[\s>]", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?>(?:<!--.*?-->|\s+)*)<([\w:.-]+)[\s>]", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex FirstElement();
 
     /// <summary>A line of a list may well start with a bracket, but not with two of them or with a name in quotes behind one.</summary>

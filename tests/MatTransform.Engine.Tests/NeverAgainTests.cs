@@ -87,6 +87,43 @@ public sealed class NeverAgainTests
         Assert.Equal((ProblemCode.EnglishNumber, 1, "14.50"), (finding.Code, finding.Rows, finding.Example));
     }
 
+    /// <summary>Forty blank lines behind the first one made the search for a web page try each of a million million ways. Every request that opens such a file would have hung.</summary>
+    [Theory]
+    [InlineData("<?xml version=\"1.0\"?>", "<list><item><sku>A1</sku></item><item><sku>A2</sku></item></list>")]
+    [InlineData("<!-- prices -->", "<list><item><sku>A1</sku></item><item><sku>A2</sku></item></list>")]
+    [InlineData("<?xml version=\"1.0\"?>", "Workbook")]
+    [InlineData("", "sku\nA1\nA2")]
+    public void Blank_lines_do_not_stop_the_reader(string first, string rest)
+    {
+        var bytes = Encoding.UTF8.GetBytes($"{first}{new string('\n', 40)}{rest}");
+        AssertQuick(() => Record.Exception(() => FileKinds.Detect(new MemoryStream(bytes), "list.csv")));
+        AssertQuick(() => Record.Exception(() => FileKinds.Detect(new MemoryStream(bytes), "list.xml")));
+    }
+
+    [Theory]
+    [InlineData("12,50", "x")]
+    [InlineData("12,50 EUR", "x")]
+    [InlineData("12,50 EUR/", "x")]
+    [InlineData("12,50 (", ")")]
+    [InlineData("x", "12,50")]
+    [InlineData("-", "12,50 x")]
+    [InlineData("", "- 12,50 x")]
+    public void A_thousand_blanks_in_a_cell_do_not_stop_the_reader(string first, string rest)
+    {
+        var cell = $"{first}{new string(' ', 1000)}{rest}";
+        AssertQuick(() => Make.One(FieldType.Money, cell, new FirstNumber()));
+        AssertQuick(() => Make.One(FieldType.Number, cell));
+    }
+
+    /// <summary>The first call is left out, because it is the one that compiles.</summary>
+    private static void AssertQuick(Action work)
+    {
+        work();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        work();
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 100);
+    }
+
     /// <summary>The recipe for German lists, on a cell or a whole file the supplier has written the other way.</summary>
     [Theory]
     [InlineData("1.249,50;12,50;1.250", "1249.5 12.5 1250", null)]
