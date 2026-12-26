@@ -136,6 +136,9 @@ nothing (`YYYY`, `MMMM`), a template without a place for the rows. Other words i
 included. In XML the rows follow what is already there; in JSON the list for them has to be empty or null. JSON knows no comments, so those of a template are left out. A CSV may have the
 same field in two columns.
 
+With `CsvFormat.GuardFormulas` a text that Excel would run gets a `'` in front: one that begins with `=`, `@`, a tab or a line break, or with `+` or `-` when a letter follows. Numbers and dates never
+get one, and neither do `-12,50` and `+49 30 1234` in a text. `GuardedCells` counts them.
+
 `ChangedCharacters` names what the file cannot hold: letters unknown to Windows-1252, and control characters in XML, where a blank takes their place.
 
 ## Known limits

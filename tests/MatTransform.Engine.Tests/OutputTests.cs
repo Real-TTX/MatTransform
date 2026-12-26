@@ -48,6 +48,39 @@ public sealed class OutputTests
         Assert.Equal("\"a\"\n\"1\"\n", Make.Write(new CsvFormat { Quotes = CsvQuotes.Always }, Make.Csv("a\n1", new ReadOptions { HeaderRow = 1 })));
     }
 
+    [Theory]
+    [InlineData("=HYPERLINK(1)", "'=HYPERLINK(1)")]
+    [InlineData("@SUM(1)", "'@SUM(1)")]
+    [InlineData("-1+cmd", "'-1+cmd")]
+    [InlineData("+A1", "'+A1")]
+    [InlineData("\"\t=1\"", "'\t=1")]
+    [InlineData("\"\n=1\"", "\"'\n=1\"")]
+    [InlineData("-12,50", "-12,50")]
+    [InlineData("+49 30 1234", "+49 30 1234")]
+    [InlineData("a=1", "a=1")]
+    [InlineData("-", "-")]
+    public void A_text_that_Excel_would_run_gets_a_mark_in_front(string cell, string expected)
+    {
+        var options = new ReadOptions { HeaderRow = 1, Delimiter = ';' };
+        Assert.Equal($"a;b\n{expected};x\n", Make.Write(new CsvFormat { GuardFormulas = true }, Make.Csv($"a;b\n{cell};x", options)));
+        Assert.Equal($"a;b\n{expected.Replace("'", "", StringComparison.Ordinal)};x\n", Make.Write(new CsvFormat(), Make.Csv($"a;b\n{cell};x", options)));
+    }
+
+    [Fact]
+    public void Marks_in_front_of_formulas_are_counted_and_never_change_a_number()
+    {
+        TargetField[] fields = [Make.Field("=a"), Make.Field("b", FieldType.Money), Make.Field("c", FieldType.YesNo)];
+        using var table = Make.Csv("=a;b;c\n=1;-1;ja\n\uFF1D2;-2;nein", new ReadOptions { HeaderRow = 1, Delimiter = ';' });
+        var run = Make.Run(table, fields: fields);
+        using var stream = new MemoryStream();
+        var format = new CsvFormat { GuardFormulas = true, Encoding = OutputEncoding.Windows1252, WindowsLineEnds = false, Yes = "-ja", No = "=nein" };
+        var result = OutputWriter.Write(stream, new Output("x", format) { AllOtherFields = true }, run.Fields, run.Rows());
+
+        // the wide equals sign is a real one in the old encoding
+        Assert.Equal("=a;b;c\n'=1;-1,00;-ja\n'=2;-2,00;=nein\n", Make.Windows1252.GetString(stream.ToArray()));
+        Assert.Equal(2, result.GuardedCells);
+    }
+
     [Fact]
     public void Characters_the_old_encoding_does_not_know_are_named()
     {

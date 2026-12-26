@@ -30,7 +30,7 @@ public sealed class StoringTests
     private static readonly OutputFormat[] Formats =
     [
         new CsvFormat(),
-        new CsvFormat { DatePattern = "TT.MM.JJJJ", Delimiter = "\t", Header = false, DecimalSign = '.', Quotes = CsvQuotes.Always, Encoding = OutputEncoding.Windows1252, WindowsLineEnds = false, Yes = "Ja", No = "Nein" },
+        new CsvFormat { DatePattern = "TT.MM.JJJJ", Delimiter = "\t", Header = false, DecimalSign = '.', Quotes = CsvQuotes.Always, Encoding = OutputEncoding.Windows1252, WindowsLineEnds = false, Yes = "Ja", No = "Nein", GuardFormulas = true },
         new JsonFormat(),
         new JsonFormat { DatePattern = "TT.MM.JJJJ", Template = """{"items":[]}""", Path = "items", EmptyFields = EmptyFields.Empty, AsciiOnly = true, Indented = false, WithMark = true },
         new XmlFormat(),

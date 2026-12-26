@@ -10,7 +10,11 @@ namespace MatTransform.Engine.Writing;
 /// <param name="ChangedCharacters">
 /// Characters the file cannot hold. Windows-1252 has the closest letter in their place, Ł becomes L, or a question mark; XML has a blank where a control character stood.
 /// </param>
-public sealed record WriteResult(int Rows, IReadOnlyCollection<Rune> ChangedCharacters);
+public sealed record WriteResult(int Rows, IReadOnlyCollection<Rune> ChangedCharacters)
+{
+    /// <summary>Cells that got a ' in front, see <see cref="CsvFormat.GuardFormulas"/>.</summary>
+    public int GuardedCells { get; init; }
+}
 
 /// <summary>Writes finished rows one at a time. Rows with an error are left out.</summary>
 public static class OutputWriter

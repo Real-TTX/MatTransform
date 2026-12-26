@@ -13,6 +13,7 @@ internal static class CsvOutput
         var delimiter = format.Delimiter.Length == 0 ? ";" : format.Delimiter;
         var known = format.Encoding == OutputEncoding.Windows1252 ? KnownTo1252() : null;
         var changed = new SortedSet<Rune>();
+        var guarded = 0;
         var encoding = format.Encoding == OutputEncoding.Windows1252 ? TextDecoding.Get(TextEncoding.Windows1252) : new UTF8Encoding(format.Encoding == OutputEncoding.Utf8WithMark);
 
         // with ~|~ between the cells even a single ~ at the end of one would move the border
@@ -33,14 +34,15 @@ internal static class CsvOutput
                     writer.Write(delimiter);
                 }
 
-                writer.Write(Cell(Text(columns[i], row.Values[columns[i].Place]), columns[i].IsText));
+                var value = row.Values[columns[i].Place];
+                writer.Write(Cell(Text(columns[i], value), columns[i].IsText, guard: format.GuardFormulas && value.Kind == ValueKind.Text));
             }
 
             writer.WriteLine();
             count++;
         }
 
-        return new WriteResult(count, changed);
+        return new WriteResult(count, changed) { GuardedCells = guarded };
 
         string Text(OutputColumn column, Value value) => value.Kind switch
         {
@@ -51,9 +53,9 @@ internal static class CsvOutput
             _ => value.AsText(),
         };
 
-        string Cell(string text, bool isText)
+        string Cell(string text, bool isText, bool guard = false)
         {
-            // first the letters, then the quotes: the closest letter to a wide semicolon is a semicolon
+            // first the letters, then the rest: the closest letter to a wide semicolon is a semicolon, and the one to a wide equals sign begins a formula
             if (known is not null && text.AsSpan().ContainsAnyExceptInRange('\0', '\x7F'))
             {
                 var strange = false;
@@ -69,6 +71,12 @@ internal static class CsvOutput
                 text = strange ? encoding.GetString(encoding.GetBytes(text)) : text;
             }
 
+            if (guard && IsFormula(text))
+            {
+                text = "'" + text;
+                guarded++;
+            }
+
             var quoted = format.Quotes == CsvQuotes.Always
                 || (format.Quotes == CsvQuotes.Text && isText)
                 || text.AsSpan().ContainsAny(special)
@@ -76,6 +84,9 @@ internal static class CsvOutput
             return quoted ? $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : text;
         }
     }
+
+    /// <summary>What Excel would run. -12,50 and +49 30 1234 begin like a formula and are none, so a sign needs a letter behind it.</summary>
+    private static bool IsFormula(string text) => text.Length > 0 && (text[0] is '=' or '@' or '\t' or '\r' or '\n' || (text[0] is '+' or '-' && text.Any(char.IsLetter)));
 
     private static HashSet<char> KnownTo1252()
     {

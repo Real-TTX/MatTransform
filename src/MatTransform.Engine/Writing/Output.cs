@@ -68,6 +68,11 @@ public sealed record CsvFormat : OutputFormat
 
     public string No { get; init; } = "0";
 
+    /// <summary>
+    /// A ' in front of a text that Excel would run as a formula, =HYPERLINK(…) for example. Off here, because not every program that reads the file takes the ' away again.
+    /// </summary>
+    public bool GuardFormulas { get; init; }
+
     public override string FileEnding => ".csv";
 }
 
