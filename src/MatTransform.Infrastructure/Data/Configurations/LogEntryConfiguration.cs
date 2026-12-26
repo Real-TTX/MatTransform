@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -23,6 +24,8 @@ internal sealed class LogEntryConfiguration : IEntityTypeConfiguration<LogEntry>
             text => JsonSerializer.Deserialize<List<string>>(text, Json) ?? new List<string>(),
             new ValueComparer<IReadOnlyList<string>>((a, z) => a!.SequenceEqual(z!), values => values.Count, values => values)); // a line is never changed
         b.HasIndex(x => x.CreateDate);
+        b.HasIndex(x => new { x.DeliveryId, x.Id });
+        b.HasOne<Delivery>().WithMany().HasForeignKey(x => x.DeliveryId).OnDelete(DeleteBehavior.SetNull);
         b.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.SetNull);
     }
 }

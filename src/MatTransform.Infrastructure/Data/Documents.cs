@@ -10,7 +10,7 @@ internal static class Documents
 {
     /// <summary>The type is json and not jsonb: that one sorts the names, and two texts could not be compared any more.</summary>
     public static PropertyBuilder<T> AsDocument<T>(this PropertyBuilder<T> property)
-        where T : class
+        where T : class?
     {
         ArgumentNullException.ThrowIfNull(property);
         return property.HasColumnType("json").HasConversion(

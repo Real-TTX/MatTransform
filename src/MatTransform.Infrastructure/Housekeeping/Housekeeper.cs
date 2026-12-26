@@ -1,5 +1,6 @@
 using MatTransform.Core.Jobs;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Deliveries;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -42,5 +43,6 @@ internal sealed class Housekeeper(IServiceScopeFactory scopes, TimeProvider cloc
         await db.Links.Where(x => x.ExpiresAt < now).ExecuteDeleteAsync(cancel);
         await db.Invitations.Where(x => x.ExpiresAt < old).ExecuteDeleteAsync(cancel);
         await db.Jobs.Where(x => x.State == JobState.Failed && x.RunAt < old).ExecuteDeleteAsync(cancel);
+        await scope.ServiceProvider.GetRequiredService<DeliveryKeeper>().CareAsync(cancel);
     }
 }

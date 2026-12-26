@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
@@ -38,6 +39,9 @@ public sealed partial class TextTests
     /// <summary>The key of what the engine says in codes: the type and one of its names.</summary>
     private const string Choices = "*.*";
 
+    /// <summary>What stands in the history of a delivery.</summary>
+    private static readonly string[] OfDeliveries = [nameof(LogAction.FileImported), nameof(LogAction.FileRead), nameof(LogAction.FileUnreadable), nameof(LogAction.FileFailed), nameof(LogAction.FileRetried)];
+
     /// <summary>What a star can stand for where a key is put together from pieces.</summary>
     private static readonly Dictionary<string, Func<IEnumerable<string>>> Families = new()
     {
@@ -57,6 +61,9 @@ public sealed partial class TextTests
         ["Role.*"] = Enum.GetNames<AppRole>,
         ["RoleText.*"] = Enum.GetNames<AppRole>,
         ["Log.*"] = Enum.GetNames<LogAction>,
+        ["FileTrouble.*"] = Enum.GetNames<FileTrouble>,
+        ["FileTrouble.*.Do"] = Enum.GetNames<FileTrouble>,
+        ["History.*"] = () => [.. OfDeliveries, nameof(LogAction.FileRead) + ".One"],
         ["LogPage.*"] = Enum.GetNames<LogFilter>,
         ["LogLevel.*"] = Enum.GetNames<Severity>,
         ["Mail.*.Subject"] = Enum.GetNames<MailKind>,

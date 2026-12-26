@@ -6,6 +6,7 @@ if (args is ["--healthcheck"])
     return await Health.CheckAsync();
 }
 
+AppContext.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(2)); // no text from outside holds an expression up for longer
 TextCatalog.Add(typeof(Program).Assembly);
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options =>

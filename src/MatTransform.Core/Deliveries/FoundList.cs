@@ -1,0 +1,25 @@
+using MatTransform.Core.Documents;
+using MatTransform.Engine.Reading;
+
+namespace MatTransform.Core.Deliveries;
+
+/// <summary>The list in a file as MatTransform has found it by itself.</summary>
+/// <param name="IsOnly">There is nothing else to choose in the file.</param>
+/// <param name="Columns">The first of them.</param>
+/// <param name="List">The sheet, or the path of the list in JSON and XML: what <see cref="ReadOptions.List"/> takes. With it the next file of the same kind is read at the same place. A CSV has none.</param>
+public sealed record FoundList(bool IsOnly, IReadOnlyList<FoundColumn> Columns, string? List = null)
+{
+    private const int SampleLength = 60;
+
+    public static FoundList Of(SourceTable table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        var columns = table.Columns.Take(Limits.Columns).Select(column => new FoundColumn(column.Name, column.Filled, [.. column.Samples.Select(sample => CleanText.Cut(sample, SampleLength))]));
+        return new FoundList(table.Lists.Count < 2, [.. columns], table.List);
+    }
+}
+
+/// <param name="Name">Never cut: later files are compared with it.</param>
+/// <param name="Filled">In how many rows something stands in this column.</param>
+/// <param name="Samples">The first different values.</param>
+public sealed record FoundColumn(string Name, int Filled, IReadOnlyList<string> Samples);

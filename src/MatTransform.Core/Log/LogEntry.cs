@@ -12,6 +12,9 @@ public class LogEntry
     public IReadOnlyList<string> Values { get; set; } = [];
     public long? AccountId { get; set; }
 
+    /// <summary>The delivery it is about; the line stays when that is deleted.</summary>
+    public long? DeliveryId { get; set; }
+
     /// <summary>The name the person had then; it stays when the account is deleted. Empty: MatTransform itself.</summary>
     public string? ActorName { get; set; }
 
@@ -75,4 +78,10 @@ public enum LogAction
     RuleAdded,
     RuleChanged,
     RuleDeleted,
+    FileImported,
+    FileRead,
+    FileUnreadable,
+    FileFailed,
+    FileRetried,
+    DeliveryDeleted,
 }

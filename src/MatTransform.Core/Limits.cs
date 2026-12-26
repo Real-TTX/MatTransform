@@ -55,6 +55,35 @@ public static class Limits
     /// <summary>The most entries in one list of a form.</summary>
     public const int FormList = 10_000;
 
+    public const int FileName = 255;
+
+    /// <summary>One price list, how many may come at once, and how much they are together.</summary>
+    public const long PriceList = 100 * Megabyte;
+    public const int Uploads = 10;
+    public const long Upload = 200 * Megabyte;
+
+    /// <summary>The same with what a browser writes around the files.</summary>
+    public const long UploadRequest = Upload + Megabyte;
+
+    /// <summary>What has to stay free on the disk beside an upload.</summary>
+    public const long FreeSpace = 500 * Megabyte;
+
+    /// <summary>JSON lies in memory as a whole while it is read.</summary>
+    public const long JsonFile = 50 * Megabyte;
+
+    /// <summary>A workbook is packed. What counts is how large it becomes: all of it, its list of texts, which lies in memory, and the number of its parts.</summary>
+    public const long Unpacked = 1024 * Megabyte;
+    public const long UnpackedTexts = 200 * Megabyte;
+    public const int PackedParts = 10_000;
+
+    public const long Cells = 50_000_000;
+
+    /// <summary>Columns of a price list that are kept and shown.</summary>
+    public const int Columns = 1_000;
+
+    /// <summary>How long a price list may take to be looked at once, in seconds.</summary>
+    public const int ReadingSeconds = 120;
+
     /// <summary>Tries to sign in from one address in a minute.</summary>
     public const int SignInsAMinute = 30;
 
@@ -64,6 +93,9 @@ public static class Limits
     /// <summary>Links for a new password that go to one account in an hour, which is as long as each of them lasts.</summary>
     public const int LinksAnHour = 3;
 
+    /// <summary>Uploads of one account in a minute.</summary>
+    public const int UploadsAMinute = 30;
+
     /// <summary>How long an invitation lasts.</summary>
     public const int InvitationDays = 7;
 
@@ -72,6 +104,13 @@ public static class Limits
     /// <summary>People on one page of the list.</summary>
     public const int PeopleAPage = 50;
 
+    public const int DeliveriesAPage = 50;
+
+    /// <summary>What waits for somebody, as many as the start page shows.</summary>
+    public const int WaitingShown = 10;
+
     /// <summary>Lines on one page of the log.</summary>
     public const int LogLinesAPage = 100;
+
+    private const long Megabyte = 1024 * 1024;
 }

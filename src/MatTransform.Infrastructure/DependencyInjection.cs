@@ -1,6 +1,8 @@
 using MatTransform.Core;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Deliveries;
+using MatTransform.Infrastructure.Files;
 using MatTransform.Infrastructure.Housekeeping;
 using MatTransform.Infrastructure.Jobs;
 using MatTransform.Infrastructure.Log;
@@ -36,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<OutputService>();
         services.AddScoped<RuleService>();
         services.AddScoped<SampleMaker>();
+        services.AddDeliveries();
         services.AddAccounts();
         services.AddMail();
         services.AddJobs();
@@ -60,6 +63,16 @@ public static class DependencyInjection
         services.AddScoped<MailConnection>();
         services.AddScoped<MailQueue>();
         services.AddScoped<IJobHandler, MailHandler>();
+    }
+
+    private static void AddDeliveries(this IServiceCollection services)
+    {
+        services.AddSingleton<FileStore>();
+        services.AddSingleton<RunGate>();
+        services.AddSingleton<OpenFiles>();
+        services.AddScoped<DeliveryService>();
+        services.AddScoped<DeliveryKeeper>();
+        services.AddScoped<IJobHandler, ReadHandler>();
     }
 
     private static void AddJobs(this IServiceCollection services)
