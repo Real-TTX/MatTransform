@@ -12,10 +12,10 @@ What it recognises, what it reports and what it leaves to the user. Every rule h
 | Delimiter | `;` tab `\|` `,`: the one that cuts most of the first 50 lines, the header among them, without going through a text in quotes. Next to another delimiter a comma between two digits or in a sentence does not count, and neither does the `;` of `&uuml;`. A line `sep=;` decides. |
 | Encoding | Byte order mark, else UTF-8, else Windows-1252. A UTF-8 file with fewer damaged characters than whole ones stays UTF-8. `DamagedCharacters` counts what is no character in the encoding, in Windows-1252 too: many of them are a file from DOS, whose code pages are not known. UTF-16 also without a mark. |
 | Quotes | Doubled quotes and line breaks inside quotes. A quote without a partner (`Rohr 1/2" lang`, `"Rohr 1/2""`) is just a character and does not take the rows below it along. The best witness for a row is its first cell: next to `A1` and `A2` a line with `A3` is an article, and one with `ab 10` belongs to the text. When the first column holds names, the numbers and the count of the cells decide. `="00042"` is 00042. A line that Excel has put into quotes as a whole is a row, also when all lines are like that and hold the same number of cells. |
-| Header | A row with words that everybody writes above columns, Nr, Bezeichnung, Preis, price, or with words above numbers and article numbers. As soon as a table stands below it, it is the header: another one further down belongs to the next page or the next table and is a row like any other. Only below a single row and a header without a price, `Lieferant;Datum` above `Falkner;01.01.2027`, a better one still wins. Sizes, years and quantities may be names when they rise from left to right and the numbers below them do not. A row with an EAN, or one that begins like the articles below it, is never a header. When a list starts with articles, a header further down does not count. When nothing decides, the first row is the header. |
+| Header | A row with words that everybody writes above columns, Nr, Bezeichnung, Preis, price, or with words above numbers and article numbers. As soon as a table stands below it, it is the header: another one further down belongs to the next page or the next table and is a row like any other. Only below a single row and a header without a price, `Lieferant;Datum` above `Falkner;01.01.2027`, a better one still wins. Sizes, years and quantities may be names when they rise from left to right and the numbers below them do not. `1+`, `€`, `%` and `Tagespreis` are names beside other names, and so is `OE-Nr. 1` above `1K0 615 301`, because the two do not look alike. A row with an EAN, or one that begins like the articles below it, is never a header. When a list starts with articles, a header further down does not count. When nothing decides, the first row is the header. |
 | Names | `Column 1` without a header, `Empty1` for a column without a name, `Preis_2` for the second one of the same name. Capital and small letters are the same. |
 | Left out | Empty rows, and columns with neither a name nor a value. |
-| Too many cells | A line of a CSV with more cells than the header is `TooManyCells` and held back when its values have moved: a number stands where the others have none, a text where they have one, or behind the last column what the others have in it. No rule looks at it. A note behind the last column and empty cells at the end do no harm, unless no column holds numbers that would show the difference. When most lines are longer, the header lacks a name and the usual length counts. In a comma list they may also be longer because the comma has cut prices: `12` and `50` side by side. That is so when the values fit the names better with the two put together again, and then these lines are held back until the user confirms the delimiter. |
+| Too many cells | A line of a CSV with more cells than the header is `TooManyCells` and held back when its values have moved: from some column on all of them fit better one place further to the left, or a number stands behind the last column. No rule looks at it. A note behind the last column, empty cells and a price without cents do no harm, unless no column holds numbers that would show the difference. When most lines are longer, the header lacks a name and the usual length counts. In a comma list they may also be longer because the comma has cut prices: `12` and `50` side by side. That is so when the values fit the names better with the two put together again, and then these lines are held back until the user confirms the delimiter. |
 | Too few cells | A line that ends before the last price of the others, or that lacks a cell and has no price, has the hint `TooFewCells`, unless many are that short. When the lines below begin like a text and hold the rest of the row, with a number where the others have one, all of them are one row, with the same hint. |
 | JSON, XML | The list with the articles. Tiers, variants and pictures belong to their article; a category gives way to the articles in it. A single article is one row. Paths skip the lists on the way: `shops/items` is all items of all shops. |
 
@@ -36,9 +36,12 @@ to the header, and `netto` below Preis makes the name `Preis netto`. Across colu
 **The list in JSON and XML.** An article has a price and says which one it is, by a number or a name. Objects inside of it count as its own values, `price/net` is a price. An entry with
 both is an article, and all lists in it belong to it. An entry without a price gives way to the articles inside of it. Tiers have a price but no number or name that differs within the
 entry around them, so they are the price of that one. The same articles may come again in the next group or store. What is called prices or tiers, or stands in what is surely an
-article, needs an article number of its own to be more than that: the code of a group of customers, a currency or a status is none. Without a price anywhere a list needs numbers of its
-own, or names and 50 entries for each of the outer ones, to be more than a part of something. Of lists beside each other the one with articles counts, then one with numbers of its own,
-then the one with the most values.
+article, needs an article number of its own to be more than that: the code of a group of customers, a currency or a status is none. But the number and the name of what comes only once,
+or is called price list, customer or category, may be those of the whole list. In `{"id":7,"name":"Händler","prices":[...]}` the prices are articles as soon as they have a number or a
+name that is not the same in all of them, unless the entry around them has an article number or a price itself. An id beside a quantity does not, because tiers have one too. An object
+in an entry with a number and a name is a part of it when it is not called article. `material` is a number when every value has a digit, and else what an article is made of. Without a
+price anywhere a list needs numbers of its own, or names and 50 entries for each of the outer ones, to be more than a part of something. Of lists beside each other the one with articles
+counts, then one with numbers of its own, then the one with the most values.
 An object that occurs only once is an article like any other and is in `Lists` as well.
 
 The choice depends on what is in the file, and the next one may hold less. So a profile for JSON and XML should keep the list it was made with in `Reading.List`: when that one is missing,
@@ -79,9 +82,10 @@ one thousand two hundred and fifty, and `1,250` one and a quarter. `0` finds `0,
 alone, and a rule leaves the row where it is, with the hint `NotComparable`. A code is only the same as itself: `00042` is not 42, and `100.1` is not `100.10` unless the column is behind a
 number field.
 
-`FirstNumber` takes the number with its sign and its groups: `1 250,50 €`, `12,50- €`, `($12.50)`, `$.99`. Brackets are a minus only around an amount that is the whole cell. `1 250 PLN` is one
-number; `10 500 ml` may be two and is `NumberUnclear`. Conditions and the style of a column find the number in the same way. The unit is gone after this step, so a price with another
-currency than most in the column, or for another quantity (`95,00 €/100 Stk` among `12,50 €/Stk`), has the hint `OtherUnit`. A price that only lacks the unit of the others has none.
+`FirstNumber` takes the number with its sign and its groups: `1 250,50 €`, `12,50- €`, `($12.50)`, `$.99`. Brackets are a minus only around an amount that is the whole cell. `1 250 PLN`
+is one number; `10 500 ml` may be two and is `NumberUnclear`. Conditions and the style of a column find the number in the same way. The unit is gone after this step, so a price with
+another currency than most in the column, or for another number of pieces (`95,00 €/100 Stk` among `12,50 €/Stk`), has the hint `OtherUnit`. `€/m` among `€/Stk` has none, and neither
+has a price that does not say what it is for.
 
 Behind a number field `RemoveText` and `ReplaceText` never take the sign in front of the cents away: 14.90 does not become 1490, in a German column it is `EnglishNumber`. Nor does a sign
 between groups become the one in front of the cents. Behind texts and EANs both do what they say, and 4711.01 becomes 471101. `ReplaceText` of the comma in a German column by a point
@@ -137,10 +141,13 @@ same field in two columns.
 - In a comma list a price like `12,50` becomes two cells, 12 and 50. Without a header that is only noticed when all lines are like that and one of them has cents like 05 or 00, and with one
   not when the last cell of nearly every line is empty and the name above the 50 may hold numbers.
 - Title lines with a name and a number, `Mindestbestellwert;50,00`, look like articles above a table with three columns or fewer when its names are no usual words. Then the list has no header.
+- A delimiter too many inside of a text is not noticed when the values fit as well where they have moved to, and only a text is left behind the last column.
 - An English CSV with nothing but whole prices is read the German way: `1,250` is 1.25, with the hint `NumberUnsure`. Only fields for whole numbers get it right. `Profile.Numbers` settles it.
-- A price for a hundred pieces is only seen behind a slash, `€/100 Stk`. `95,00 € je 100 Stück` has no hint `OtherUnit`.
+- A price for a hundred pieces is only seen behind a slash, `€/100 Stk`. `95,00 € je 100 Stück` has no hint `OtherUnit`, and neither has `€/t` among `€/kg`.
 - `DigitsOnly` does what it says in a price as well: 12,50 becomes 1250.
 - Sizes look like units in a name, so `Größe M` is suggested for Größe.
+- A file with a single article that has a name, but neither an article number nor a price of its own, looks like a price list when its prices have names too: `Händler` and `Endkunde`
+  are the articles then.
 - When every store or group in a JSON or XML file has only one article, and all of them the same one, the articles look like the prices of the stores.
 - JSON with the number of the article as its name, `{"A1": {...}, "A2": {...}}`, is no list but one row with a column for each article.
 - When no article in an XML file has two prices, the kind stays beside the price: `price` and `price@type` instead of `price (net)`. `MissingColumns` names the column then.

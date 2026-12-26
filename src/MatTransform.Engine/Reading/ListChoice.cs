@@ -81,6 +81,7 @@ internal static class ListChoice
         /// <summary>The numbers and names among the values.</summary>
         private readonly List<ListNode> _labels = [];
         private int _values;
+        private bool _hasQuantity;
         private bool _hasPrice;
         private bool _hasAmount;
 
@@ -92,6 +93,8 @@ internal static class ListChoice
         public bool HasIdentity => _labels.Count > 0;
 
         public bool HasNumber => _labels.Exists(label => label.HasNumbersOfItsOwn);
+
+        private bool HasNumberAndName => _labels.Exists(IsNumber) && !_labels.TrueForAll(IsNumber);
 
         public bool IsArticle => _hasPrice && HasIdentity;
 
@@ -110,12 +113,16 @@ internal static class ListChoice
         /// <summary>Nothing but an article has such a name or such a number.</summary>
         private bool IsSurelyArticle => (Node.IsList && Node.Meaning.IsArticles) || _labels.Exists(label => label.Meaning.IsArticleNumber);
 
+        /// <summary>Comes only once, or is called price list or customer, and shows no sign of an article: its number and name may well be those of the whole list.</summary>
+        private bool MayBeHead => (Node.Rows == 1 || Node.Meaning.IsGroup) && !Node.Meaning.IsArticles && !_hasPrice && !IsSurelyArticle;
+
         public void TakeValue(ListNode value)
         {
             _values++;
+            _hasQuantity |= value.Meaning.IsQuantity;
             _hasAmount |= value.HasAmounts && !value.Meaning.IsNoPrice;
             _hasPrice |= value.HasAmounts && value.Meaning.IsPrice;
-            if (value.HasText && value.Meaning.IsLabel)
+            if (value.IsLabel)
             {
                 _labels.Add(value);
             }
@@ -124,6 +131,7 @@ internal static class ListChoice
         public void TakeValues(Entry wrapper)
         {
             _values += wrapper._values;
+            _hasQuantity |= wrapper._hasQuantity;
             _hasAmount |= wrapper._hasAmount && !wrapper.Node.Meaning.IsNoPrice;
             _hasPrice |= wrapper.HoldsPrice && !wrapper.Node.Meaning.IsNoPrice;
             _labels.AddRange(wrapper._labels);
@@ -144,7 +152,8 @@ internal static class ListChoice
 
         /// <summary>
         /// Tiers, and prices for groups of customers, have a price and nothing that says which article it is. What counts is each entry around them: the same articles may well come
-        /// again in the next store. Lists called tiers or prices, and the parts of what is surely an article, need a clear number to be articles themselves.
+        /// again in the next store. Lists called tiers or prices, and the parts of what is surely an article, need a clear number to be articles themselves. Below what may be the
+        /// head of the file a name is enough: articles in the wrong list can be seen, but nobody sees the ones that are missing.
         /// </summary>
         public bool IsPartOf(Entry outer)
         {
@@ -155,7 +164,15 @@ internal static class ListChoice
 
             if (Node.Meaning.IsTiers)
             {
-                return !_labels.Exists(label => label.Meaning.IsArticleNumber && label.DiffersInside(around) == true);
+                return !_labels.Exists(label => outer.MayBeHead
+                    ? label.Meaning.IsArticleNumber || !(label.StaysTheSame || (_hasQuantity && label.Meaning.IsId))
+                    : label.Meaning.IsArticleNumber && label.DiffersInside(around) == true);
+            }
+
+            // {"id":3,"name":"Lampe","mainDetail":{"number":"A1"}} is one article, and so is everything in it
+            if (!Node.IsList && !Node.Meaning.IsArticles && outer.Node.IsList && outer.HasNumberAndName)
+            {
+                return true;
             }
 
             var isCalledSo = Node.Meaning.IsArticles;
@@ -183,6 +200,8 @@ internal static class ListChoice
             var isFull = outer.IsFullOf(this);
             return (Standing + (isFull ? 1 : 0) > outer.Standing && (isFull || HasNumber)) || (HasIdentity && Node.Meaning.IsArticles && !outer.IsSurelyArticle);
         }
+
+        private static bool IsNumber(ListNode label) => label.Meaning.IsNumber || label.Meaning.IsId;
 
         private int Standing => (HasNumber ? 2 : HasIdentity ? 1 : 0) + (Node.IsList ? 1 : 0);
 

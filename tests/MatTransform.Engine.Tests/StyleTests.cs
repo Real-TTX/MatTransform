@@ -158,17 +158,20 @@ public sealed class StyleTests
         Assert.Equal(["1250", "2750"], Make.Run(table, profile, null, Make.Field("kg", FieldType.WholeNumber)).Lines());
     }
 
-    /// <summary>The unit is gone when the price goes out, so one that differs from the others is named. A list with one unit or none has no hint.</summary>
+    /// <summary>The unit is gone when the price goes out, so one in another currency or for another number of pieces is named. Metres among pieces are an ordinary list.</summary>
     [Theory]
     [InlineData("12,50 €;14,00 CHF;11,00 €", "14,00 CHF")]
     [InlineData("14 CHF;12 €;15 CHF", "12 €")]
     [InlineData("12,50 €/Stk;95,00 €/100 Stk;11,00 €", "95,00 €/100 Stk")]
-    [InlineData("12,50 €;3,20 €/m;11,00 €", "3,20 €/m")]
+    [InlineData("95,00 €/100 Stk;80,00 €/100 Stk;8,50 €/Stk", "8,50 €/Stk")]
+    [InlineData("0,89 €/m;4,20 €/Stk;95,00 €/100 m;5,10 €/Stk;1,40 €/Rolle", "95,00 €/100 m")]
+    [InlineData("0,89 €/m;4,20 €/Stk;3,20 €/m;5,10 €/Stk;1,40 €/Rolle;2,60 €/Stk", null)]
+    [InlineData("12,50 €;3,20 €/m;11,00 €", null)]
     [InlineData("12,50 €;EUR 11,00;13,00 Euro;14,00;9 €/Stück", null)]
     [InlineData("95,00 €/100 Stk;80,00 €/100;8,50 € / 100 St.", null)]
     [InlineData("12,50 €/m;14,00 €;11,00 €/m", null)]
     [InlineData("310 g;1,2 kg;500 g", null)]
-    public void A_price_in_another_unit_than_the_others_is_named(string cells, string? other)
+    public void A_price_in_another_currency_or_for_more_pieces_is_named(string cells, string? other)
     {
         using var table = Make.Csv("v;w\n" + string.Concat(cells.Split(';').Select(cell => $"{cell};x\n")));
         var report = Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = [new FirstNumber()] }] }, null, Make.Field("f", FieldType.Number)).Check();

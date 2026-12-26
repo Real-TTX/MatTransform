@@ -17,6 +17,8 @@ public sealed class RowLengthTests
     [InlineData("Nr;Text;Preis\nA1;Rohr;12,50;Stk\nA2;Bogen 1;2;13,50;Stk\nA3;Muffe;14,50;Stk\nA4;Kappe;15,50;Stk", 3)]
     [InlineData("Nr;Text;Farbe\nA1;Rohr;rot\nA2;Bogen;lang;blau\nA3;Muffe;rot", 3)]
     [InlineData("Nr;Text;Preis;Einheit\nA1;Rohr;12,50;Stk\nA2;Bogen;13,50;lang;Stk\nA3;Muffe;14,50;Stk", 3)]
+    [InlineData("Nr;Text;Preis;Bestand\nA1;Rohr;12,50;5\nA2;Bogen 1;2;13,50;7\nA3;Muffe;14,50;6", 3)]
+    [InlineData("Nr;Text;Preis;Einheit\nA1;Rohr;12,50;Stk\nA2;Bogen;lang;auf Anfrage;Stk\nA3;Muffe;14,50;Stk", 3)]
     public void A_line_whose_values_have_moved_is_held_back(string text, int row)
     {
         using var table = Make.Csv(text);
@@ -36,6 +38,12 @@ public sealed class RowLengthTests
     [InlineData("sku,name,price,stock\nA1,Pipe,25,10,\nA2,Elbow,30,5,\nA3,Tee,45,12,")]
     [InlineData("sku,name,width,height,price\nA1,Frame,20,30,4.95,new\nA2,Frame,30,40,5.95,\nA3,Frame,40,50,7.95,sale")]
     [InlineData("\"sku\",\"name\",\"width\",\"height\",\"price\"\n\"A1\",\"Frame\",\"20\",\"30\",\"4,95\",\n\"A2\",\"Frame\",\"30\",\"40\",\"5,95\",")]
+    [InlineData("Nr;Name;36;37;UVP\nBT10;Stiefel;9;6;178,13\nBT11;Halbschuh;;3;88,10;Auslauf\nBT12;Sandale;2;6;78,20\nBT13;Sneaker;2;4;98,20;neu")]
+    [InlineData("Nr;Name;Gruppe;Preis\nA1;Rohr;01;12,50\nA2;Bogen;C3;13,50;neu\nA3;Muffe;02;14,50\nA4;Kappe;01;15,50")]
+    [InlineData("Nr;Name;Preis;Gruppe\nA1;Rohr;160,07;C3\nA2;Bogen;177;C3;neu\nA3;Muffe;14,50;C3")]
+    [InlineData("Nr;Name;Preis;Gruppe\nA1;Rohr;12,50;02;neu\nA2;Bogen;13,50;C3\nA3;Muffe;14,50;A\nA4;Kappe;15,50;02;neu")]
+    [InlineData("Nr;Name;Preis;Lieferzeit\nA1;Rohr;12,50;sofort\nA2;Bogen;13,50;14 Tage;neu\nA3;Muffe;14,50;sofort")]
+    [InlineData("Nr;Name;Preis;Gruppe\nA1;Rohr;12,50;Rohre\n;Bögen;;\nA2;Bogen;13,50;Bögen;neu\n;Muffen;;\n;Kappen;;\nA3;Kappe;14,50;Kappen")]
     public void Notes_and_empty_cells_at_the_end_do_no_harm(string text) => Assert.Empty(Make.Run(Make.Csv(text)).Codes());
 
     [Fact]

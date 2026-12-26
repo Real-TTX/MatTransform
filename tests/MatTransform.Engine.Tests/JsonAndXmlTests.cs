@@ -208,7 +208,36 @@ public sealed class JsonAndXmlTests
     [InlineData("""{"items":[{"sku":"A1","name":"Pumpe","prices":[{"customerGroupCode":"B2B","price":5},{"customerGroupCode":"B2C","price":6}]}]}""", "items")]
     [InlineData("""{"products":[{"sku":"A1","stock":[{"warehouse_code":"N","price":5},{"warehouse_code":"S","price":6}]}]}""", "products")]
     [InlineData("<l><artikel><nr>4711</nr><name>Pumpe</name><staffel><nr>1</nr><preis>5</preis></staffel><staffel><nr>10</nr><preis>4</preis></staffel></artikel></l>", "l/artikel")]
+    [InlineData("<l><product><item_no>A1</item_no><name>Pumpe</name><break><no>1</no><qty>1</qty><price>5</price></break><break><no>2</no><qty>10</qty><price>4</price></break></product></l>", "l/product")]
+    [InlineData("""{"sku":"A1","name":"Pumpe","prices":[{"id":1,"name":"Händler","price":5},{"id":2,"name":"Endkunde","price":6}]}""", "")]
+    [InlineData("""{"id":7,"name":"Pumpe","price":5,"prices":[{"id":1,"name":"Händler","price":5},{"id":2,"name":"Endkunde","price":6}]}""", "")]
+    [InlineData("""{"id":7,"name":"Pumpe","prices":[{"id":1,"from":1,"price":5},{"id":2,"from":10,"price":4}]}""", "")]
+    [InlineData("""{"id":7,"name":"Pumpe","prices":[{"group":"Händler","price":5},{"group":"Endkunde","price":6}]}""", "")]
     public void The_prices_of_a_single_article_are_no_articles(string text, string expected) => Assert.Equal(expected, (text[0] == '<' ? Make.Xml(text) : Make.Json(text)).List);
+
+    /// <summary>A number and a name at the top of the file are those of the list or the customer, whatever the list below is called and however few articles it has.</summary>
+    [Theory]
+    [InlineData("""{"id":7,"name":"Händler","currency":"EUR","prices":[{"id":101,"name":"Pumpe","price":5},{"id":102,"name":"Rohr","price":6}]}""", "prices")]
+    [InlineData("""{"supplier":{"id":"T1","name":"Tannhof"},"prices":[{"nr":"A1","price":5},{"nr":"A2","price":6}]}""", "prices")]
+    [InlineData("""{"id":7,"name":"Händler","prices":[{"sku":"A1","name":"Pumpe","price":5}]}""", "prices")]
+    [InlineData("""{"id":7,"name":"Händler","customerPrices":[{"id":101,"price":5}]}""", "customerPrices")]
+    [InlineData("""{"id":7,"name":"Händler","prices":[{"nr":"A1","qty":1,"price":5},{"nr":"A1","qty":10,"price":4},{"nr":"A2","qty":1,"price":6},{"nr":"A2","qty":10,"price":5}]}""", "prices")]
+    [InlineData("""{"id":7,"name":"Händler","pricelist":[{"material":"10004711","price":5},{"material":"10004712","price":6}]}""", "pricelist")]
+    [InlineData("""{"priceLists":[{"id":1,"name":"Händler","prices":[{"id":101,"name":"Pumpe","price":5},{"id":102,"name":"Rohr","price":6}]},{"id":2,"name":"Endkunde","prices":[{"id":101,"name":"Pumpe","price":7},{"id":102,"name":"Rohr","price":8}]}]}""", "priceLists/prices")]
+    [InlineData("""<Preisliste nr="7" name="Händler"><Preis nr="A1" text="Rohr" netto="12.50"/><Preis nr="A2" text="Bogen" netto="13.50"/></Preisliste>""", "Preisliste/Preis")]
+    [InlineData("<Preisliste><Nr>7</Nr><Name>Händler</Name><Preis><Nr>A1</Nr><Netto>12.50</Netto></Preis><Preis><Nr>A2</Nr><Netto>13.50</Netto></Preis></Preisliste>", "Preisliste/Preis")]
+    public void A_list_called_prices_may_hold_the_articles(string text, string expected) => Assert.Equal(expected, (text[0] == '<' ? Make.Xml(text) : Make.Json(text)).List);
+
+    [Theory]
+    [InlineData("""{"data":[{"id":3,"name":"Pumpe","mainDetail":{"number":"A1","ean":"4012345678901","price":5}},{"id":4,"name":"Rohr","mainDetail":{"number":"A2","ean":"4012345678918","price":6}}]}""", "data")]
+    [InlineData("""{"records":[{"id":"r1","fields":{"sku":"A1","name":"Pumpe","price":5}},{"id":"r2","fields":{"sku":"A2","name":"Rohr","price":6}}]}""", "records/fields")]
+    [InlineData("""{"groups":[{"id":1,"name":"Pumpen","article":{"sku":"A1","name":"Pumpe","price":5}},{"id":2,"name":"Rohre","article":{"sku":"A2","name":"Rohr","price":6}}]}""", "groups/article")]
+    public void An_object_in_an_article_with_number_and_name_is_a_part_of_it(string json, string expected) => Assert.Equal(expected, Make.Json(json).List);
+
+    [Theory]
+    [InlineData("""{"products":[{"id":1,"name":"Tisch","variants":[{"material":"Holz","price":5},{"material":"Stahl","price":6}]},{"id":2,"name":"Bank","variants":[{"material":"Holz","price":7}]}]}""", "products")]
+    [InlineData("""{"products":[{"id":1,"name":"Rohr","variants":[{"material":"S235","price":5},{"material":"S355","price":6}]},{"id":2,"name":"Träger","variants":[{"material":"S235","price":7},{"material":"S355","price":8}]}]}""", "products")]
+    public void What_an_article_is_made_of_is_not_its_number(string json, string expected) => Assert.Equal(expected, Make.Json(json).List);
 
     [Fact]
     public void Thousands_of_articles_in_one_category_are_no_columns()

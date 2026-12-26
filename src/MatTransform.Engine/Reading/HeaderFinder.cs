@@ -12,6 +12,9 @@ internal sealed class HeaderFinder
     private readonly List<CellType[]> _types;
     private readonly int _width;
 
+    /// <summary>Where the articles begin. Some lists leave a margin on the left.</summary>
+    private readonly int _firstColumn;
+
     /// <summary>The best row so far, how many known names it has when it is a header by its words, and how many articles stand below it.</summary>
     private int? _best;
     private int _known;
@@ -22,9 +25,9 @@ internal sealed class HeaderFinder
         _rows = rows;
         _types = rows.ConvertAll(row => Array.ConvertAll(row.Cells, CellTypes.Of));
 
-        // a single row with too many cells is no measure
-        var widths = Enumerable.Range(0, rows.Count).GroupBy(Filled).ToDictionary(group => group.Key, group => group.Count());
-        _width = widths.Where(entry => entry.Value > 1).Select(entry => entry.Key).DefaultIfEmpty(widths.Keys.Max()).Max();
+        // a single row with too many cells is no measure, two of them are
+        _width = Enumerable.Range(0, rows.Count).Select(Filled).OrderDescending().Take(2).Last();
+        _firstColumn = Enumerable.Range(0, rows.Count).Where(IsWide).GroupBy(FirstFilled).MaxBy(group => group.Count())!.Key;
     }
 
     private enum Verdict
@@ -85,7 +88,7 @@ internal sealed class HeaderFinder
         // "Artikel | Preise" right above "Nr | netto" only names groups of columns
         var isBelow = best == row - 1;
         return known > 0 || _known > 0
-            ? known > _known || (isBelow && (known == _known || (verdict == Verdict.Names && Words(row) >= Words(best) * 2)))
+            ? known > _known || (known == _known && (isBelow || Words(row) > Words(best))) || (isBelow && verdict == Verdict.Names && Words(row) >= Words(best) * 2)
             : !hasValues && verdict == Verdict.Names && Words(row) > Words(best);
     }
 
@@ -95,10 +98,11 @@ internal sealed class HeaderFinder
     /// </summary>
     private bool IsArticleOf(int header, int row) => _known > 0
         ? Filled(row) * 10 >= Filled(header) * 6
-        : Filled(header) >= _width && Filled(row) * 10 >= _width * 6 && HasCellLikeBelow(row);
+        : Filled(header) >= _width && IsWide(row) && HasCellLikeBelow(row);
 
-    /// <summary>A cell of the header that is merged over two rows: both of them belong to it.</summary>
-    private bool IsMergedWith(int header, int row) => _rows[row].FromAbove?.Values.Contains(_rows[header].Number) == true;
+    /// <summary>A cell of the header that is merged over two or three rows: all of them belong to it.</summary>
+    private bool IsMergedWith(int header, int row) =>
+        _rows[row].FromAbove is { } above && (above.Values.Contains(_rows[header].Number) || _rows[header].FromAbove?.Values.Any(above.Values.Contains) == true);
 
     /// <summary>S, M and L below a "Preis" that is merged across: here the lower row has the names. With a unit below each name it has not.</summary>
     private bool FillsEmptyNames(int header, int row) => Enumerable.Range(0, _types[row].Length).Any(i =>
@@ -127,6 +131,12 @@ internal sealed class HeaderFinder
             return 0;
         }
 
+        // Preis above numbers leaves no doubt, whatever stands beside it
+        if (IsWide(row) && !Array.Exists(types, type => type is CellType.Amount or CellType.Date) && names.Exists(i => !IsInsteadOfPrice(row, i) && Below(row, i) is { } below && CellTypes.IsNumber(below.Type)))
+        {
+            return known;
+        }
+
         // with numbers and nothing below them it is an article as well
         var hasOnlyBoth = names.Count + numbers.Count == cells.Count;
         var areYears = hasOnlyBoth && known > 1 && numbers.TrueForAll(i => types[i] == CellType.Whole);
@@ -137,10 +147,15 @@ internal sealed class HeaderFinder
 
         // Modell | 36 | 38 | 40, also with nothing in the corner. "Typ 1 | 36 | 38" is an article.
         var isOneName = names.Count == 1 ? !Text(row, names[0]).Any(char.IsAsciiDigit) : names.Count == 0 && hasCorner;
-        return known > 2 || (known == 2 && (Words(row) <= 4 || _best == row - 1)) ? known
+        return known > 2 || (known == 2 && (cells.Count(i => Text(row, i).Any(char.IsLetter)) <= 4 || _best == row - 1)) ? known
             : hasOnlyBoth && isOneName && AreSizes(row, numbers, isFirst: _best is null) ? 1
             : 0;
     }
+
+    /// <summary>"Tagespreis" is the name of the column beside "Ware", but beside "Äpfel" it is the price of the first article.</summary>
+    private bool IsInsteadOfPrice(int row, int column) =>
+        CellTypes.IsInsteadOfPrice(Text(row, column))
+        && !(KnownNames.Contains(Text(row, column)) && Enumerable.Range(0, _types[row].Length).Any(i => i != column && KnownNames.Contains(Text(row, i))));
 
     /// <summary>
     /// Sizes and quantities rise: 36 | 38 | 40, or 1,00 | 10,00 | 50,00. The dealer's price and the one of the shop rise as well, but then they do so in every row.
@@ -166,7 +181,7 @@ internal sealed class HeaderFinder
 
     /// <summary>The file starts without names, and this is only the header of the next page. A line or two of a title look like articles when those begin with a word.</summary>
     private bool HasArticlesAbove(int row) =>
-        Enumerable.Range(0, row).Where(above => Filled(above) * 10 >= _width * 6 && HasCellLikeBelow(above)).Sum(above => Likeness(above, row)) > 1;
+        Enumerable.Range(0, row).Where(above => IsWide(above) && HasCellLikeBelow(above)).Sum(above => Likeness(above, row)) > 1;
 
     /// <summary>
     /// How much the first cell of a row looks like the cells below another one: 2 for A4711 and A4712 or for two numbers, 1 for two words, which proves little, and also when these
@@ -174,40 +189,36 @@ internal sealed class HeaderFinder
     /// </summary>
     private int Likeness(int row, int above)
     {
-        var column = Array.FindIndex(_types[row], type => type != CellType.Blank);
-        var last = Math.Min(_rows.Count - 1, above + RowsBelow);
-        return column < 0 || last <= above ? 0
-            : Below(above, last, column) is not { } below ? 1
+        var column = FirstFilled(row);
+        return column < 0 || above == _rows.Count - 1 ? 0
+            : Below(above, column) is not { } below ? 1
             : !LooksLike(row, column, below) ? 0
             : below.Type == CellType.Word ? 1 : 2;
     }
 
     /// <summary>A number, a date or a code looks like the ones below it. Words prove nothing.</summary>
-    private bool HasCellLikeBelow(int row)
-    {
-        var last = Math.Min(_rows.Count - 1, row + RowsBelow);
-        return Enumerable.Range(0, _types[row].Length).Any(i => _types[row][i] is not (CellType.Blank or CellType.Word) && Below(row, last, i) is { } below && LooksLike(row, i, below));
-    }
+    private bool HasCellLikeBelow(int row) =>
+        Enumerable.Range(0, _types[row].Length).Any(i => _types[row][i] is not (CellType.Blank or CellType.Word) && Below(row, i) is { } below && LooksLike(row, i, below));
 
     private Verdict Judge(int row)
     {
         var types = _types[row];
-        if (Filled(row) * 10 < _width * 6)
+        if (!IsWide(row))
         {
             return Verdict.Narrow;
         }
 
-        var last = Math.Min(_rows.Count - 1, row + RowsBelow);
-        if (last == row)
+        if (row == _rows.Count - 1)
         {
             return Array.Exists(types, type => type is not (CellType.Blank or CellType.Word or CellType.Code)) ? Verdict.Values : Verdict.Unclear;
         }
 
-        int names = 0, values = 0, perhapsValues = 0, strange = 0;
+        // what only counts when the row says nothing else
+        int names = 0, values = 0, titles = 0, quantities = 0, missing = 0;
         for (var column = 0; column < types.Length; column++)
         {
             var type = types[column];
-            var below = Below(row, last, column);
+            var below = Below(row, column);
             switch (type)
             {
                 case CellType.Blank:
@@ -217,19 +228,19 @@ internal sealed class HeaderFinder
                 case CellType.Amount or CellType.LongNumber or CellType.YesNo:
                     var isTitle = below?.Type is CellType.Word or CellType.Code;
                     values += isTitle ? 0 : 1;
-                    strange += isTitle ? 1 : 0;
+                    titles += isTitle ? 1 : 0;
                     break;
 
                 case CellType.Word when below is not null && below.Value.Type != CellType.Word:
                 case CellType.Code when below is not null && below.Value.Type is not (CellType.Word or CellType.Code):
-                    var isValue = CellTypes.IsInsteadOfPrice(Text(row, column)) || !Text(row, column).Any(char.IsLetter);
-                    values += isValue ? 1 : 0;
-                    names += isValue ? 0 : 1;
+                    var isMissing = IsInsteadOfPrice(row, column);
+                    missing += isMissing ? 1 : 0;
+                    names += isMissing ? 0 : 1;
                     break;
 
-                // a number above prices may be a quantity or a year
+                // a number above prices is a quantity, a year or a price without cents
                 case CellType.Whole when below?.Type == CellType.Amount:
-                    perhapsValues++;
+                    quantities++;
                     break;
 
                 case CellType.Code or CellType.Whole or CellType.Date or CellType.Measure:
@@ -238,17 +249,19 @@ internal sealed class HeaderFinder
             }
         }
 
-        return values > 0 ? Verdict.Values
-            : strange > 0 ? Verdict.Narrow
+        // "Preisliste | 2027" above A1 and 5 is a title, because no article number looks like that
+        return values > 0 ? (Likeness(row, row) > 0 ? Verdict.Values : Verdict.Narrow)
+            : titles > 0 ? Verdict.Narrow
             : names > 0 ? Verdict.Names
-            : perhapsValues > 0 && !Rises(row, [.. Enumerable.Range(0, types.Length).Where(i => types[i] == CellType.Whole)], orStays: false) ? Verdict.Values
+            : missing > 0 ? Verdict.Values
+            : quantities > 0 && !Rises(row, [.. Enumerable.Range(0, types.Length).Where(i => types[i] == CellType.Whole)], orStays: false) ? Verdict.Narrow
             : Verdict.Unclear;
     }
 
     /// <summary>What most of the cells below look like, null when they have nothing in common.</summary>
-    private (CellType Type, string Shape)? Below(int row, int last, int column)
+    private (CellType Type, string Shape)? Below(int row, int column)
     {
-        var cells = Enumerable.Range(row + 1, last - row).Where(i => column < _types[i].Length && _types[i][column] != CellType.Blank).ToList();
+        var cells = Enumerable.Range(row + 1, Math.Min(_rows.Count - 1 - row, RowsBelow)).Where(i => column < _types[i].Length && _types[i][column] != CellType.Blank).ToList();
         if (cells.Count == 0)
         {
             return null;
@@ -268,20 +281,27 @@ internal sealed class HeaderFinder
         }
 
         // 4711, KH-12 and BX9 are all article numbers
-        return column == 0 && cells.Count(i => CellTypes.CouldBeArticle(Text(i, column))) * 10 >= cells.Count * 6 ? (CellType.Code, string.Empty) : null;
+        return column == _firstColumn && cells.Count(i => CellTypes.CouldBeArticle(Text(i, column))) * 10 >= cells.Count * 6 ? (CellType.Code, string.Empty) : null;
     }
 
     private bool LooksLike(int row, int column, (CellType Type, string Shape) below) => _types[row][column] switch
     {
         CellType.Code when below.Type == CellType.Code && CellTypes.Shape(Text(row, column)) == below.Shape => true,
-        CellType.Code or CellType.Whole when column == 0 && below.Type == CellType.Code => !below.Shape.Contains(' ') && CellTypes.CouldBeArticle(Text(row, column)),
+        CellType.Code or CellType.Whole when column == _firstColumn && below.Type == CellType.Code => !below.Shape.Contains(' ') && CellTypes.CouldBeArticle(Text(row, column)),
+        CellType.Code => false,
         CellType.Whole => below.Type is CellType.Whole or CellType.LongNumber,
         var type => below.Type == type,
     };
 
     private string Text(int row, int column) => _rows[row].Cells[column].AsText().Trim();
 
+    /// <summary>Titles and groups fill only a few of the columns.</summary>
+    private bool IsWide(int row) => Filled(row) * 10 >= _width * 6;
+
+    private int FirstFilled(int row) => Array.FindIndex(_types[row], type => type != CellType.Blank);
+
     private int Filled(int row) => _types[row].Count(type => type != CellType.Blank);
 
-    private int Words(int row) => _types[row].Count(type => type is CellType.Word or CellType.Code);
+    /// <summary>How much a row looks like names. A word with a digit may be one as well, but Musterweg 12 is none.</summary>
+    private int Words(int row) => _types[row].Sum(type => type == CellType.Word ? 2 : type == CellType.Code ? 1 : 0);
 }

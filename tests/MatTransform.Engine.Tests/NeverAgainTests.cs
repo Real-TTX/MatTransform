@@ -205,6 +205,19 @@ public sealed class NeverAgainTests
         Assert.Equal(["4711|12.5"], Make.Run(table, null, null, Make.Field("Nr", required: true), Make.Field("Preis", FieldType.Money)).Lines());
     }
 
+    /// <summary>A price list with a number and a name at its top once was one article, and all its prices were the tiers. The one row looked good.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(40)]
+    public void A_price_list_with_a_name_is_not_one_article(int articles)
+    {
+        var prices = string.Join(',', Enumerable.Range(1, articles).Select(i => $$"""{"id":{{i}},"name":"Lampe {{i}}","price":{{i}}.5}"""));
+        using var table = Make.Json($$"""{"id":7,"name":"Händler","currency":"EUR","prices":[{{prices}}]}""");
+        Assert.Equal(("prices", articles), (table.List, table.RowCount));
+        Assert.Equal("1|Lampe 1|1.5", table.Lines()[0]);
+    }
+
     /// <summary>One article with two net prices once put all prices of the file into numbered columns, net and gross as they came.</summary>
     [Fact]
     public void Gross_never_stands_among_the_net_prices()

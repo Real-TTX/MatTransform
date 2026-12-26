@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace MatTransform.Engine.Values;
@@ -9,14 +10,15 @@ namespace MatTransform.Engine.Values;
 /// </summary>
 /// <param name="Number">With its separators, and with a minus in front when it is below zero. 1.250,- is 1.250,00, because only a decimal sign has a dash behind it.</param>
 /// <param name="Unit">In small letters, empty when there is none. € and EUR are the same, and a price per piece is a price: eur, eur/100stk, stk, l/min.</param>
-/// <param name="IsMoney">There is a currency.</param>
+/// <param name="Currency">eur or chf, empty when the number is no price.</param>
+/// <param name="Pieces">For how many the price is: 100 in €/100 Stk, 1 in €/m, and 0 when the text does not say it.</param>
 /// <param name="Word">A short word in front: "ab", "VE".</param>
 /// <param name="Alone">Nothing else stands in the text. F-4410 and 160 x 80 are more than a number.</param>
 /// <param name="Unclear">"10 500 ml" is ten or ten thousand five hundred, and nothing in the text says which.</param>
-internal readonly partial record struct NumberInText(string Number, string Unit = "", bool IsMoney = false, string Word = "", bool Alone = true, bool Unclear = false)
+internal readonly partial record struct NumberInText(string Number, string Unit = "", string Currency = "", int Pieces = 0, string Word = "", bool Alone = true, bool Unclear = false)
 {
     // no "three capital letters": 10 500 STK is no money
-    private const string Currency = @"(?:(?:US)?\p{Sc}|(?<!\p{L})(?:EURO?|[Ee]uro?|USD|CHF|S?Fr\.|GBP|PLN|CZK|SEK|DKK|NOK|HUF|zł|Kč|kr)(?!\p{L}))";
+    private const string AnyCurrency = @"(?:(?:US)?\p{Sc}|(?<!\p{L})(?:EURO?|[Ee]uro?|USD|CHF|S?Fr\.|GBP|PLN|CZK|SEK|DKK|NOK|HUF|zł|Kč|kr)(?!\p{L}))";
 
     /// <summary>The usual ones of them, for a quick look at a text.</summary>
     private static readonly SearchValues<string> Currencies = SearchValues.Create(["€", "$", "£", "EUR", "Eur", "eur", "USD", "CHF", "Fr.", "GBP", "PLN", "CZK", "SEK", "DKK", "NOK", "HUF", "zł", "Kč"], StringComparison.Ordinal);
@@ -27,6 +29,8 @@ internal readonly partial record struct NumberInText(string Number, string Unit 
     private const string Sign = @"[+\-\u2212\u2013]";
 
     private const string Piece = "stk";
+
+    public bool IsMoney => !string.IsNullOrEmpty(Currency);
 
     public static bool MayHoldMoney(string text) => text.AsSpan().ContainsAny(Currencies);
 
@@ -54,14 +58,16 @@ internal readonly partial record struct NumberInText(string Number, string Unit 
         // without a currency a number behind the slash is one of its own: 3/4 Zoll
         var alone = front.Success && behind.Success && front.Groups["open"].Success == behind.Groups["close"].Success && (money.Length > 0 || !behind.Groups["many"].Success);
         var word = front.Groups["word"].Value;
-        string[] units = [Code(money), Code(behind.Groups["unit"].Value), Per(behind.Groups["many"].Value, Code(behind.Groups["per"].Value), money.Length > 0)];
+        var (many, per) = (behind.Groups["many"].Value, Code(behind.Groups["per"].Value));
+        string[] units = [Code(money), Code(behind.Groups["unit"].Value), Per(many, per, money.Length > 0)];
         var unit = alone ? string.Join('/', units.Where(part => part.Length > 0)) : string.Empty;
+        var pieces = many.Length > 0 ? int.Parse(many, CultureInfo.InvariantCulture) : per.Length > 0 ? 1 : 0;
 
         // one group behind a blank may be a number of its own, unless decimals, a currency behind it or an otherwise empty cell speak against it
         var unclear = match.Groups["gap"].Value == " " && match.Groups["group"].Captures.Count == 1 && !match.Groups["decimals"].Success && !match.Groups["dash"].Success
             && !MoneyFirst().IsMatch(after) && !(alone && word.Length == 0 && unit == Code(money));
         var negative = NegativeFront().IsMatch(before) || NegativeBehind().IsMatch(after) || (alone && money.Length > 0 && front.Groups["open"].Success);
-        return new NumberInText(negative ? $"-{number}" : number, unit, alone && money.Length > 0, alone ? word : string.Empty, alone, unclear);
+        return new NumberInText(negative ? $"-{number}" : number, unit, alone ? Code(money) : string.Empty, alone ? pieces : 0, alone ? word : string.Empty, alone, unclear);
     }
 
     /// <summary>One of the two has no unit, or both have the same one.</summary>
@@ -85,27 +91,27 @@ internal readonly partial record struct NumberInText(string Number, string Unit 
     // Groups behind blanks, then digits with any other separator, then .99 without a zero. The last one never begins behind a digit or a letter: Nr.5 is five.
     [GeneratedRegex(@"(?<number>[1-9][0-9]{0,2}(?<gap>[ \u00A0\u202F\u2009])(?<group>[0-9]{3})(?![0-9])(?:\k<gap>(?<group>[0-9]{3})(?![0-9]))*(?<decimals>[.,][0-9]+)?"
         + @"|[0-9](?:[0-9]|[.,'’](?=[0-9]))*"
-        + @"|(?:(?<![0-9\p{L}.,])|(?<=" + Currency + @"))[.,][0-9]+)"
+        + @"|(?:(?<![0-9\p{L}.,])|(?<=" + AnyCurrency + @"))[.,][0-9]+)"
         + @"(?<dash>[.,]" + Minus + "{1,2}(?![0-9]))?", RegexOptions.CultureInvariant)]
     private static partial Regex Digits();
 
-    [GeneratedRegex(@"^\s*(?:" + Sign + @"?\s*(?:(?<money>" + Currency + @")\s*)?(?<open>\(\s*)?(?:(?<money>" + Currency + @")\s*)?" + Sign + @"?\s*"
-        + @"|(?<word>\p{L}{1,4}\.?)\s+(?:(?<money>" + Currency + @")\s*)?" + Sign + "?)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*(?:" + Sign + @"?\s*(?:(?<money>" + AnyCurrency + @")\s*)?(?<open>\(\s*)?(?:(?<money>" + AnyCurrency + @")\s*)?" + Sign + @"?\s*"
+        + @"|(?<word>\p{L}{1,4}\.?)\s+(?:(?<money>" + AnyCurrency + @")\s*)?" + Sign + "?)$", RegexOptions.CultureInvariant)]
     private static partial Regex Front();
 
     // a price may be for a number of pieces: €/100 Stk.
-    [GeneratedRegex("^" + MinusBehind + @"?\s*(?:(?<money>" + Currency + ")" + MinusBehind + @"?|(?<unit>[%‰]|°?\p{L}{1,5}[²³]?\.?))?(?:\s*/\s*(?:(?<many>[0-9]{1,5})(?:\s*(?<per>\p{L}+[²³]?\.?))?|(?<per>\p{L}+[²³]?\.?)))?"
-        + @"\s*(?<close>\)\s*(?:(?<money>" + Currency + @")\s*)?)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^" + MinusBehind + @"?\s*(?:(?<money>" + AnyCurrency + ")" + MinusBehind + @"?|(?<unit>[%‰]|°?\p{L}{1,5}[²³]?\.?))?(?:\s*/\s*(?:(?<many>[0-9]{1,5})(?:\s*(?<per>\p{L}+[²³]?\.?))?|(?<per>\p{L}+[²³]?\.?)))?"
+        + @"\s*(?<close>\)\s*(?:(?<money>" + AnyCurrency + @")\s*)?)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Behind();
 
-    [GeneratedRegex(@"^\s*" + Currency, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*" + AnyCurrency, RegexOptions.CultureInvariant)]
     private static partial Regex MoneyFirst();
 
     // the minus only counts when it does not hang on a word and does not divide two: LV-10 and "Rohr - 10" are ten
-    [GeneratedRegex(@"(?:^|[\s(]|\p{Sc})" + Minus + @"$|^\s*(?:" + Currency + @"\s*)?" + Minus + @"\s*(?:" + Currency + @"\s*)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|[\s(]|\p{Sc})" + Minus + @"$|^\s*(?:" + AnyCurrency + @"\s*)?" + Minus + @"\s*(?:" + AnyCurrency + @"\s*)?$", RegexOptions.CultureInvariant)]
     private static partial Regex NegativeFront();
 
     // 12,50- EUR and 12,50 EUR-, as some systems write it; 2-3 is a range and 10-STK a unit
-    [GeneratedRegex("^" + MinusBehind + @"\s*(?:$|" + Currency + @")|^\s*" + Currency + MinusBehind + @"\s*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^" + MinusBehind + @"\s*(?:$|" + AnyCurrency + @")|^\s*" + AnyCurrency + MinusBehind + @"\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex NegativeBehind();
 }

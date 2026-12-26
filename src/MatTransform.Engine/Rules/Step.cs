@@ -73,9 +73,9 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     /// <summary>The value is the one the user has typed into a step, whichever way it is read.</summary>
     public bool IsSame(Value value, string with) => Comparer.IsSame(value, with, Style, zone, Typed) == true;
 
-    /// <summary>A price in francs in a column of euros, or one for a hundred pieces. A price that only lacks the unit of the others is none.</summary>
-    public bool IsOtherUnit(NumberInText number) =>
-        !Typed && number.IsMoney && Style.MoneyUnit.Length > 0 && number.Unit != Style.MoneyUnit && !Style.MoneyUnit.StartsWith($"{number.Unit}/", StringComparison.Ordinal);
+    /// <summary>A price in francs in a column of euros, or one for a hundred pieces. €/m and €/Stk stand side by side in any good list, and a price that says nothing is like the others.</summary>
+    public bool IsOtherUnit(NumberInText number) => !Typed && number.IsMoney && Style.UsualPrice is { } usual
+        && (number.Currency != usual.Currency || (number.Pieces > 0 && number.Pieces != usual.Pieces));
 
     /// <summary>
     /// What a point or a comma does in the number of a text: true when it stands in front of the cents, false when it divides groups. Null when it is not in the number, when nothing

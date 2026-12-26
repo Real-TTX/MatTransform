@@ -22,6 +22,10 @@ public sealed class HeaderTests
     [InlineData("Kugelhahn;10\nRohr 1/2;20\nRohr 3/4;30\nRohr 3/8;40")]
     [InlineData("Farbe;Set;12,50;8,00\nPinsel;Text;3,50;2,00\nRolle;Bild;4,50;3,00")]
     [InlineData("Falkner;F-10;auf Anfrage\nPellin;P-20;12,50\nFalkner;F-30;13,50")]
+    [InlineData("A1;Rohr;-\nA2;Bogen;12,50\nA3;Muffe;13,50")]
+    [InlineData("Äpfel;Tagespreis\nBirnen;2,50\nTrauben;3,20")]
+    [InlineData("KLEBER;5;Kleber\nA1;7;Rohr\nA2;9;Bogen\nA3;8;Muffe")]
+    [InlineData("Rohr;5;rot\nBogen;neu;blau\nMuffe;7;rot\nKappe;8;rot")]
     [InlineData("A1;Rohr;12,50\nA2;Bogen;13,50\nNr;Text;Preis\nA3;Muffe;14,50\nA4;Kappe;15,50")] // the header of the next page
     public void The_first_article_is_no_header(string text) => Assert.Equal(0, Make.Csv(text).HeaderRow);
 
@@ -45,6 +49,22 @@ public sealed class HeaderTests
     [InlineData("Artikelnr;Bezeichnung 1;Bezeichnung 2;Preis\n4711;Kupferrohr 15;Stange;12,50\n4712;Kupferrohr 18;Stange;13,50")]
     public void Quantities_sizes_and_years_are_names(string text) => Assert.Equal(1, Make.Csv(text).HeaderRow);
 
+    /// <summary>What has no letters, or looks like a value, is a name all the same when the rest of the row has names.</summary>
+    [Theory]
+    [InlineData("Art.-Nr.;Bezeichnung;1+;10+;100+;1000+\nSD10;Kugelschreiber blau;0,89;0,79;0,65;0,49\nSD11;Tasse;3,20;2,95;2,60;2,20")]
+    [InlineData("Artikelnummer;Produkt;1-9;10-49;50-99\nSD10;Kugelschreiber;0,89;0,79;0,65\nSD11;Tasse;3,20;2,95;2,60")]
+    [InlineData("Nr.;Gericht;€\n1;Suppe;4,50\n2;Salat;5,50")]
+    [InlineData("Art.-Nr.;Ware;%;€\nK1;Gouda;48;12,50\nK2;Brie;45;13,50")]
+    [InlineData("#;Pos.;Leistung;Satz\n1;1.1;Montage;65,00\n2;1.2;Anfahrt;45,00")]
+    [InlineData("Ware;Restlaufzeit;Tagespreis\nÄpfel;6 Monate;2,50\nBirnen;12.05.2027;3,20\nTrauben;30 Tage;4,10")]
+    [InlineData("Ware;Herkunft;Tagespreis;Restlaufzeit\nÄpfel;DE;1,20;5 Tage\nBirnen;IT;auf Anfrage;7 Tage\nTrauben;ES;3,20;4 Tage")]
+    [InlineData("Style;Description;36;37;38;39;40\nBT10;Stiefel;9;6;3;3;1\nBT11;Halbschuh;9;6;4;3;0")]
+    [InlineData("Style;Description;38;Price\nBT10;Stiefel;9;78,20\nBT11;Halbschuh;4;98,20")]
+    [InlineData("Teil;OE-Nr. 1;OE-Nr. 2;VK\nBremsscheibe;1K0 615 301;8E0 615 301;42,50\nÖlfilter;1K0 115 561;8E0 115 562;8,90")]
+    [InlineData("Teil;OE1;OE2;VK\nBremsscheibe;1K0 615 301;8E0 615 301;42,50\nÖlfilter;1K0 115 561;8E0 115 562;8,90")]
+    [InlineData("Benennung;Gewinde;ISO 4014;VE\nSechskantschraube;M8x40;4014-0840;100\nSechskantschraube;M10x50;4014-1050;50")]
+    public void Signs_and_codes_are_names_beside_other_names(string text) => Assert.Equal(1, Make.Csv(text).HeaderRow);
+
     [Theory]
     [InlineData("Lieferant:;Falkner GmbH\nNr;Text;Preis\nA1;Rohr;12,50\nA2;Bogen;13,50", 2)]
     [InlineData("Preisliste;gültig ab;01.01.2027\nNr;Text;Preis\nA1;Rohr;12,50\nA2;Bogen;13,50", 2)]
@@ -59,6 +79,12 @@ public sealed class HeaderTests
     [InlineData("Artikel;Artikel;Preise;Preise\nNr;Text;netto;brutto\nA1;Rohr;12,50;14,88\nA2;Bogen;13,50;16,07", 2)]
     [InlineData("Artikel;;Preise;\nNr;Text;netto;brutto\nA1;Rohr;12,50;14,88\nA2;Bogen;13,50;16,07", 2)]
     [InlineData("Lieferant;Datum;\nFalkner;01.01.2027;\nGerät;Händler;Endkunde\nKugelhahn;12,50;15,90\nRohr;13,50;16,90", 3)]
+    [InlineData(";Preisliste 2027;gültig ab 01.01.2027;\n;Art.-Nr.;Bezeichnung;Preis\n;T-101;Stuhl;2461,24\n;T-102;Tisch;2188,59", 2)]
+    [InlineData(";Falkner GmbH;;\n;Musterweg 12;12345 Musterstadt;\n;Art.-Nr.;Bezeichnung;Preis\n;T-101;Stuhl;2461,24\n;T-102;Tisch;2188,59", 3)]
+    [InlineData("Preisliste;2027;\nKennung;Lager;Händler\nA1;5;15,90\nA2;7;16,90", 2)]
+    [InlineData("Preisliste;2027\nArtikel;Pfand\nKiste;3,10\nFass;30,00", 2)]
+    [InlineData("Falkner GmbH;\nMusterweg 12;12345 Musterstadt\nName;EUR\nSuppe;4,50\nSalat;5,50", 3)]
+    [InlineData("Kunde;10012345;\nDatum;01.01.2027;\nNr;Text;Preis\nA1;Rohr;12,50", 3)]
     public void A_title_with_several_cells_is_no_header(string text, int expected) => Assert.Equal(expected, Make.Csv(text).HeaderRow);
 
     /// <summary>The price of the dealer and the one of the shop rise from left to right like sizes, but they do so in every row.</summary>

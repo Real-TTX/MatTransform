@@ -14,6 +14,7 @@ internal sealed class ListNode(string name, ListNode? parent)
     private readonly List<SameValues> _repeats = [];
     private int _labels;
     private int _looks;
+    private bool _hasWords;
 
     public string Name { get; } = name;
 
@@ -42,6 +43,9 @@ internal sealed class ListNode(string name, ListNode? parent)
     /// <summary>Some values are numbers, with or without a currency.</summary>
     public bool HasAmounts { get; private set; }
 
+    /// <summary>A number, an id or a name. Lists from SAP call the number of the article "material", but Holz is no label.</summary>
+    public bool IsLabel => HasText && (Meaning.IsLabel || (Meaning.IsMaterial && !_hasWords));
+
     /// <summary>Has values inside and not just a word.</summary>
     public bool IsRecord => HoldsRecords || Children.Count > 0;
 
@@ -54,8 +58,13 @@ internal sealed class ListNode(string name, ListNode? parent)
     /// <summary>Many of the values in the whole file are the same.</summary>
     public bool ComesAgain => _repeats.Count > 0 && _repeats[0].AreMany;
 
+    /// <summary>All values in the whole file are the same. One alone is not.</summary>
+    public bool StaysTheSame => _repeats.Count > 0 && _repeats[0].AreAll;
+
     /// <summary>False when another value would tell nothing new.</summary>
-    public bool WantsText => !HasText || (!HasAmounts && _looks < AmountsToSee) || (Meaning.IsLabel && _labels < LabelsToSee);
+    public bool WantsText => !HasText || (!HasAmounts && _looks < AmountsToSee) || (MayBeLabel && _labels < LabelsToSee);
+
+    private bool MayBeLabel => Meaning.IsLabel || Meaning.IsMaterial;
 
     public ListNode Child(string name)
     {
@@ -71,8 +80,9 @@ internal sealed class ListNode(string name, ListNode? parent)
     {
         HasText = true;
         _looks++;
+        _hasWords |= !text.Any(char.IsAsciiDigit);
         HasAmounts = HasAmounts || (_looks <= AmountsToSee && text.Length <= 64 && NumberInText.Find(text) is { Alone: true });
-        if (!Meaning.IsLabel || _labels == LabelsToSee)
+        if (!MayBeLabel || _labels == LabelsToSee)
         {
             return;
         }
@@ -136,6 +146,8 @@ internal sealed class ListNode(string name, ListNode? parent)
 
         /// <summary>One or two may be mistakes of the file.</summary>
         public bool AreMany => _same * 4 > Compared + 1;
+
+        public bool AreAll => Compared > 0 && _same == Compared;
 
         public void Look(int entry, string text)
         {
