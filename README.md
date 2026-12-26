@@ -20,9 +20,12 @@ Open http://localhost:7130 and register: the first account is the administrator.
 | `TimeZone` | the clock of the pages, `Europe/Berlin` when it is not set |
 | `MATTRANSFORM_ADMIN_PASSWORD` | makes the administrator at the first start, at least 10 characters |
 | `MATTRANSFORM_ADMIN_EMAIL` | the address of that administrator, `admin@mattransform.local` when it is not set |
-| `MATTRANSFORM_TRUSTED_PROXIES` | addresses or networks of the reverse proxy, separated by commas; all private networks when it is not set |
+| `MATTRANSFORM_TRUSTED_PROXIES` | addresses or networks of the reverse proxy, separated by commas, like `172.18.0.2` or `172.18.0.0/16`; nobody when it is not set |
 
-Behind a reverse proxy with HTTPS it has to send `X-Forwarded-For` and `X-Forwarded-Proto`. Back up both volumes: `db-data` (the database) and `web-data` (keys and files). An older version does not start
+Behind a reverse proxy set `MATTRANSFORM_TRUSTED_PROXIES`, and let the proxy send `X-Forwarded-For` and `X-Forwarded-Proto`. Without it everybody seems to come from the address of the proxy: they
+share one limit for wrong passwords, and the cookies do not know of HTTPS. Name nothing but the proxy: whoever comes from an address in this list is believed about where a request comes from.
+
+Back up both volumes: `db-data` (the database) and `web-data` (keys and files). An older version does not start
 with the database of a newer one, so make a backup before an update.
 
 ## What the engine does

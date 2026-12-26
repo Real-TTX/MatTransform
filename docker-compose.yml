@@ -21,7 +21,7 @@ services:
       # TimeZone: "Europe/Berlin"            # the clock of the pages
       # MATTRANSFORM_ADMIN_PASSWORD: ""      # makes the administrator at the first start, then nobody can register
       # MATTRANSFORM_ADMIN_EMAIL: ""         # the address of that administrator, otherwise admin@mattransform.local
-      # MATTRANSFORM_TRUSTED_PROXIES: ""     # addresses or networks of the reverse proxy, otherwise all private networks
+      # MATTRANSFORM_TRUSTED_PROXIES: ""     # needed behind a reverse proxy: its address, 10.253.130.1 for one on this machine
     depends_on:
       db:
         condition: service_healthy

@@ -7,7 +7,7 @@ public abstract class PortalPage : UiPageModel
 {
     protected Visitor Visitor => HttpContext.RequestServices.GetRequiredService<Visitor>();
 
-    protected ClientInfo Client => new(HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent);
+    protected ClientInfo Client => new(ClientAddress.Of(HttpContext)?.ToString(), Request.Headers.UserAgent);
 
     protected static string T(string key, params object?[] values) => PageTexts.Get(key, values);
 

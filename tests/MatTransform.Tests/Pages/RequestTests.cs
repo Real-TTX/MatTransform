@@ -2,6 +2,7 @@ using System.Net;
 using MatTransform.Web.Infrastructure;
 using MatTransform.Web.Pages.Account;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpOverrides;
 
 namespace MatTransform.Tests.Pages;
 
@@ -19,8 +20,9 @@ public sealed class RequestTests
         Assert.Equal(same, RateLimits.Source(IPAddress.Parse(one)) == RateLimits.Source(IPAddress.Parse(other)));
 
     [Theory]
-    [InlineData(null, "10.1.2.3", true)]
-    [InlineData(null, "203.0.113.7", false)]
+    [InlineData(null, "10.1.2.3", false)]
+    [InlineData(null, "127.0.0.1", false)]
+    [InlineData(" ", "10.1.2.3", false)]
     [InlineData("203.0.113.7, 198.51.100.0/24", "203.0.113.7", true)]
     [InlineData("203.0.113.7, 198.51.100.0/24", "198.51.100.200", true)]
     [InlineData("203.0.113.7, 198.51.100.0/24", "10.1.2.3", false)]
@@ -31,7 +33,19 @@ public sealed class RequestTests
         TrustedProxies.Configure(options, configured);
         Assert.Equal(believed, options.KnownIPNetworks.Any(network => network.Contains(IPAddress.Parse(address))));
         Assert.Empty(options.KnownProxies);
+
+        // without a list ASP.NET would believe everybody
+        Assert.Equal(options.KnownIPNetworks.Count > 0, options.ForwardedHeaders != ForwardedHeaders.None);
     }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("203.0.113.7, 198.51.100.0/24;2001:db8::/32 ::1", null)]
+    [InlineData("203.0.113.7, proxy", "proxy")]
+    [InlineData("203.0.113", "203.0.113")]
+    [InlineData("203.0.113.7/99", "203.0.113.7/99")]
+    [InlineData("https://203.0.113.7", "https://203.0.113.7")]
+    public void A_proxy_that_cannot_be_read_is_named(string? configured, string? wrong) => Assert.Equal(wrong, TrustedProxies.FindWrong(configured));
 
     [Theory]
     [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0", "Edge", "Windows", "monitor")]

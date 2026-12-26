@@ -12,6 +12,12 @@ internal static class Startup
     /// <summary>Brings the database up to date and makes the administrator of the settings. False when the app must not start; the log says why.</summary>
     public static async Task<bool> PrepareAsync(WebApplication app)
     {
+        if (TrustedProxies.FindWrong(app.Configuration[TrustedProxies.Variable]) is { } wrong)
+        {
+            app.Logger.LogCritical("{Setting}: \"{Entry}\" is no address and no network. Write it like 172.18.0.2 or 172.18.0.0/16.", TrustedProxies.Variable, wrong);
+            return false;
+        }
+
         UiDates.Zone = TimeZoneInfo.FindSystemTimeZoneById(app.Configuration["TimeZone"] ?? "Europe/Berlin");
         await using var scope = app.Services.CreateAsyncScope();
         try

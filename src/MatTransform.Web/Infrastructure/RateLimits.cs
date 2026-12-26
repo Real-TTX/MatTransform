@@ -11,15 +11,14 @@ internal static class RateLimits
     /// <summary>Counts the tries of one address. Opening a page costs nothing.</summary>
     public static RateLimitPartition<string> PerAddress(HttpContext context) => !HttpMethods.IsPost(context.Request.Method)
         ? RateLimitPartition.GetNoLimiter("read")
-        : RateLimitPartition.GetFixedWindowLimiter(Source(context.Connection.RemoteIpAddress),
+        : RateLimitPartition.GetFixedWindowLimiter(Source(ClientAddress.Of(context)),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = Limits.SignInsAMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
 
     /// <summary>An IPv6 connection has a whole network of addresses, so its first half counts.</summary>
-    internal static string Source(IPAddress? address) => address switch
+    internal static string Source(IPAddress? address) => ClientAddress.Plain(address) switch
     {
         null => "unknown",
-        { IsIPv4MappedToIPv6: true } => address.MapToIPv4().ToString(),
-        { AddressFamily: AddressFamily.InterNetworkV6 } => Convert.ToHexString(address.GetAddressBytes(), 0, 8),
-        _ => address.ToString(),
+        { AddressFamily: AddressFamily.InterNetworkV6 } network => Convert.ToHexString(network.GetAddressBytes(), 0, 8),
+        var plain => plain.ToString(),
     };
 }

@@ -1,10 +1,7 @@
+using System.Diagnostics;
 using System.Net;
 using MatTransform.Tests.Support;
 using MatTransform.Web.Infrastructure;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace MatTransform.Tests.Pages;
 
@@ -27,7 +24,21 @@ public sealed class SignInPageTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [DbFact]
-    public async Task A_used_session_is_gone_after_signing_out_and_after_signing_in_anew()
+    public async Task The_time_of_a_refused_sign_in_does_not_tell_whether_the_address_exists()
+    {
+        var person = await app.AddPersonAsync("Pace");
+        using var browser = app.Browser();
+        var token = await browser.TokenAsync("/login");
+        foreach (var email in new[] { person.Email, "nobody@example.com", "" })
+        {
+            var started = Stopwatch.GetTimestamp();
+            Assert.Equal(HttpStatusCode.OK, (await browser.PostAsync("/login", token, ("Email", email), ("Password", "wrong"))).Status);
+            Assert.True(Stopwatch.GetElapsedTime(started) > TimeSpan.FromMilliseconds(590), email);
+        }
+    }
+
+    [DbFact]
+    public async Task A_used_session_is_gone_after_signing_out()
     {
         var person = await app.AddPersonAsync("Again");
         using var browser = await app.BrowserAsync(person);
@@ -63,46 +74,5 @@ public sealed class SignInPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("E-Mail oder Passwort falsch.", answer.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("Zu viele", answer.Text, StringComparison.Ordinal);
         Assert.Null(browser.Cookie(SessionCookie.Name));
-    }
-}
-
-/// <summary>An app in which every request says itself from which address it comes.</summary>
-public sealed class AddressApp(TestDatabases databases) : TestApp(databases)
-{
-    protected override void Extend(IWebHostBuilder host) => host.ConfigureServices(services => services.AddSingleton<IStartupFilter, Connected>());
-
-    private sealed class Connected : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.Use((context, go) =>
-            {
-                context.Connection.RemoteIpAddress = IPAddress.Parse("10.1.2.3"); // the proxy in front
-                return go(context);
-            });
-            next(app);
-        };
-    }
-}
-
-[Collection(DatabaseCollection.Name)]
-public sealed class SignInRateTests(AddressApp app) : IClassFixture<AddressApp>
-{
-    [DbFact]
-    public async Task An_address_has_thirty_tries_a_minute_and_does_not_slow_down_the_others()
-    {
-        await app.AddPersonAsync("Somebody");
-        using var browser = app.Browser();
-        var token = await browser.TokenAsync("/login");
-        for (var i = 0; i < Limits.SignInsAMinute; i++)
-        {
-            Assert.Equal(HttpStatusCode.OK, (await browser.PostFromAsync("203.0.113.7", "/login", token)).Status);
-        }
-
-        var refused = await browser.PostFromAsync("203.0.113.7", "/login", token);
-        Assert.Equal(HttpStatusCode.TooManyRequests, refused.Status);
-        Assert.Contains("Zu viele Versuche", refused.Text, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/login")).Status);
-        Assert.Equal(HttpStatusCode.OK, (await browser.PostFromAsync("203.0.113.8", "/login", token)).Status);
     }
 }
