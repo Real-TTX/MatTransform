@@ -58,6 +58,13 @@ public static partial class NumberReader
             : Outcome.Bad(other == NumberStyle.English ? ProblemCode.EnglishNumber : ProblemCode.GermanNumber, trimmed);
     }
 
+    /// <summary>A number that somebody has typed into a form. Here 12,50 and 12.50 are both fine; only 1.234 is German, one thousand two hundred and thirty-four.</summary>
+    public static Outcome ReadTyped(string text)
+    {
+        var german = Read(text, NumberStyle.German);
+        return german.Problem?.Code == ProblemCode.EnglishNumber ? Read(text, NumberStyle.English) : german;
+    }
+
     public static NumberEvidence Evidence(string text)
     {
         var trimmed = text.Trim();

@@ -12,6 +12,34 @@ public static class Limits
     public const int MailHost = 253;
     public const int MailUser = 254;
 
+    /// <summary>The name of a target, a field, an output or a rule.</summary>
+    public const int Name = 100;
+    public const int Description = 500;
+
+    /// <summary>A text in a step or an output: what is replaced, what stands between the cells.</summary>
+    public const int Text = 500;
+
+    /// <summary>The name of a column in the dictionary.</summary>
+    public const int Word = 200;
+
+    public const int FieldsOfATarget = 300;
+    public const int WordsOfATarget = 2_000;
+    public const int OutputsOfATarget = 50;
+    public const int StepsOfARule = 300;
+
+    /// <summary>Pairs in the word list of one step.</summary>
+    public const int WordPairs = 5_000;
+
+    /// <summary>The JSON or XML around the articles of an output.</summary>
+    public const int Template = 200_000;
+
+    /// <summary>Fields, dictionary, output or rule, as they are stored.</summary>
+    public const int Document = 2 * 1024 * 1024;
+
+    /// <summary>The values somebody tries a rule with, and how many lines of them are calculated.</summary>
+    public const int TestValues = 5_000;
+    public const int TestLines = 100;
+
     /// <summary>The largest request, apart from pages that take files.</summary>
     public const long Request = 1024 * 1024;
 

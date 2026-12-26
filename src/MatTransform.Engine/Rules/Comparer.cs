@@ -85,7 +85,7 @@ internal static class Comparer
             return new Amount(behind, found);
         }
 
-        var read = style is null ? Settings.ReadNumber(found.Number) : NumberReader.Read(found.Number, style.Numbers);
+        var read = style is null ? NumberReader.ReadTyped(found.Number) : NumberReader.Read(found.Number, style.Numbers);
         return read.Problem is null ? new Amount(read.Value.Number, found) : null;
     }
 

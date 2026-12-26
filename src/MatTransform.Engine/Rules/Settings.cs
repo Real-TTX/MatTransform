@@ -2,15 +2,9 @@ using MatTransform.Engine.Values;
 
 namespace MatTransform.Engine.Rules;
 
-/// <summary>Values the user typed into a step or a condition. Here 12,50 and 12.50 are both fine; only 1.234 is German, one thousand two hundred and thirty-four.</summary>
+/// <summary>Numbers for the steps and the fields that calculate.</summary>
 internal static class Settings
 {
-    public static Outcome ReadNumber(string text)
-    {
-        var german = NumberReader.Read(text, NumberStyle.German);
-        return german.Problem?.Code == ProblemCode.EnglishNumber ? NumberReader.Read(text, NumberStyle.English) : german;
-    }
-
     public static Outcome ToNumber(Value value, StepContext context) => value.Kind switch
     {
         ValueKind.Number => value,

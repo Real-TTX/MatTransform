@@ -3,10 +3,19 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Text.Json.Serialization;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
 using MatTransform.Core.Rights;
+using MatTransform.Core.Rules;
+using MatTransform.Core.Seed;
+using MatTransform.Engine.Rules;
+using MatTransform.Engine.Running;
+using MatTransform.Engine.Values;
+using MatTransform.Engine.Writing;
+using MatTransform.Tests.Support;
 using MatTransform.Web.Infrastructure;
 
 namespace MatTransform.Tests.Structure;
@@ -14,11 +23,7 @@ namespace MatTransform.Tests.Structure;
 /// <summary>Every text that the code asks for is there in both languages, and there is none that nobody asks for.</summary>
 public sealed partial class TextTests
 {
-    static TextTests()
-    {
-        TextCatalog.Add(typeof(MatTransform.Infrastructure.DependencyInjection).Assembly);
-        TextCatalog.Add(typeof(SessionCookie).Assembly);
-    }
+    static TextTests() => AllTexts.Load();
 
     private static readonly IReadOnlyList<Source> Code = Repository.Files("src", ".cs", ".cshtml");
 
@@ -29,9 +34,22 @@ public sealed partial class TextTests
 
     private static readonly HashSet<string> Keys = [.. Texts.Select(text => text.Key)];
 
+    /// <summary>The key of what the engine says in codes: the type and one of its names.</summary>
+    private const string Choices = "*.*";
+
     /// <summary>What a star can stand for where a key is put together from pieces.</summary>
     private static readonly Dictionary<string, Func<IEnumerable<string>>> Families = new()
     {
+        [Choices] = ChoicesOfTheEngine,
+        ["ProblemCode.*.Do"] = Enum.GetNames<ProblemCode>,
+        ["OutputProblem.*"] = Enum.GetNames<OutputProblem>,
+        ["Step.*"] = () => StepCatalog.For(RuleStage.Field).Select(offer => offer.Key),
+        ["Step.*.Text"] = () => StepCatalog.For(RuleStage.Field).Select(offer => offer.Key),
+        ["Step.ReadNumber.*"] = Enum.GetNames<NumberStyle>,
+        ["Step.ReadDate.*"] = Enum.GetNames<DateStyle>,
+        ["Step.Calculate.*.Line"] = Enum.GetNames<Calculation>,
+        ["Sample.Field.*"] = () => SampleTarget.FieldKeys,
+        ["Sample.FieldText.*"] = () => SampleTarget.DescribedKeys,
         ["Role.*"] = Enum.GetNames<AppRole>,
         ["RoleText.*"] = Enum.GetNames<AppRole>,
         ["Log.*"] = Enum.GetNames<LogAction>,
@@ -98,7 +116,7 @@ public sealed partial class TextTests
             }
             else
             {
-                wrong.AddRange(family().Select(name => key.Replace("*", name, StringComparison.Ordinal)).Where(one => !Keys.Contains(one)).Select(one => $"{at}: {one}"));
+                wrong.AddRange(family().Select(name => Whole(key, name)).Where(one => !Keys.Contains(one)).Select(one => $"{at}: {one}"));
             }
         }
 
@@ -137,7 +155,7 @@ public sealed partial class TextTests
     [Fact]
     public void There_is_no_text_that_nobody_asks_for()
     {
-        var used = Asked().SelectMany(ask => Families.TryGetValue(ask.Key, out var family) ? family().Select(name => ask.Key.Replace("*", name, StringComparison.Ordinal)) : [ask.Key]).ToHashSet();
+        var used = Asked().SelectMany(ask => Families.TryGetValue(ask.Key, out var family) ? family().Select(name => Whole(ask.Key, name)) : [ask.Key]).ToHashSet();
         Repository.Clean(Texts.Where(text => !used.Contains(text.Key)).Select(text => $"{text.File.Path}: {text.Key}"));
     }
 
@@ -223,6 +241,20 @@ public sealed partial class TextTests
     private static string WithoutComments(Source file) => file.Path.EndsWith(".cshtml", StringComparison.Ordinal) ? Razor.WithoutComments(file.Text) : CSharp.WithoutComments(file.Text);
 
     private static List<string> Places(string text) => [.. Place().Matches(text).Select(match => match.Groups[1].Value).Distinct().Order(StringComparer.Ordinal)];
+
+    private static string Whole(string key, string name) => key == Choices ? name : key.Replace("*", name, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whatever somebody can choose or read from the engine: every member of its public enums and every kind of a step, a rule and a format. So a new code cannot come without its sentence.
+    /// </summary>
+    private static IEnumerable<string> ChoicesOfTheEngine()
+    {
+        Type[] neverShown = [typeof(ValueKind), typeof(DateEvidence), typeof(NumberEvidence)];
+        var types = typeof(Step).Assembly.GetExportedTypes();
+        var choices = types.Where(type => type.IsEnum).Except(neverShown).Concat([typeof(FieldGroup), typeof(StepGroup), typeof(RuleStage)]);
+        var kinds = new[] { typeof(Step), typeof(RowRule), typeof(OutputFormat) }.SelectMany(type => type.GetCustomAttributes<JsonDerivedTypeAttribute>().Select(kind => type.Name + "." + kind.DerivedType.Name));
+        return choices.SelectMany(type => Enum.GetNames(type).Select(name => type.Name + "." + name)).Concat(kinds);
+    }
 
     /// <summary>The statuses the page of the errors knows, read from its code.</summary>
     private static IEnumerable<string> Statuses() => Status().Matches(Code.Single(file => file.Path.EndsWith("/Pages/Error.cshtml.cs", StringComparison.Ordinal)).Text).Select(match => match.Value).Distinct();

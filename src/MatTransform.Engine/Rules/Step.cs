@@ -109,7 +109,7 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     {
         if (Typed)
         {
-            return Settings.ReadNumber(text);
+            return NumberReader.ReadTyped(text);
         }
 
         var read = NumberReader.Read(text, Style.Numbers);
