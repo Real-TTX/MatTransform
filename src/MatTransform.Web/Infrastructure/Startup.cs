@@ -24,7 +24,7 @@ internal static class Startup
 
             return true;
         }
-        catch (NewerDatabaseException ex)
+        catch (DatabaseStartException ex)
         {
             app.Logger.LogCritical("{Message}", ex.Message);
         }

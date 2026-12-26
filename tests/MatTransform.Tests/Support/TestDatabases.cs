@@ -59,7 +59,7 @@ public sealed class TestDatabases : IAsyncLifetime
     internal static async Task DropAsync(string connection)
     {
         NpgsqlConnection.ClearAllPools();
-        await RunAsync($"drop database {new NpgsqlConnectionStringBuilder(connection).Database} with (force)");
+        await RunAsync($"drop database if exists {new NpgsqlConnectionStringBuilder(connection).Database} with (force)");
     }
 
     internal static AppDbContext Open(string connection) => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);

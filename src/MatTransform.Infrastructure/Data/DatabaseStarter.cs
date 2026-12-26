@@ -16,7 +16,7 @@ public sealed class DatabaseStarter(AppDbContext db, ILogger<DatabaseStarter> lo
     private static readonly TimeSpan Pause = TimeSpan.FromSeconds(3);
 
     /// <summary>Applies the migrations. In a stack the database may come up later than the app, so it tries for a minute.</summary>
-    /// <exception cref="NewerDatabaseException">A newer version of the program has used this database.</exception>
+    /// <exception cref="DatabaseStartException">The database does not answer, refuses, or does not fit this program.</exception>
     public async Task StartAsync(CancellationToken cancel = default)
     {
         for (var attempt = 1; ; attempt++)
@@ -26,9 +26,14 @@ public sealed class DatabaseStarter(AppDbContext db, ILogger<DatabaseStarter> lo
                 await MigrateAsync(cancel);
                 return;
             }
-            catch (NpgsqlException ex) when (attempt < Tries && !IsRefused(ex))
+            catch (Exception ex) when (CauseOf(ex) is { } cause)
             {
-                log.LogWarning("The database does not answer yet, try {Attempt}: {Message}", attempt, ex.Message);
+                if (attempt == Tries || !MayPass(cause))
+                {
+                    throw new DatabaseStartException($"The database cannot be used: {cause.Message}", ex);
+                }
+
+                log.LogWarning("The database does not answer yet, try {Attempt}: {Message}", attempt, cause.Message);
                 await Task.Delay(Pause, cancel);
             }
         }
@@ -38,11 +43,7 @@ public sealed class DatabaseStarter(AppDbContext db, ILogger<DatabaseStarter> lo
 
     private async Task MigrateAsync(CancellationToken cancel)
     {
-        var creator = db.GetService<IRelationalDatabaseCreator>();
-        if (!await creator.ExistsAsync(cancel))
-        {
-            await creator.CreateAsync(cancel);
-        }
+        await CreateAsync(cancel);
 
         // two containers that start at the same time: the second one waits and finds everything done
         await db.Database.OpenConnectionAsync(cancel);
@@ -53,10 +54,11 @@ public sealed class DatabaseStarter(AppDbContext db, ILogger<DatabaseStarter> lo
             var unknown = (await db.Database.GetAppliedMigrationsAsync(cancel)).Except(db.Database.GetMigrations()).LastOrDefault();
             if (unknown is not null)
             {
-                throw new NewerDatabaseException(unknown);
+                // going on could damage what this version does not know
+                throw new DatabaseStartException($"The database is newer than this program: it already has the change {unknown}. Nothing was changed. Start the newer version again.");
             }
 
-            await db.Database.MigrateAsync(cancel);
+            await ApplyAsync(cancel);
         }
         finally
         {
@@ -69,6 +71,44 @@ public sealed class DatabaseStarter(AppDbContext db, ILogger<DatabaseStarter> lo
         }
     }
 
-    /// <summary>Wrong password or no right to do this: waiting does not help.</summary>
-    private static bool IsRefused(NpgsqlException ex) => ex is PostgresException { SqlState: PostgresErrorCodes.InvalidPassword or PostgresErrorCodes.InsufficientPrivilege };
+    private async Task CreateAsync(CancellationToken cancel)
+    {
+        var creator = db.GetService<IRelationalDatabaseCreator>();
+        if (await creator.ExistsAsync(cancel))
+        {
+            return;
+        }
+
+        try
+        {
+            await creator.CreateAsync(cancel);
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.UniqueViolation)
+        {
+            log.LogInformation("Another program has just made the database.");
+        }
+    }
+
+    private async Task ApplyAsync(CancellationToken cancel)
+    {
+        try
+        {
+            await db.Database.MigrateAsync(cancel);
+        }
+        catch (PostgresException ex) when (!MayPass(ex))
+        {
+            var change = (await db.Database.GetPendingMigrationsAsync(cancel)).FirstOrDefault();
+            throw new DatabaseStartException($"The change {change} does not fit the database: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>What the database or the way to it says. Entity Framework wraps what may pass into an exception of its own.</summary>
+    private static NpgsqlException? CauseOf(Exception ex) => ex as NpgsqlException ?? (ex as InvalidOperationException)?.InnerException as NpgsqlException;
+
+    /// <summary>
+    /// Whether waiting may help: the server cannot be reached, is starting or stopping. A wrong password, a missing right or a change that fails stays the same however long
+    /// one waits.
+    /// </summary>
+    private static bool MayPass(NpgsqlException ex) =>
+        ex is not PostgresException { IsTransient: false, SqlState: not (PostgresErrorCodes.AdminShutdown or PostgresErrorCodes.CrashShutdown) };
 }
