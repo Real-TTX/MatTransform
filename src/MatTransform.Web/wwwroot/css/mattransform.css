@@ -63,7 +63,7 @@
 .tf-codes li::marker { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
 @media (max-width: 600px) {
   .tf-setup { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-  .tf-codes { column-gap: var(--mat-space-5); padding-left: 1.6em; }
+  .tf-codes { column-gap: var(--mat-space-6); padding-left: 1.6em; }
 }
 
 /* ---- the settings ---- */
