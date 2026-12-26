@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -32,11 +32,6 @@ namespace MatTransform.Infrastructure.Migrations
                     Disabled = table.Column<bool>(type: "boolean", nullable: false),
                     TwoFactorSecret = table.Column<string>(type: "text", nullable: true),
                     TwoFactorAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                    TwoFactorStep = table.Column<long>(type: "bigint", nullable: false),
-                    FailedSignIns = table.Column<int>(type: "integer", nullable: false),
-                    LockedUntil = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                    FailedCodes = table.Column<int>(type: "integer", nullable: false),
-                    CodesLockedUntil = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false),
                     CreateDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     CreateUserId = table.Column<long>(type: "bigint", nullable: false),
@@ -96,6 +91,30 @@ namespace MatTransform.Infrastructure.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "AccountTries",
+                schema: "public",
+                columns: table => new
+                {
+                    AccountId = table.Column<long>(type: "bigint", nullable: false),
+                    FailedSignIns = table.Column<int>(type: "integer", nullable: false),
+                    LockedUntil = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    FailedCodes = table.Column<int>(type: "integer", nullable: false),
+                    CodesLockedUntil = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    TwoFactorStep = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_AccountTries", x => x.AccountId);
+                    table.ForeignKey(
+                        name: "FK_AccountTries_Account_AccountId",
+                        column: x => x.AccountId,
+                        principalSchema: "public",
+                        principalTable: "Account",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.InsertData(
                 schema: "public",
                 table: "Setting",
@@ -128,6 +147,10 @@ namespace MatTransform.Infrastructure.Migrations
         {
             migrationBuilder.DropTable(
                 name: "AccountSession",
+                schema: "public");
+
+            migrationBuilder.DropTable(
+                name: "AccountTries",
                 schema: "public");
 
             migrationBuilder.DropTable(

@@ -8,6 +8,7 @@ namespace MatTransform.Infrastructure.Data;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<AccountTries> Tries => Set<AccountTries>();
     public DbSet<AccountSession> Sessions => Set<AccountSession>();
     public DbSet<Setting> Settings => Set<Setting>();
 

@@ -18,7 +18,7 @@ public sealed class AccountPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.DoesNotContain("<b>Beispiel", page.Html, StringComparison.Ordinal);
 
         var refused = await browser.FillAsync("/account", ("Name", " "));
-        Assert.Contains("Enter a name.", refused.Text, StringComparison.Ordinal);
+        Assert.Contains("Enter your name.", refused.Text, StringComparison.Ordinal);
     }
 
     [DbFact]

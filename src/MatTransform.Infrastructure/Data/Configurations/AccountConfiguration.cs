@@ -20,6 +20,17 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
     }
 }
 
+internal sealed class AccountTriesConfiguration : IEntityTypeConfiguration<AccountTries>
+{
+    public void Configure(EntityTypeBuilder<AccountTries> b)
+    {
+        b.ToTable("AccountTries");
+        b.HasKey(x => x.AccountId);
+        b.Property(x => x.AccountId).ValueGeneratedNever();
+        b.HasOne<Account>().WithOne().HasForeignKey<AccountTries>(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class AccountSessionConfiguration : IEntityTypeConfiguration<AccountSession>
 {
     public void Configure(EntityTypeBuilder<AccountSession> b)

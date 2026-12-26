@@ -25,15 +25,5 @@ public class Account : AuditableEntity
     public string? TwoFactorSecret { get; set; }
     public DateTime? TwoFactorAt { get; set; }
 
-    /// <summary>The time step of the last code, so that a code works once.</summary>
-    public long TwoFactorStep { get; set; }
-
-    public int FailedSignIns { get; set; }
-    public DateTime? LockedUntil { get; set; }
-
-    /// <summary>Wrong codes count apart from wrong passwords: whoever knows the password must not get new tries at the code with it.</summary>
-    public int FailedCodes { get; set; }
-    public DateTime? CodesLockedUntil { get; set; }
-
     public uint Version { get; set; }
 }

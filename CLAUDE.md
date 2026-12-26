@@ -35,7 +35,9 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
 - **Access:** every page carries exactly one of `[OpenToAll]`, `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into the `tour` of `flow.js`.
 - **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form. Somebody else was faster: `ConflictException`.
-- **Passwords** are only compared in `PasswordGate`: it locks the row, counts, and lets wait. A code of a second factor has counts of its own.
+- **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a
+  stranger's wrong password changes neither its audit columns nor its version. A code of a second factor has counts of its own.
+- **Forms** belong to whoever opened them: `FormOwner` writes the account into the token, and a page left open does not change the account of somebody who signed in since.
 - **Texts:** `Texts/*.json`, German and English for every key, none unused. One short sentence that says what to do, plus the button. No paragraphs that explain. Nothing on a page that does not work yet.
 - **UI:** components of MatUi first; own classes start with `tf-` (`wwwroot/css/mattransform.css`), colours only from its tokens. No inline script or style, the content policy forbids them. A form with an `action` needs
   `asp-antiforgery="true"`. A list never edits in place. One main button per page.

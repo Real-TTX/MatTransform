@@ -37,6 +37,7 @@ public sealed class OwnAccountTests(TestApp app) : IClassFixture<TestApp>
         var session = (await FindAsync(here))!;
         await RefusedAsync("Rule.PasswordWrong", "Old", accounts => accounts.ChangePasswordAsync(session, "wrong", NewPassword));
         await RefusedAsync("Rule.PasswordShort", "Password", accounts => accounts.ChangePasswordAsync(session, TestApp.Password, "short"));
+        await RefusedAsync("Rule.PasswordSame", "Password", accounts => accounts.ChangePasswordAsync(session, TestApp.Password, TestApp.Password));
         await RunAsync(accounts => accounts.ChangePasswordAsync(session, TestApp.Password, NewPassword));
         Assert.NotNull(await FindAsync(here));
         Assert.Null(await FindAsync(there));

@@ -53,32 +53,35 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
     {
         ArgumentNullException.ThrowIfNull(person);
         var address = EmailAddress.Read(email);
-        await using var work = await db.Database.BeginTransactionAsync(cancel);
-        var account = await gate.DemandAsync(work, person.Id, password, "Password", cancel);
-        (account.Email, account.EmailKey) = (address, EmailAddress.Normalize(address));
-        try
+        await gate.ChangeAsync(person.Id, password, "Password", async account =>
         {
-            await db.SaveAsync(cancel);
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            throw new RuleException("Rule.EmailTaken", "Email");
-        }
-
-        await work.CommitAsync(CancellationToken.None);
+            (account.Email, account.EmailKey) = (address, EmailAddress.Normalize(address));
+            try
+            {
+                await db.SaveAsync(cancel);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                throw new RuleException("Rule.EmailTaken", "Email");
+            }
+        }, cancel);
     }
 
     /// <summary>Changes the password and signs out everywhere else.</summary>
-    public async Task ChangePasswordAsync(Session session, string? old, string? password, CancellationToken cancel = default)
+    public Task ChangePasswordAsync(Session session, string? old, string? password, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(session);
-        await using var work = await db.Database.BeginTransactionAsync(cancel);
-        var account = await gate.DemandAsync(work, session.Person.Id, old, "Old", cancel);
-        Passwords.Demand(password, account.Email);
-        account.PasswordHash = Passwords.Hash(password!);
-        await db.SaveAsync(cancel);
-        await sessions.EndOthersAsync(session, cancel);
-        await work.CommitAsync(CancellationToken.None);
+        return gate.ChangeAsync(session.Person.Id, old, "Old", async account =>
+        {
+            Passwords.Demand(password, account.Email);
+            if (password == old)
+            {
+                throw new RuleException("Rule.PasswordSame", "Password"); // whoever changes it out of worry must not believe that it is a new one
+            }
+
+            account.PasswordHash = Passwords.Hash(password!);
+            await sessions.EndOthersAsync(session, cancel);
+        }, cancel);
     }
 
     public Task SaveLanguageAsync(Person person, string? language, CancellationToken cancel = default) => ChangeAsync(person, account => account.Language = Languages.Read(language), cancel);
