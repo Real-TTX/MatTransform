@@ -1,4 +1,4 @@
-// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, connects the mail, invites
+// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, builds a file and a rule, connects the mail, invites
 // others, sends what cannot be taken. On the way it opens every page in German and English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
 //
 //   MATTRANSFORM_URL     the running app, with an EMPTY database (default http://localhost:7130)
@@ -10,6 +10,7 @@ const fs = require('fs');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const { inspect } = require('./look.js');
 const { people } = require('./people.js');
+const { targets } = require('./targets.js');
 const { HOME, SHOTS, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, fill, signIn, pick, speak, tour } = require('./hands.js');
 
 const ADMIN = { name: 'Ada Admin', email: 'Admin@example.com', password: 'Start12345' };
@@ -58,6 +59,7 @@ async function walk(browser) {
   await tour(browser, [['start', '/'], ['account', '/account'], ['email', '/account/email'], ['password', '/account/password'], ['sessions', '/account/sessions'], ['about', '/about'],
     ['error-404-signed-in', '/nothing', 404]], await computer.storageState());
   await phone(browser, await computer.storageState());
+  await targets(browser, page);
   await everybodyElse(browser, page);
   await other.close();
   await people(browser, page);

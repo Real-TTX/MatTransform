@@ -15,7 +15,15 @@
       {
         <input type="hidden" name="At" value="@place" />
       }
-      @if (!offer.Ready)
+      @if (offer.Ready)
+      {
+        <input type="hidden" name="Numbers" value="@input.Numbers" />
+      }
+      else if (offer.Step is Translate)
+      {
+        <partial name="_WordPairs" model="input" />
+      }
+      else
       {
         <div class="mat-form__grid">
           @switch (offer.Step)
@@ -59,14 +67,6 @@
               break;
           }
         </div>
-        @if (offer.Step is Translate)
-        {
-          <partial name="_WordPairs" model="input" />
-        }
-      }
-      else
-      {
-        <input type="hidden" name="Numbers" value="@input.Numbers" />
       }
       <section data-part="trial" aria-live="polite">
         @if (Model.Tried.Count > 0)

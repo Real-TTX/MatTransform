@@ -79,7 +79,7 @@ public static class StepCatalog
     {
         ArgumentNullException.ThrowIfNull(steps);
         List<Step> after = [.. steps];
-        var reads = step is TextStep or EmptyWhen ? after.FindIndex(Reads) : -1;
+        var reads = step is TextStep or EmptyWhen or Translate ? after.FindIndex(Reads) : -1;
         after.Insert(reads < 0 ? after.Count : reads, step);
         return after;
     }

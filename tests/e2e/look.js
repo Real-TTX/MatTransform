@@ -20,10 +20,12 @@ function inspect(lang) {
       return e.contains(there) || e.closest('label')?.contains(there);
     });
   };
-  /** Whether a frame around it hides its end. Only a table and a row of tabs may be pushed sideways. */
+  /** What may be pushed sideways: a table, a row of tabs, a file as it is. */
+  const SIDEWAYS = '.mat-table-wrap,.mat-tabs,[role=tablist],.tf-preview__text,.tf-preview__table';
+  /** Whether a frame around it hides its end. */
   const leaves = e => {
     const right = e.getBoundingClientRect().right;
-    for (let at = e.parentElement; at && !at.matches('.mat-table-wrap,.mat-tabs,[role=tablist]'); at = at.parentElement) {
+    for (let at = e.parentElement; at && !at.matches(SIDEWAYS); at = at.parentElement) {
       const frame = at.getBoundingClientRect();
       if (frame.width > 2 && getComputedStyle(at).overflowX !== 'visible' && right > frame.right + 1) return true; // a smaller one is only for screen readers
     }
@@ -66,7 +68,7 @@ function inspect(lang) {
     done.add(e);
     const style = getComputedStyle(e);
     if ((e.scrollWidth > e.clientWidth + 1 && style.overflowX === 'hidden' && style.display !== 'inline') || leaves(e)) found.push(`cut off: ${label(e)}`);
-    if (e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.mat-table-wrap,.mat-tabs,[role=tablist]')) found.push(`runs out of the window: ${label(e)}`);
+    if (e.getBoundingClientRect().right > innerWidth + 1 && !e.closest(SIDEWAYS)) found.push(`runs out of the window: ${label(e)}`);
     if (/^[A-Z][A-Za-z]+\.[A-Z][A-Za-z.]+$/.test(text)) found.push(`the key of a text: ${text}`);
     const back = behind(e);
     const front = colour(style.color);

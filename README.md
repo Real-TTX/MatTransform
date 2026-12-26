@@ -3,8 +3,8 @@
 Price lists and article lists arrive in every shape: CSV with a semicolon, Excel with three title rows, JSON, XML, prices as `1.249,00 €` or `1,249.00`.
 MatTransform turns them into your own fields, cleans and checks the values, and writes CSV, JSON or XML the way your shop or till wants it. One of the Mat apps, for your own server.
 
-> **State:** in development. The calculation core `MatTransform.Engine` is here and tested. The web app can be installed, people can be invited and get one of four roles, but it does not take in price
-> lists yet: the workbench, stored profiles and automatic deliveries come next.
+> **State:** in development. The calculation core `MatTransform.Engine` is here and tested. The web app can be installed, people can be invited and get one of four roles, and targets with
+> their fields and files as well as saved rules can be built and tried out. It does not take in price lists yet: the workbench, stored profiles and automatic deliveries come next.
 
 ## Run
 

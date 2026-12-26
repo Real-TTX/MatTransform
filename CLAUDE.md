@@ -27,16 +27,17 @@ src/MatTransform.Core              models, rights, limits, texts; knows only the
 src/MatTransform.Infrastructure    services and database, one folder per subject; AddMatTransform in DependencyInjection
   Accounts/                        sign-in (SignInService, PasswordGate), second factor, forgotten password, sessions, own account, first administrator
   People/ Settings/                the others and their invitations; address, fixed variables, Vault (what is stored encrypted)
+  Targets/ Rules/                  targets with fields, words and files, the sample of a new installation; saved rules
   Jobs/ Mail/ Log/ Housekeeping/   the queue, mails that go through it, the log, what is deleted by itself
   Data/ Migrations/                AppDbContext, DatabaseStarter (the start with its lock), AuditInterceptor (who changed what when)
 src/MatTransform.Web
   Program.cs, Infrastructure/      start, middleware, access (PageAccess), session cookie, texts, base classes of the pages (PortalPage, SignInPage, PersonPage)
-  Pages/                           SignIn, Account, Settings (_LayoutSettings with the tabs), Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
+  Pages/                           SignIn, Account, Targets (_LayoutTarget) and Rules, Settings (_LayoutSettings with the tabs), Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
 lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0; scripts/update-matui.sh refreshes it, never edit it
 ```
 
 - **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
-- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`).
+- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`).
 - **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form. Somebody else was faster: `ConflictException`.
 - **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a
   stranger's wrong password changes neither its audit columns nor its version. A code of a second factor has counts of its own.
@@ -49,6 +50,18 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **Log:** every change of a service writes a `LogAction` with its values in the same transaction, and who did it with name and address; the sentence is made when somebody reads it, in their language
   (`Texts/log.json`). No secrets in it.
 - **Forms** belong to whoever opened them: `FormOwner` writes the account into the token, and a page left open does not change the account of somebody who signed in since.
+- **Documents:** what the engine calculates with (fields, words, the format of a file, steps) lies as JSON in one column (`Core/Documents`, `EngineJson`). A stored one that cannot be read is an error,
+  never an empty one.
+- **Two people at one target:** a form carries a hash of the part it shows (`Seen`), not the version of the whole target. The service locks the target, reads it again and compares only that part, so two people can
+  change two fields at the same time. For something new the hash is empty. A rule is one form and uses the version of its row.
+- **Whatever is deleted** is looked for in `Uses` first: what cannot do without it is named and the deletion refused, a file that only loses a column is counted in the question.
+- **What the engine says** gets its words from `EngineText` (`Infrastructure/Texts/engine.json`). `EngineTextTests` fails when the engine has a code or a choice without a sentence.
+- **A form checks nothing by itself:** `FieldInput`, `OutputInput`, `StepInput` in Core turn what was typed into the types of the engine. Previews run through the engine too (`OutputTrial`, `RuleProbe`), never
+  through something that looks like it.
+- **Pages that change while somebody works in them** answer with the whole page, and `js/parts.js` exchanges the elements with `data-part`. No second way to draw anything in JavaScript. `js/leave.js` asks before
+  something typed gets lost (`data-leave`).
+- **Binding traps:** an empty or blank text becomes null, so where a blank counts the property needs `[DisplayFormat(ConvertEmptyStringToNull = false)]`. A list that is not null at the start is not filled in from a
+  form inside a record, so it stands as a property of its own on the page.
 - **Texts:** `Texts/*.json`, German and English for every key, none unused. One short sentence that says what to do, plus the button. No paragraphs that explain. Nothing on a page that does not work yet.
 - **UI:** components of MatUi first; own classes start with `tf-` (`wwwroot/css/mattransform.css`), colours only from its tokens. No inline script or style, the content policy forbids them. A form with an `action` needs
   `asp-antiforgery="true"`. A list never edits in place. One main button per page.

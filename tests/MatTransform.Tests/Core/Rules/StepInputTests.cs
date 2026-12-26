@@ -34,6 +34,7 @@ public sealed class StepInputTests
         IReadOnlyList<Step> steps = [new TidySpaces(), new ReadNumber(NumberStyle.German), new Calculate(Calculation.Times, 2)];
         Assert.Equal(["TidySpaces", "RemoveText", "ReadNumber", "Calculate"], Names(StepCatalog.Add(steps, new RemoveText("€"))));
         Assert.Equal(["TidySpaces", "EmptyWhen", "ReadNumber", "Calculate"], Names(StepCatalog.Add(steps, new EmptyWhen("n. v."))));
+        Assert.Equal(["TidySpaces", "Translate", "ReadNumber", "Calculate"], Names(StepCatalog.Add(steps, new Translate([]))));
         Assert.Equal(["TidySpaces", "ReadNumber", "Calculate", "RoundTo"], Names(StepCatalog.Add(steps, new RoundTo(2))));
         Assert.Equal(["TidySpaces", "ReadNumber", "Calculate", "WhenEmpty"], Names(StepCatalog.Add(steps, new WhenEmpty("0"))));
         Assert.Equal(["RemoveText"], Names(StepCatalog.Add([], new RemoveText("€"))));
