@@ -67,6 +67,9 @@ public enum ProblemCode
     /// <summary>The line has more cells than the list has columns, so everything behind the surplus one stands in the wrong place.</summary>
     TooManyCells,
 
+    /// <summary>The line ends too early, so a price may be missing or stand in the wrong place. Only a hint.</summary>
+    TooFewCells,
+
     /// <summary>The empty cell takes the value above it, and the line there has too many cells, so nobody knows the value.</summary>
     UnknownAbove,
 }
@@ -78,7 +81,7 @@ public sealed record Problem(ProblemCode Code, string? Found = null, decimal? Li
 {
     /// <summary>The row is held back. A hint lets it go out.</summary>
     public bool Blocks => Code is not (ProblemCode.GtinCheckDigit or ProblemCode.Reported or ProblemCode.NotComparable
-        or ProblemCode.NumberUnsure or ProblemCode.DateUnsure or ProblemCode.Rounded or ProblemCode.TimeZoneIgnored);
+        or ProblemCode.TooFewCells or ProblemCode.NumberUnsure or ProblemCode.DateUnsure or ProblemCode.Rounded or ProblemCode.TimeZoneIgnored);
 }
 
 /// <summary>A value, and what is wrong with it. A value with a blocking problem is empty.</summary>

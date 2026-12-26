@@ -9,13 +9,14 @@ What it recognises, what it reports and what it leaves to the user. Every rule h
 | | |
 | --- | --- |
 | Kind | By the content first: an `.xls` that is really a CSV is read as one, and so is JSON in a `.txt`. PDF, pictures, web pages and ZIP files without a workbook are refused. |
-| Delimiter | `;` tab `\|` `,`: the one that cuts most of the first 50 lines, the header among them, without going through a text in quotes. Next to another delimiter a comma between two digits does not count. A line `sep=;` decides. |
-| Encoding | Byte order mark, else UTF-8, else Windows-1252. A UTF-8 file with a few damaged characters stays UTF-8, and `DamagedCharacters` counts them. UTF-16 also without a mark. The code pages of DOS are not known. |
-| Quotes | Doubled quotes and line breaks inside quotes, however long the text is. A quote without a partner (`Rohr 1/2" lang`, `"Rohr 1/2""`) is just a character and never takes the rows below it along. |
-| Header | Each row is compared with the rows below it. A name is a word above numbers or article numbers; a value looks like the values below it. A row with a price or an EAN is never a header. Titles above the header do not count. |
+| Delimiter | `;` tab `\|` `,`: the one that cuts most of the first 50 lines, the header among them, without going through a text in quotes. Next to another delimiter a comma between two digits or in a sentence does not count, and neither does the `;` of `&uuml;`. A line `sep=;` decides. |
+| Encoding | Byte order mark, else UTF-8, else Windows-1252. A UTF-8 file with fewer damaged characters than whole ones stays UTF-8. `DamagedCharacters` counts what is no character in the encoding, in Windows-1252 too: many of them are a file from DOS, whose code pages are not known. UTF-16 also without a mark. |
+| Quotes | Doubled quotes and line breaks inside quotes, up to 20 million characters in a cell. A quote without a partner (`Rohr 1/2" lang`, `"Rohr 1/2""`) is just a character and does not take the rows below it along. The best witness for a row is its first cell: next to `A1` and `A2` a line with `A3` is an article, and one with `ab 10` belongs to the text. When the first column holds names, the numbers and the count of the cells decide. `="00042"` is 00042, and a line that Excel has put into quotes as a whole is a row. |
+| Header | The row with the most words that everybody writes above columns: Nr, Bezeichnung, Preis, price. Sizes, years and quantities may stand beside them. Without such a row each one is compared with the rows below it: a name is a word above numbers or article numbers, a value looks like the values below it. A row with an EAN, or a price that is no quantity, is never a header. Titles above the header do not count. When nothing decides, the first row is the header. |
 | Names | `Column 1` without a header, `Empty1` for a column without a name, `Preis_2` for the second one of the same name. Capital and small letters are the same. |
 | Left out | Empty rows, and columns with neither a name nor a value. |
-| Too many cells | A line of a CSV with more cells than the header is `TooManyCells` and held back, because everything behind the surplus delimiter stands in the wrong column. No rule looks at it. Not when most lines are like that: then the header lacks a name. |
+| Too many cells | A line of a CSV with more cells than the header is `TooManyCells` and held back when its values have moved: a number stands where the others have none, or a text where they have one. No rule looks at it. A note behind the last price and empty cells at the end do no harm. When most lines are longer, the header lacks a name and the usual length counts. When all these lines of a comma list have `12` and `50` side by side, the comma has cut the prices, and they are held back until the user confirms the delimiter. |
+| Too few cells | A line that ends before the last price of the others, or that lacks a cell and has no price, has the hint `TooFewCells`, unless many are that short. When the lines below hold the rest of the row and begin like a text, all of them are one row, with the same hint. |
 | JSON, XML | The list with the most values. Tiers and variants belong to their article; a category gives way to the articles in it. A single article is one row. Paths skip the lists on the way: `shops/items` is all items of all shops. |
 
 Row numbers are the ones a person sees in the file or at the edge of the sheet.
@@ -68,7 +69,7 @@ around unit, pro and je: a price unit is no unit price. Names with different sig
 3. The type of the field: required, whole, money with two places, date, yes or no, EAN, limits. A text field leaves numbers and dates what they are, so that the output writes them its way.
 4. Rules for the finished rows, in their order, on the fields.
 
-After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, the doubts and roundings above, and what a rule reports.
+After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, a line that ends too early, the doubts and roundings above, and what a rule reports.
 
 A rule cannot make a row vanish because a value could not be read. Unreadable is not empty, and what cannot be compared (`auf Anfrage` greater than 0, `500 g` less than `1 kg`, `#N/A`)
 leaves the row where it is, with the hint `NotComparable`. So does a value in doubt, when its two meanings give two answers: `1.450` less than 5. In a finished row any doubt about the
@@ -97,6 +98,8 @@ included, and the rows follow what is already there. JSON knows no comments, so 
 
 ## Known limits
 
+- When the first column of a CSV holds names, the lines of a text in quotes in the last column can still look like rows, and a quote without a partner like the beginning of a text.
+- In a comma list without a header a price like `12,50` becomes two columns, 12 and 50. That is only noticed when all lines are like that and one of them has cents like 05 or 00.
 - An English CSV with nothing but whole prices is read the German way: `1,250` is 1.25, with the hint `NumberUnsure`. `Profile.Numbers` settles it.
 - Sizes look like units in a name, so `Größe M` is suggested for Größe.
 

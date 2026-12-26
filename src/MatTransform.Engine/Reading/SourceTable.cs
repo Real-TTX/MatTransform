@@ -10,6 +10,12 @@ public sealed record SourceRow(int Number, IReadOnlyList<Value> Cells)
     /// The line has more cells than the header and most other lines have not. There is a delimiter too many in it, so every value behind that one stands in the wrong column.
     /// </summary>
     public bool TooManyCells { get; init; }
+
+    /// <summary>
+    /// The line ends before the last number the others have: a delimiter is missing, or a line break has cut a text in two. When the lines below held the rest of the row, they
+    /// are part of it now.
+    /// </summary>
+    public bool TooFewCells { get; init; }
 }
 
 /// <summary>
@@ -25,8 +31,8 @@ public sealed class SourceTable : IDisposable
     private readonly RawReader _reader;
     private readonly int[] _places;
 
-    /// <summary>How many cells a line may have.</summary>
-    private readonly int _mostCells = int.MaxValue;
+    /// <summary>Only for CSV, null for all others.</summary>
+    private readonly RowLengths? _lengths;
 
     private SourceTable(FileKind kind, RawReader reader, ReadOptions options)
     {
@@ -43,7 +49,6 @@ public sealed class SourceTable : IDisposable
         var start = new List<RawRow>();
         var show = new List<SourceRow>();
         int? header = options.HeaderRow;
-        var (usualCells, longLines) = (int.MaxValue, 0);
         using (var rows = reader.Rows().GetEnumerator())
         {
             // the first rows wait until it is known which of them holds the names
@@ -66,11 +71,8 @@ public sealed class SourceTable : IDisposable
             }
 
             HeaderRow = reader.Names is not null ? 0 : header ?? HeaderFinder.Find(start);
-            if (kind == FileKind.Delimited)
-            {
-                var names = start.Find(row => row.Number == HeaderRow);
-                usualCells = names.Cells?.Length ?? start.GroupBy(row => row.Cells.Length).MaxBy(group => group.Count())!.Key;
-            }
+            var mayCutPrices = Delimiter == ',' && options.Delimiter is null;
+            var lengths = kind == FileKind.Delimited && HeaderRow == 0 ? new RowLengths(0, mayCutPrices) : null;
             var headerSeen = HeaderRow == 0;
             foreach (var row in start)
             {
@@ -87,6 +89,9 @@ public sealed class SourceTable : IDisposable
                 throw new ReadException(ReadProblem.HeaderRowMissing, HeaderRow.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
 
+            lengths?.Decide();
+            _lengths = lengths;
+
             void Take(RawRow row)
             {
                 if (row.Cells.Length > MostColumns)
@@ -102,6 +107,7 @@ public sealed class SourceTable : IDisposable
                 if (row.Number == HeaderRow)
                 {
                     headerSeen = true;
+                    lengths = kind == FileKind.Delimited ? new RowLengths(row.Cells.Length, mayCutPrices) : null;
                     for (var i = 0; i < row.Cells.Length; i++)
                     {
                         scouts[i].Header = OneLine(row.Cells[i].AsText());
@@ -110,7 +116,7 @@ public sealed class SourceTable : IDisposable
                 else if (row.Number > HeaderRow && !row.IsBlank)
                 {
                     RowCount++;
-                    longLines += IsLong(row, usualCells) ? 1 : 0;
+                    lengths?.Count(row);
                     for (var i = 0; i < row.Cells.Length; i++)
                     {
                         scouts[i].Look(row.Cells[i]);
@@ -124,8 +130,6 @@ public sealed class SourceTable : IDisposable
             scouts[i].Header = OneLine(reader.Names[i]);
         }
 
-        // when most lines are longer, it is the header that lacks a name
-        _mostCells = longLines * 2 <= RowCount ? usualCells : int.MaxValue;
         Start = show;
         UsualNumbers = kind is FileKind.Json or FileKind.Xml ? NumberStyle.English : NumberStyle.German;
         (Columns, _places) = Name(scouts, noHeader: HeaderRow == 0 && reader.Names is null, UsualNumbers);
@@ -139,7 +143,10 @@ public sealed class SourceTable : IDisposable
     /// <summary>The encoding of a CSV file.</summary>
     public TextEncoding? Encoding { get; }
 
-    /// <summary>Places in a CSV file that are no characters in its encoding, as when a name was cut off in the middle of an ü. Each of them became a question mark in a diamond.</summary>
+    /// <summary>
+    /// Places in a CSV file that are no characters in its encoding, as when a name was cut off in the middle of an ü. In UTF-8 each of them became a question mark in a diamond;
+    /// in Windows-1252 many of them are the umlauts of a DOS program.
+    /// </summary>
     public int DamagedCharacters { get; }
 
     /// <summary>The sheets or lists to choose from.</summary>
@@ -215,7 +222,7 @@ public sealed class SourceTable : IDisposable
                 cells[i] = _places[i] < row.Cells.Length ? row.Cells[_places[i]] : Value.Empty;
             }
 
-            yield return new SourceRow(row.Number, cells) { TooManyCells = IsLong(row, _mostCells) };
+            yield return new SourceRow(row.Number, cells) { TooManyCells = _lengths?.IsTooLong(row) == true, TooFewCells = _lengths?.IsTooShort(row) == true };
         }
     }
 
@@ -234,8 +241,6 @@ public sealed class SourceTable : IDisposable
     }
 
     public void Dispose() => (_reader as IDisposable)?.Dispose();
-
-    private static bool IsLong(RawRow row, int most) => row.Cells.Length > most && row.Cells.Skip(most).Any(cell => !cell.IsBlank);
 
     private static (IReadOnlyList<SourceColumn> Columns, int[] Places) Name(List<ColumnScout> scouts, bool noHeader, NumberStyle usual)
     {

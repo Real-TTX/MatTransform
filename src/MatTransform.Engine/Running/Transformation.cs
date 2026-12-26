@@ -317,6 +317,11 @@ public sealed class Transformation
             Array.Fill(memory.Above, FillFromAbove.Unknown);
         }
 
+        if (row.TooFewCells)
+        {
+            problems.Add(new RowProblem(Stage.Rows, null, null, new Problem(ProblemCode.TooFewCells)));
+        }
+
         var cells = row.Cells.ToArray();
         if (!Pass(_rowRules, cells, _styles))
         {

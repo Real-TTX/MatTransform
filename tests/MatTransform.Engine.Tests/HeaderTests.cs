@@ -16,6 +16,13 @@ public sealed class HeaderTests
     [InlineData("A1;Ordner;01.01.2027\nA2;Locher;01.02.2027")]
     [InlineData("A1;12,50")]
     [InlineData("F-4410;Kugelhahn\nF-4411;Rohrzange")]
+    [InlineData("A4711;Ordner;10\n4712;Locher;20\n4713;Hefter;30")]
+    [InlineData("KH-12;Kugelhahn;5\n4711;Rohr 3/4;7\nBX9;Muffe 22;0\n1-200-3;Bogen 90;4")]
+    [InlineData("4711;Ordner;rot\nKH-12;Locher;blau\nBX9;Hefter;rot\nBX10;Lineal;blau")]
+    [InlineData("Kugelhahn;10\nRohr 1/2;20\nRohr 3/4;30\nRohr 3/8;40")]
+    [InlineData("Farbe;Set;12,50;8,00\nPinsel;Text;3,50;2,00\nRolle;Bild;4,50;3,00")]
+    [InlineData("Falkner;F-10;auf Anfrage\nPellin;P-20;12,50\nFalkner;F-30;13,50")]
+    [InlineData("A1;Rohr;12,50\nA2;Bogen;13,50\nNr;Text;Preis\nA3;Muffe;14,50\nA4;Kappe;15,50")] // the header of the next page
     public void The_first_article_is_no_header(string text) => Assert.Equal(0, Make.Csv(text).HeaderRow);
 
     [Theory]
@@ -26,6 +33,16 @@ public sealed class HeaderTests
     [InlineData("Nr;Text;01.01.2027\nA1;Rohr;12,50\nA2;Bogen;13,50")]
     [InlineData("Nr;Text\nA1;Rohr\nA2;Bogen")]
     [InlineData("Name;Farbe\nRohr;rot\nBogen;blau")]
+    [InlineData("Artikel;36;38;40\nSchuh;5;0;2\nStiefel;1;4;9\nSandale;3;2;0")]
+    [InlineData("Modell;Farbe;36;38;40;42\nSchuh;rot;1;2;3;4\nStiefel;blau;0;0;5;1")]
+    [InlineData(";36;38;40\nSchuh;5;0;2\nStiefel;1;4;3")]
+    [InlineData("Nr;Text;1,00;10,00;50,00\nA1;Rohr;12,50;11,50;10,50\nA2;Bogen;13,50;12,50;11,50")]
+    [InlineData("Nr;Text;2027;2026\nA1;Rohr;12;11\nA2;Bogen;14;13")]
+    [InlineData("Artikel;Farbe;2026;2027\nRohr;rot;auf Anfrage;auf Anfrage\nBogen;blau;12,50;13,50\nMuffe;blau;14,50;15,50")]
+    [InlineData("Nr;Text;;Preis\nKH-12;Kugelhahn;Falkner;auf Anfrage\n4711;Rohr;Pellin;12,50\nBX9;Muffe;Falkner;13,50")]
+    [InlineData("Nr;Text;;;Preis;\n4711;Rohr;rot;Stahl;12,50;Stk\n4712;Bogen;blau;Stahl;13,50;Stk")]
+    [InlineData("Nr;Bezeichnung;Merkmal1;Preis\nS100;Schraube;M8;0,12\nS101;Schraube;M10;0,15\nS102;Mutter;M8;0,05")]
+    [InlineData("Artikelnr;Bezeichnung 1;Bezeichnung 2;Preis\n4711;Kupferrohr 15;Stange;12,50\n4712;Kupferrohr 18;Stange;13,50")]
     public void Quantities_sizes_and_years_are_names(string text) => Assert.Equal(1, Make.Csv(text).HeaderRow);
 
     [Theory]
@@ -33,6 +50,14 @@ public sealed class HeaderTests
     [InlineData("Preisliste;gültig ab;01.01.2027\nNr;Text;Preis\nA1;Rohr;12,50\nA2;Bogen;13,50", 2)]
     [InlineData("Falkner GmbH;Preisliste;Januar;;;;;;\nNr;Text;Preis;Farbe;Maß;Gewicht;Lager;Marke;Notiz\nA1;Rohr;12,50;rot;;;;;\nA2;Bogen;13,50;blau;;;;;", 2)]
     [InlineData("Mindestbestellwert;50 €;\nNr;Text;Preis\nA1;Rohr;12,50\nA2;Bogen;13,50", 2)]
+    [InlineData("Falkner GmbH;Preisliste;Januar\nNr;Text;Preis\nA1;Rohr;12,50\nA2;Bogen;13,50", 2)]
+    [InlineData("Lieferant:;Falkner GmbH\nNr;Preis\nA1;12,50\nA2;13,50", 2)]
+    [InlineData("Kundennummer;10012345\nNr;Preis\nA1;12,50\nA2;13,50", 2)]
+    [InlineData("Kundennummer;10012345;\nNr;EAN;Preis\nA1;4012345678901;12,50\nA2;4012345678918;13,50", 2)]
+    [InlineData("Stand;01.01.2027;\nNr;gültig ab;Preis\nA1;01.01.2027;12,50\nA2;01.02.2027;13,50", 2)]
+    [InlineData("Mindestbestellwert;50,00;\nNr;Preis;Text\nA1;12,50;Rohr\nA2;13,50;Bogen", 2)]
+    [InlineData("Artikel;Artikel;Preise;Preise\nNr;Text;netto;brutto\nA1;Rohr;12,50;14,88\nA2;Bogen;13,50;16,07", 2)]
+    [InlineData("Artikel;;Preise;\nNr;Text;netto;brutto\nA1;Rohr;12,50;14,88\nA2;Bogen;13,50;16,07", 2)]
     public void A_title_with_several_cells_is_no_header(string text, int expected) => Assert.Equal(expected, Make.Csv(text).HeaderRow);
 
     [Theory]
@@ -40,6 +65,7 @@ public sealed class HeaderTests
     [InlineData("4711;Rohr 10,5 x 2,0 x 1,5;3,50\n4712;Rohr 12,5 x 2,0 x 1,5;4,50", ';')]
     [InlineData("Nr,Preis\nA1,\"12,50\"\nA2,\"13,50\"", ',')]
     [InlineData("Nr\tText\nA1\tRohr, rot, matt, 10,5\nA2\tBogen, rot, matt, 10,5", '\t')]
+    [InlineData("Nr;Text;Preis\nA1;Rohr;12,50\nA2;Bogen;13,50\n\nPreise in Euro, ohne MwSt.\nLieferung ab Werk, unverpackt.\nZahlung in 30 Tagen, 2,5 % Skonto.\nAGB, Stand Januar.\nDruckfehler, Irrtum vorbehalten.", ';')]
     public void Decimal_commas_do_not_divide_cells(string text, char expected) => Assert.Equal(expected, Make.Csv(text).Delimiter);
 
     [Theory]
@@ -47,10 +73,26 @@ public sealed class HeaderTests
     [InlineData("sku,text,price", "A{0},Falkner &amp; Co,{0}.50")]
     [InlineData("sku,category,price", "A{0},Garten|Schlauch,{0}.50")]
     [InlineData("sku,text,color,price", "A{0},\"Rohr; verzinkt; {0}\",rot,{0}.50")]
+    [InlineData("sku, text, price", "A{0}, Rohr; verzinkt, {0}.50")]
+    [InlineData("sku, category, price", "A{0}, Garten|Schlauch, {0}.50")]
     public void A_character_in_every_text_does_not_divide_cells(string header, string row)
     {
         var table = Make.Csv(header + "\n" + string.Join('\n', Enumerable.Range(1, 9).Select(i => string.Format(System.Globalization.CultureInfo.InvariantCulture, row, i))));
         Assert.Equal((',', 1, 9), (table.Delimiter, table.HeaderRow, table.RowCount));
+    }
+
+    [Fact]
+    public void The_end_of_an_html_entity_does_not_divide_cells() =>
+        Assert.Equal(["A1|D&uuml;bel|1.50", "A2|D&uuml;bel|2.50", "A3|B&#246;gen|3.50"], Make.Csv("A1,D&uuml;bel,1.50\nA2,D&uuml;bel,2.50\nA3,B&#246;gen,3.50").Lines());
+
+    [Theory]
+    [InlineData("Artikel\nRohr, lang\nRohr, kurz\nMuffe, rot")]
+    [InlineData("Artikel\nRohr\nBogen, lang\nMuffe\nKappe")]
+    public void A_list_with_one_column_may_have_commas(string text)
+    {
+        using var table = Make.Csv(text);
+        Assert.Equal(["Artikel"], table.Names());
+        Assert.Equal(text.Split('\n')[1..], table.Lines());
     }
 
     [Fact]

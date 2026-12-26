@@ -71,7 +71,7 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         var encoding = chosen ?? facts.Encoding;
         try
         {
-            if (encoding == TextEncoding.Utf8 && facts.Damaged == 0)
+            if (encoding == TextEncoding.Utf8 && facts.DamagedUtf8 == 0)
             {
                 stream.Position = 0;
                 return JsonDocument.Parse(stream, Tolerant);

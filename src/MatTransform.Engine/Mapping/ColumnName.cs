@@ -61,6 +61,9 @@ internal sealed partial class ColumnName
 
     public int WordCount => _words.Length;
 
+    /// <summary>In small letters, Nr. and No. as nummer.</summary>
+    public IReadOnlyList<string> Words => _words;
+
     /// <summary>Only small letters and digits, ä written as ae.</summary>
     public string Plain { get; }
 

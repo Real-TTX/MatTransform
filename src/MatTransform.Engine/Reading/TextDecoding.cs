@@ -6,8 +6,17 @@ namespace MatTransform.Engine.Reading;
 /// <summary>What the bytes of a text say.</summary>
 /// <param name="HasMark">A byte order mark leaves no doubt.</param>
 /// <param name="Multibyte">Characters that only UTF-8 writes like this: ü in two bytes, € in three.</param>
-/// <param name="Damaged">Places in a UTF-8 text that are no characters.</param>
-internal readonly record struct TextFacts(TextEncoding Encoding, bool HasMark, int Multibyte, int Damaged);
+/// <param name="DamagedUtf8">Places that are no characters when the text is UTF-8.</param>
+/// <param name="DamagedWindows">Bytes that mean nothing in the old encoding of Windows, or quotation marks in the middle of a word. In files of DOS programs these are ü, ä and ö.</param>
+internal readonly record struct TextFacts(TextEncoding Encoding, bool HasMark, int Multibyte, int DamagedUtf8, int DamagedWindows)
+{
+    public int DamagedIn(TextEncoding encoding) => encoding switch
+    {
+        TextEncoding.Utf8 => DamagedUtf8,
+        TextEncoding.Windows1252 => DamagedWindows,
+        _ => 0,
+    };
+}
 
 internal static class TextDecoding
 {
@@ -34,7 +43,7 @@ internal static class TextDecoding
 
     /// <summary>
     /// The byte order mark decides, then the whole file: the only umlaut may stand in the last row. In a text from old Windows nearly every umlaut is wrong as UTF-8.
-    /// When nearly all are right, it is UTF-8 with a damaged place, a name cut off in the middle of an ü for example, and not the other way round.
+    /// When most of them are right, it is UTF-8 with a damaged place, a name cut off in the middle of an ü for example, and not the other way round.
     /// </summary>
     public static TextFacts Examine(Stream stream)
     {
@@ -44,25 +53,25 @@ internal static class TextDecoding
         var start = buffer.AsSpan(0, filled);
         if (start.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]))
         {
-            return new TextFacts(TextEncoding.Utf16, HasMark: true, 0, 0);
+            return new TextFacts(TextEncoding.Utf16, HasMark: true, 0, 0, 0);
         }
 
         if (start.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]))
         {
-            return new TextFacts(TextEncoding.Utf16BigEndian, HasMark: true, 0, 0);
+            return new TextFacts(TextEncoding.Utf16BigEndian, HasMark: true, 0, 0, 0);
         }
 
         if (Utf16WithoutMark(start) is { } wide)
         {
-            return new TextFacts(wide, HasMark: false, 0, 0);
+            return new TextFacts(wide, HasMark: false, 0, 0, 0);
         }
 
         var hasMark = start.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]);
-        int multibyte = 0, damaged = 0;
+        int multibyte = 0, damagedUtf8 = 0, damagedWindows = 0;
         while (filled > 0)
         {
             var isLast = filled < buffer.Length;
-            var rest = Count(buffer.AsSpan(0, filled), isLast, ref multibyte, ref damaged);
+            var rest = Count(buffer.AsSpan(0, filled), isLast, ref multibyte, ref damagedUtf8, ref damagedWindows);
             if (isLast)
             {
                 break;
@@ -73,33 +82,36 @@ internal static class TextDecoding
             filled = rest + stream.ReadAtLeast(buffer.AsSpan(rest), buffer.Length - rest, throwOnEndOfStream: false);
         }
 
-        return hasMark || damaged == 0 || multibyte > 2 * damaged
-            ? new TextFacts(TextEncoding.Utf8, hasMark, multibyte, damaged)
-            : new TextFacts(TextEncoding.Windows1252, HasMark: false, multibyte, 0);
+        return new TextFacts(hasMark || damagedUtf8 == 0 || multibyte > damagedUtf8 ? TextEncoding.Utf8 : TextEncoding.Windows1252, hasMark, multibyte, damagedUtf8, damagedWindows);
     }
 
     /// <returns>The number of bytes at the end that wait for the next ones.</returns>
-    private static int Count(ReadOnlySpan<byte> bytes, bool isLast, ref int multibyte, ref int damaged)
+    private static int Count(ReadOnlySpan<byte> bytes, bool isLast, ref int multibyte, ref int damagedUtf8, ref int damagedWindows)
     {
-        while (true)
+        var i = 0;
+        while (bytes[i..].IndexOfAnyExceptInRange((byte)0, (byte)0x7F) is var next and >= 0)
         {
-            var next = bytes.IndexOfAnyExceptInRange((byte)0, (byte)0x7F);
-            if (next < 0)
-            {
-                return 0;
-            }
-
-            bytes = bytes[next..];
-            var status = Rune.DecodeFromUtf8(bytes, out _, out var used);
+            i += next;
+            var status = Rune.DecodeFromUtf8(bytes[i..], out _, out var used);
             if (status == OperationStatus.NeedMoreData && !isLast)
             {
-                return bytes.Length;
+                return bytes.Length - i;
             }
 
             multibyte += status == OperationStatus.Done ? 1 : 0;
-            damaged += status == OperationStatus.Done ? 0 : 1;
-            bytes = bytes[used..];
+            damagedUtf8 += status == OperationStatus.Done ? 0 : 1;
+            for (var end = i + used; i < end; i++)
+            {
+                damagedWindows += bytes[i] switch
+                {
+                    0x81 or 0x8D or 0x8F or 0x90 or 0x9D => 1,
+                    0x84 or 0x94 when i > 0 && i + 1 < bytes.Length && char.IsAsciiLetter((char)bytes[i - 1]) && char.IsAsciiLetter((char)bytes[i + 1]) => 1,
+                    _ => 0,
+                };
+            }
         }
+
+        return 0;
     }
 
     /// <summary>In UTF-16 every second byte of Western text is zero, in all other encodings none is.</summary>

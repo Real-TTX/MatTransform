@@ -22,6 +22,17 @@ public sealed class QuoteTests
         Assert.Equal(["A1|Bogen|12,50", "A2|\"|13,50", "A3|\"|14,50"], Make.Csv("Nr;Text;Preis\nA1;Bogen;12,50\nA2;\";13,50\nA3;\";14,50").Lines());
     }
 
+    [Theory]
+    [InlineData("Nr;Text;Preis\nA1;\"Profi Rohr;auf Anfrage\nA2;Bogen;13,50\nA3;Rohr 1/2\";14,50\nA4;Muffe;15,50")]
+    [InlineData("Nr;Text;Preis\nA1;\"Profi Rohr;12,50\nA2;Bogen;auf Anfrage\nA3;Rohr 1/2\";14,50\nA4;Muffe;15,50")]
+    [InlineData("Nr;Text;Preis\nA1;\"Profi Rohr;\nA2;Bogen;13,50\nA3;Rohr 1/2\";14,50\nA4;Muffe;15,50")]
+    [InlineData("Nr;Text;Farbe\nA1;\"Profi Rohr;rot\nA2;Bogen;blau\nA3;Muffe;rot\nA4;Rohr 1/2\";blau\nA5;Kappe;rot")]
+    [InlineData("Nr;Text;Farbe\n4711;\"Profi Rohr;rot\nKH-12;Bogen;blau\nBX9;Rohr 1/2\";blau\n4712;Kappe;rot\n4713;Kappe;rot\nKH-13;Hahn;blau\nBX7;Hahn;blau")]
+    [InlineData("Marke;Text;Preis\nFalkner;\"Profi Rohr;auf Anfrage\nPellin;Bogen;13,50\nTannhof;Rohr 1/2\";14,50\nFalkner;Kappe;15,50")]
+    [InlineData("Marke;Text;Farbe\nFalkner;\"Profi Rohr;rot\nPellin;Bogen;blau\nTannhof;Rohr 1/2\";rot\nFalkner;Kappe;rot")]
+    [InlineData("Preis;Text;Farbe\n12,50;\"Profi Rohr;rot\n13,50;Bogen 1/2\";blau\n14,50;Kappe;rot\n15,50;Kappe;rot")]
+    public void Rows_below_an_open_quote_stay_rows_without_prices_too(string text) => Assert.Equal(text.Replace(';', '|').Split('\n')[1..], Make.Csv(text).Lines());
+
     [Fact]
     public void Many_rows_below_an_open_quote_stay_rows()
     {
@@ -46,6 +57,56 @@ public sealed class QuoteTests
     {
         const string text = "Maße:\nL;B;H\n10;20;30\n11;21;31\nEnde";
         Assert.Equal([$"A1|{text}|rot|12,50", "A2|Bogen|blau|13,50"], Make.Csv($"Nr;Text;Farbe;Preis\nA1;\"{text}\";rot;12,50\nA2;Bogen;blau;13,50").Lines());
+    }
+
+    [Theory]
+    [InlineData("Nr;Preis;Text\nA1;12,50;{0}\nA2;13,50;Bogen\nA3;14,50;Muffe", "Staffel:\nab 10;11,50;je Stück\nab 50;10,50;je Stück\nab 100;9,50;je Stück\nzzgl. MwSt.")]
+    [InlineData("Nr;Preis;Text\nA1;12,50;{0}\nA2;13,50;Bogen", "Rohr\nBreite;20;cm")]
+    [InlineData("Nr;Text\n4711;{0}\n4712;Bogen\n4713;Muffe", "Schraubenset\n10 Stück; verzinkt")]
+    [InlineData("Nr;Text;Preis\n4711;{0};12,50\n4712;Bogen;13,50", "passt zu\n4712; 4713")]
+    [InlineData("Nr;Marke;Preis\n4711;Falkner;12,50\n4712;{0};13,50\n4713;Pellin;14,50", ";")]
+    public void A_text_whose_lines_look_like_rows_is_one_cell(string file, string text)
+    {
+        using var table = Make.Csv(string.Format(null, file, $"\"{text}\""));
+        Assert.Contains(text, table.Rows().SelectMany(row => row.Cells).Select(cell => cell.AsText()));
+        Assert.Equal(file.Split('\n').Length - 1, table.RowCount);
+        Assert.Equal(table.Lines(), Make.Csv(Make.Write(new CsvFormat(), table)).Lines());
+    }
+
+    [Fact]
+    public void A_cell_may_begin_with_a_quoted_word()
+    {
+        Assert.Equal("A1|\"Profi\" Rohr|3/4\"|12,50", Make.Csv("Nr;Text;Zusatz;Preis\nA1;\"Profi\" Rohr;3/4\";12,50\nA2;Bogen;1/2\";13,50\nA3;Muffe;rot;14,50").Lines()[0]);
+        Assert.Equal("A2|\"|\"|13,50", Make.Csv("Nr;Marke;Farbe;Preis\nA1;Falkner;rot;12,50\nA2;\";\";13,50\nA3;\";blau;14,50").Lines()[1]);
+    }
+
+    [Fact]
+    public void Quotes_inside_of_html_may_be_single_ones()
+    {
+        const string rest = "A2;Bogen;13,50\nA3;Muffe;14,50";
+        Assert.Equal(["A1|<p class=\"x\">Rohr\nverzinkt</p>|12,50", "A2|Bogen|13,50", "A3|Muffe|14,50"], Make.Csv("Nr;Text;Preis\nA1;\"<p class=\"x\">Rohr\nverzinkt</p>\";12,50\n" + rest).Lines());
+        Assert.Equal("A1|<p style=\"color:red; margin:0\">Rohr</p>|12,50", Make.Csv("Nr;Text;Preis\nA1;\"<p style=\"color:red; margin:0\">Rohr</p>\";12,50\n" + rest).Lines()[0]);
+
+        // here the quotes belong to the names, and the first line only lacks its last cell
+        Assert.Equal(["A1|\"Profi\" Rohr|12,50|", "A2|Bogen 1/2\"|13,50|neu", "A3|Muffe|14,50|neu"], Make.Csv("Nr;Text;Preis;Hinweis\nA1;\"Profi\" Rohr;12,50\nA2;Bogen 1/2\";13,50;neu\nA3;Muffe;14,50;neu").Lines());
+    }
+
+    [Fact]
+    public void A_code_that_Excel_shall_not_touch_is_the_code() =>
+        Assert.Equal(["00042|Rohr|12,50", "00043|Bogen;lang|13,50", "00044|Muffe|14,50"], Make.Csv("Nr;Text;Preis\n=\"00042\";Rohr;12,50\n\"=\"\"00043\"\"\";=\"Bogen;lang\";13,50\n=\"00044\";Muffe;=\"14,50\"").Lines());
+
+    [Fact]
+    public void A_line_that_Excel_has_put_into_quotes_is_a_row()
+    {
+        Assert.Equal(["A1|Rohr, lang|12.50", "A2|Bogen|13.50"], Make.Csv("sku,name,price\n\"A1,\"\"Rohr, lang\"\",12.50\"\nA2,Bogen,13.50").Lines());
+        Assert.Equal(["A1|Rohr|12,50", "A2|Bogen|13", "A3|Muffe|14,50"], Make.Csv("Nr;Text;Preis\n\"A1;Rohr;12,50\"\nA2;Bogen;13\n\"A3;Muffe;14,50\"").Lines());
+    }
+
+    [Fact]
+    public void A_text_of_millions_of_characters_is_one_cell()
+    {
+        var text = string.Concat(Enumerable.Repeat("12;34;56\n", 200_000));
+        Assert.Equal(["A1", "A2"], Make.Csv($"Nr;Text;Preis\nA1;\"{text}\";12,50\nA2;Bogen;13,50").Rows().Select(row => row.Cells[0].AsText()));
     }
 
     [Fact]
@@ -82,5 +143,19 @@ public sealed class QuoteTests
 
         using var windows = Make.Csv("Nr;Größe\nA1;Dübel für Beton", encoding: Make.Windows1252);
         Assert.Equal((TextEncoding.Windows1252, 0), (windows.Encoding, windows.DamagedCharacters));
+
+        // two whole ones against a damaged one
+        using var few = Make.File([.. "Nr;Größe\nA1;T"u8, 0xC3], "list.csv");
+        Assert.Equal((TextEncoding.Utf8, 1), (few.Encoding, few.DamagedCharacters));
+    }
+
+    [Fact]
+    public void Umlauts_of_a_dos_file_are_counted_as_damaged()
+    {
+        // Dübel, Säge and Bögen in code page 850
+        byte[] bytes = [.. "Nr;Text\nA1;D"u8, 0x81, .. "bel\nA2;S"u8, 0x84, .. "ge\nA3;B"u8, 0x94, .. "gen"u8];
+        Assert.Equal(3, Make.File(bytes, "list.csv").DamagedCharacters);
+        Assert.Equal(3, Make.File(bytes, "list.csv", new ReadOptions { Encoding = TextEncoding.Windows1252 }).DamagedCharacters);
+        Assert.Equal(0, Make.Csv("Nr;Text\nA1;„Profi“ Rohr – 5 €", encoding: Make.Windows1252).DamagedCharacters);
     }
 }

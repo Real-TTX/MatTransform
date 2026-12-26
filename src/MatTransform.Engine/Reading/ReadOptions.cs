@@ -34,6 +34,7 @@ public sealed record ReadOptions
     /// <summary>The number of the row with the names of the columns, 0 when there is none.</summary>
     public int? HeaderRow { get; init; }
 
+    /// <summary>With a comma set here, lines like <c>A1,Rohr,12,50</c> have four cells and are no longer held back as cut prices.</summary>
     public char? Delimiter { get; init; }
 
     public TextEncoding? Encoding { get; init; }

@@ -7,6 +7,9 @@ namespace MatTransform.Engine.Reading;
 internal readonly record struct RawRow(int Number, Value[] Cells)
 {
     public bool IsBlank => Array.TrueForAll(Cells, cell => cell.IsBlank);
+
+    /// <summary>A break without quotes had cut the row of a CSV into several lines.</summary>
+    public bool IsJoined { get; init; }
 }
 
 /// <summary>A sheet or a list inside the file.</summary>

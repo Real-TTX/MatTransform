@@ -8,20 +8,20 @@ namespace MatTransform.Engine.Reading;
 /// </summary>
 internal static class DelimitedParser
 {
-    /// <summary>No description is longer. Beyond that the opening quote was no opening quote.</summary>
-    private const int LongestCell = 1_000_000;
+    /// <summary>A picture as text may be that long. Beyond it the opening quote was no opening quote, so that a single one never takes the whole file into memory.</summary>
+    private const int LongestCell = 20_000_000;
 
     /// <param name="shape">What a row of this file looks like, null when nobody knows yet.</param>
-    public static IEnumerable<List<string>> Read(TextReader reader, char delimiter, RowShape? shape = null)
+    public static IEnumerable<List<string>> Read(IEnumerable<string> text, char delimiter, RowShape? shape = null)
     {
-        var lines = new LineSource(reader);
+        using var lines = new LineSource(text);
         while (lines.Next() is { } line)
         {
             var cells = new List<string>();
             var position = 0;
             while (true)
             {
-                cells.Add(Cell(lines, delimiter, shape, ref line, ref position));
+                cells.Add(Cell(lines, delimiter, shape, cells, ref line, ref position));
                 if (position >= line.Length)
                 {
                     break;
@@ -34,7 +34,8 @@ internal static class DelimitedParser
         }
     }
 
-    private static string Cell(LineSource lines, char delimiter, RowShape? shape, ref string line, ref int position)
+    /// <param name="before">The cells of the row in front of this one.</param>
+    private static string Cell(LineSource lines, char delimiter, RowShape? shape, List<string> before, ref string line, ref int position)
     {
         var start = position;
         while (start < line.Length && line[start] == ' ')
@@ -42,30 +43,43 @@ internal static class DelimitedParser
             start++;
         }
 
-        if (start < line.Length && line[start] == '"' && delimiter != '"' && Quoted(lines, delimiter, shape, ref line, start, ref position) is { } quoted)
+        if (start < line.Length && line[start] == '"' && delimiter != '"' && Quoted(lines, delimiter, shape, before, ref line, start, ref position) is { } quoted)
         {
-            return quoted;
+            return WithoutFormula(quoted);
         }
 
-        var end = line.IndexOf(delimiter, position);
-        end = end < 0 ? line.Length : end;
-        var cell = line[position..end];
-        position = end;
-        return cell;
+        var from = position;
+        if (line.AsSpan(start).StartsWith("=\"") && line.IndexOf('"', start + 2) is var close and > 0 && EndsAt(line, close + 1, delimiter) is { } behind)
+        {
+            position = behind;
+        }
+        else
+        {
+            var end = line.IndexOf(delimiter, position);
+            position = end < 0 ? line.Length : end;
+        }
+
+        return WithoutFormula(line[from..position]);
     }
 
+    /// <summary>="00042" keeps Excel from taking the zeros away. What is meant is 00042.</summary>
+    private static string WithoutFormula(string cell) =>
+        cell.Trim() is ['=', '"', .., '"'] formula && formula.IndexOf('"', 2) == formula.Length - 1 ? formula[2..^1] : cell;
+
     /// <summary>The cell between two quotes, or null when the first quote has no partner. Then nothing was consumed.</summary>
-    private static string? Quoted(LineSource lines, char delimiter, RowShape? shape, ref string line, int open, ref int position)
+    private static string? Quoted(LineSource lines, char delimiter, RowShape? shape, List<string> before, ref string line, int open, ref int position)
     {
         var text = new StringBuilder();
         var current = line;
         var i = open + 1;
         var stray = false;
+
+        // the lines behind the first one, and how many of them up to the current one are rows of their own
+        var taken = new List<string>();
         var rows = 0;
 
-        // the line with the opening quote is a complete row by itself; known as soon as the cell reaches the next line
-        bool? isRow = null;
-        var taken = new List<string>();
+        // a text may begin in a row without its last cells; a row that is complete before the text comes to an end is one by itself
+        bool? isComplete = null;
 
         // "Rohr 1/2"" ends here when it turns out that the two quotes were no doubled one
         (string Text, int Lines, int Position)? otherEnd = null;
@@ -73,21 +87,21 @@ internal static class DelimitedParser
         {
             if (i >= current.Length)
             {
-                // a quote in the middle and no end on the same line: the first one was not meant as an opening quote either
-                var next = stray || text.Length > LongestCell ? null : lines.Next();
+                isComplete ??= shape?.IsComplete(line) == true;
+                if (rows >= shape?.Enough && (shape.KnowsArticles || isComplete.Value))
+                {
+                    return GiveUp(ref line, ref position);
+                }
+
+                // a quote in the middle and no end on the same line: the first one was not meant as an opening quote either, unless the row needs the next line
+                var next = (stray && (shape is null || isComplete.Value)) || text.Length > LongestCell ? null : lines.Next();
                 if (next is null)
                 {
                     return GiveUp(ref line, ref position);
                 }
 
-                isRow ??= shape?.Fits(line) == true;
-                rows = isRow.Value && shape!.Fits(next) ? rows + 1 : 0;
+                rows = shape?.IsRow(next) == true ? rows + 1 : 0;
                 taken.Add(next);
-                if (isRow.Value && rows >= shape!.Enough)
-                {
-                    return GiveUp(ref line, ref position);
-                }
-
                 text.Append('\n');
                 current = next;
                 i = 0;
@@ -106,7 +120,7 @@ internal static class DelimitedParser
             {
                 text.Append('"');
                 i += 2;
-                if (otherEnd is null && EndsAt(i, out var behind))
+                if (otherEnd is null && EndsAt(current, i, delimiter) is { } behind)
                 {
                     otherEnd = (text.ToString(), taken.Count, behind);
                 }
@@ -114,10 +128,9 @@ internal static class DelimitedParser
                 continue;
             }
 
-            if (EndsAt(i + 1, out var after))
+            if (EndsAt(current, i + 1, delimiter) is { } after)
             {
-                // a cell over several lines, each of which is a complete row by itself, is no cell
-                if (isRow == true && shape!.HasNumbers && rows == taken.Count)
+                if (shape is not null && !IsCell(shape, line, after))
                 {
                     return GiveUp(ref line, ref position);
                 }
@@ -138,15 +151,23 @@ internal static class DelimitedParser
             i++;
         }
 
-        bool EndsAt(int at, out int end)
+        // The quote has found a partner. Is it the right one?
+        bool IsCell(RowShape shape, string first, int after)
         {
-            end = at;
-            while (end < current.Length && current[end] == ' ' && delimiter != ' ')
+            string[] rest = after < current.Length ? current[(after + 1)..].Split(delimiter) : [];
+            string[] row = [.. before, text.ToString(), .. rest];
+            if (taken.Count > 0)
             {
-                end++;
+                // the last line of a list in the text looks like a row as well, so it only counts when something else speaks against the quote
+                var areRows = shape.KnowsArticles
+                    ? rows > 0 && (stray || isComplete == true)
+                    : rows == taken.Count && shape.IsRow(first) && (shape.HasNumbers || (rows > 1 && before.Count < shape.Cells - 1));
+                return !areRows && (!stray || row.Length == shape.Cells);
             }
 
-            return end >= current.Length || current[end] == delimiter;
+            // "Profi" Rohr;3/4" and two ditto marks side by side: ";"
+            var isDoubtful = text.ToString() is var cell && cell.Contains(delimiter) && (stray || cell.Trim(delimiter, ' ').Length == 0);
+            return !isDoubtful || !shape.FitsBetter([.. before, .. first[open..].Split(delimiter)], row);
         }
 
         string? GiveUp(ref string line, ref int position)
@@ -164,22 +185,24 @@ internal static class DelimitedParser
         }
     }
 
-    /// <summary>Lines that can be given back when a quote turns out to be none.</summary>
-    private sealed class LineSource(TextReader reader)
+    /// <summary>The next delimiter or the end of the line, null when something else than blanks stands in front of it.</summary>
+    private static int? EndsAt(string line, int position, char delimiter)
     {
+        while (position < line.Length && line[position] == ' ' && delimiter != ' ')
+        {
+            position++;
+        }
+
+        return position >= line.Length || line[position] == delimiter ? position : null;
+    }
+
+    /// <summary>Lines that can be given back when a quote turns out to be none.</summary>
+    private sealed class LineSource(IEnumerable<string> lines) : IDisposable
+    {
+        private readonly IEnumerator<string> _lines = lines.GetEnumerator();
         private readonly Stack<string> _back = new();
 
-        public string? Next()
-        {
-            if (_back.TryPop(out var known))
-            {
-                return known;
-            }
-
-            // two files put together have a second mark in the middle, and old DOS programs end a file with the character 26
-            var line = reader.ReadLine()?.TrimStart('\uFEFF');
-            return line == "\u001A" && reader.Peek() < 0 ? null : line;
-        }
+        public string? Next() => _back.TryPop(out var known) ? known : _lines.MoveNext() ? _lines.Current : null;
 
         public void PutBack(List<string> lines)
         {
@@ -188,50 +211,7 @@ internal static class DelimitedParser
                 _back.Push(lines[i]);
             }
         }
+
+        public void Dispose() => _lines.Dispose();
     }
-}
-
-/// <summary>What the rows of a file have in common: how many cells, and which of them hold numbers. Found without looking at quotes, because it helps to judge them.</summary>
-internal sealed class RowShape
-{
-    private readonly char _delimiter;
-    private readonly int _cells;
-    private readonly int[] _numbers;
-
-    private RowShape(char delimiter, int cells, int[] numbers)
-    {
-        _delimiter = delimiter;
-        _cells = cells;
-        _numbers = numbers;
-    }
-
-    public bool HasNumbers => _numbers.Length > 0;
-
-    /// <summary>So many rows in a row inside of one cell are no accident.</summary>
-    public int Enough => HasNumbers ? 3 : 20;
-
-    /// <param name="rows">The first rows, read with quotes. Those over several lines may be right or wrong, so only the others say how many cells a row has.</param>
-    /// <param name="lines">The first lines as they stand in the file.</param>
-    /// <returns>Null when the rows have too little in common.</returns>
-    public static RowShape? Of(IEnumerable<List<string>> rows, IEnumerable<string> lines, char delimiter)
-    {
-        var usual = rows.Where(row => row.Count > 1 && !row.Exists(cell => cell.Contains('\n', StringComparison.Ordinal))).GroupBy(row => row.Count)
-            .OrderByDescending(group => group.Count()).ThenByDescending(group => group.Key).FirstOrDefault()?.Key;
-        if (usual is not { } cells)
-        {
-            return null;
-        }
-
-        var same = lines.Select(line => line.Split(delimiter)).Where(line => line.Length == cells).ToList();
-        var numbers = Enumerable.Range(0, cells).Where(i => same.Count(line => CellTypes.IsNumber(Bare(line[i]))) * 10 >= same.Count * 6).ToArray();
-        return same.Count == 0 || (cells < 3 && numbers.Length == 0) ? null : new RowShape(delimiter, cells, numbers);
-    }
-
-    public bool Fits(string line)
-    {
-        var cells = line.Split(_delimiter);
-        return cells.Length == _cells && Array.TrueForAll(_numbers, i => Bare(cells[i]).Length == 0 || CellTypes.IsNumber(Bare(cells[i]))) && (!HasNumbers || Array.Exists(_numbers, i => Bare(cells[i]).Length > 0));
-    }
-
-    private static string Bare(string cell) => cell.Trim(' ', '"');
 }

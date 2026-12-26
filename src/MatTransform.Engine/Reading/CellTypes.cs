@@ -32,7 +32,21 @@ internal enum CellType
 
 internal static partial class CellTypes
 {
-    public static bool IsNumber(string text) => Of(Value.Of(text)) is CellType.Whole or CellType.Amount or CellType.Measure or CellType.LongNumber;
+    /// <summary>What suppliers write where a price is missing.</summary>
+    private static readonly HashSet<string> InsteadOfPrice = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "auf Anfrage", "Anfrage", "a. A.", "a.A.", "k. A.", "k.A.", "Tagespreis", "ausverkauft", "on request", "upon request", "POA", "TBA", "n/a", "sold out",
+    };
+
+    /// <summary>Words above prices that are no name of a column.</summary>
+    public static bool IsInsteadOfPrice(string text) => InsteadOfPrice.Contains(text.Trim());
+
+    /// <summary>4711, KH-12 and BX9 could be article numbers of the same list: digits and no blank.</summary>
+    public static bool CouldBeArticle(string text) => !text.Trim().Contains(' ') && Of(Value.Of(text)) is CellType.Code or CellType.Whole or CellType.LongNumber;
+
+    public static bool IsNumber(string text) => IsNumber(Of(Value.Of(text)));
+
+    public static bool IsNumber(CellType type) => type is CellType.Whole or CellType.Amount or CellType.Measure or CellType.LongNumber;
 
     public static CellType Of(Value value)
     {
