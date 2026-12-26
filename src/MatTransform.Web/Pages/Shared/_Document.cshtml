@@ -34,9 +34,12 @@
 
   @RenderBody()
 
-  @if (TempData[UiPageModel.FlashKey] is string flash)
+  @foreach (var (key, tone) in new[] { (UiPageModel.FlashKey, "success"), (UiPageModel.FlashErrorKey, "danger") })
   {
-    <div data-toast="@flash" data-tone="success" hidden></div>
+    if (TempData[key] is string message)
+    {
+      <div data-toast="@message" data-tone="@tone" hidden></div>
+    }
   }
   <script src="@UiAssets.Script" asp-append-version="true"></script>
   <script src="~/js/app.js" asp-append-version="true"></script>

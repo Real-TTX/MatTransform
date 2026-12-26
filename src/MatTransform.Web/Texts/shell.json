@@ -30,6 +30,7 @@
   "Home.Morning": { "de": "Guten Morgen, {0}", "en": "Good morning, {0}" },
   "Home.Day": { "de": "Guten Tag, {0}", "en": "Hello, {0}" },
   "Home.Evening": { "de": "Guten Abend, {0}", "en": "Good evening, {0}" },
+  "Page.OtherPerson": { "de": "Du bist jetzt als {0} angemeldet.", "en": "You are now signed in as {0}." },
   "Home.Account": { "de": "Name, Sprache, E-Mail und Passwort", "en": "Name, language, e-mail and password" },
   "Home.About": { "de": "Version und Hersteller", "en": "Version and publisher" },
   "About.Sub": { "de": "Macht aus Preislisten deine eigenen Felder.", "en": "Turns price lists into your own fields." },

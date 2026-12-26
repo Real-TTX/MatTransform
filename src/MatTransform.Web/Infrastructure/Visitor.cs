@@ -9,6 +9,9 @@ public sealed class Visitor
     public Session? Session { get; internal set; }
 
     public Person? Person => Session?.Person;
+
+    /// <summary>The form that was sent belongs to somebody else, see <see cref="FormOwner"/>.</summary>
+    internal bool HasFormOfAnother { get; set; }
 }
 
 /// <summary>The version of the program, as it is shown.</summary>

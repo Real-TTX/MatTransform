@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +26,7 @@ internal static class PageSetup
         services.Configure<WebEncoderOptions>(options => options.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
         services.Configure<FormOptions>(options => options.ValueCountLimit = Limits.FormValues);
         services.Configure<CookieTempDataProviderOptions>(options => options.Cookie.Name = "mattransform.note");
+        services.AddSingleton<IAntiforgeryAdditionalDataProvider, FormOwner>();
         services.AddAntiforgery(options =>
         {
             options.Cookie.Name = "mattransform.form";
@@ -34,6 +36,7 @@ internal static class PageSetup
         services.AddRazorPages().AddMvcOptions(options =>
         {
             options.Filters.AddService<AccessFilter>(int.MinValue); // before everything else, also before the check of the form
+            options.Filters.Add<FormOwnerFilter>();
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
             options.MaxModelBindingCollectionSize = Limits.FormList;
         });

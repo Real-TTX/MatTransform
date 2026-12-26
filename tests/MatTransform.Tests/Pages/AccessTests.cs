@@ -2,6 +2,7 @@ using System.Net;
 using MatTransform.Core.Rights;
 using MatTransform.Tests.Structure;
 using MatTransform.Tests.Support;
+using MatTransform.Web.Infrastructure;
 
 namespace MatTransform.Tests.Pages;
 
@@ -9,6 +10,7 @@ namespace MatTransform.Tests.Pages;
 [Collection(DatabaseCollection.Name)]
 public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
 {
+    private const string Nobody = "nobody";
     private const int Ok = 200;
     private const int Away = 302;
 
@@ -56,15 +58,17 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
     public async Task Nothing_can_be_sent_without_the_token_of_the_form()
     {
         var browsers = await EverybodyAsync();
+        var open = Built.Pages.Where(page => page.Model.IsDefined(typeof(OpenToAllAttribute), true)).Select(page => page.Address).ToHashSet(StringComparer.Ordinal);
         var wrong = new List<string>();
         foreach (var address in Table.Keys.Where(address => address != "/error"))
         {
             foreach (var (who, browser) in browsers)
             {
                 var answer = await browser.PostAsync(address, ("Email", "a@example.com"));
-                if (answer.Status != HttpStatusCode.BadRequest && answer.Location != "/login")
+                var closed = who == Nobody && !open.Contains(address);
+                if (closed ? answer.Location != "/login" : answer.Status != HttpStatusCode.BadRequest)
                 {
-                    wrong.Add($"{address} for {who}: {answer.Status}");
+                    wrong.Add($"{address} for {who}: {answer.Status} {answer.Location}");
                 }
             }
         }
@@ -101,7 +105,7 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
 
     private async Task<IReadOnlyList<(string Who, Browser Browser)>> EverybodyAsync()
     {
-        var all = new List<(string, Browser)> { ("nobody", app.Browser()) };
+        var all = new List<(string, Browser)> { (Nobody, app.Browser()) };
         foreach (var role in Enum.GetValues<AppRole>())
         {
             all.Add((role.ToString(), await app.BrowserAsync(await app.AddPersonAsync(role + Guid.NewGuid().ToString("N")[..6], role))));
