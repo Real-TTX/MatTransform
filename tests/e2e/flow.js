@@ -1,5 +1,5 @@
-// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, sends what cannot be taken. Then it opens every page in German and
-// English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
+// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, connects the mail, invites
+// others, sends what cannot be taken. On the way it opens every page in German and English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
 //
 //   MATTRANSFORM_URL     the running app, with an EMPTY database (default http://localhost:7130)
 //   PLAYWRIGHT_CORE      folder of the package playwright-core (default: the one node finds)
@@ -7,104 +7,14 @@
 //   MATTRANSFORM_SHOTS   folder for the pictures (default: none are taken)
 'use strict';
 const fs = require('fs');
-const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const { inspect } = require('./look.js');
+const { people } = require('./people.js');
+const { HOME, SHOTS, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, fill, signIn, pick, speak, tour } = require('./hands.js');
 
-const HOME = (process.env.MATTRANSFORM_URL || 'http://localhost:7130').replace(/\/$/, '');
-const SHOTS = process.env.MATTRANSFORM_SHOTS;
 const ADMIN = { name: 'Ada Admin', email: 'Admin@example.com', password: 'Start12345' };
 const OTHER_PASSWORD = 'Another-1-Password';
 const LONG = { name: 'Dr. Bernadette-Charlotte von Beispielhausen-Musterfeld', email: 'bernadette-charlotte.von-beispielhausen-musterfeld@a-rather-long-company-name.example.com' };
-const SCREENS = {
-  1440: { viewport: { width: 1440, height: 900 } },
-  820: { viewport: { width: 820, height: 1180 }, hasTouch: true },
-  390: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
-};
-const LOCALES = { de: 'de-DE', en: 'en-GB' };
-
-const problems = [];
-function check(ok, text) {
-  console.log((ok ? 'ok    ' : 'FAIL  ') + text);
-  if (!ok) problems.push(text);
-}
-
-/** Everything the browser complains about counts. */
-function listen(page) {
-  const say = text => { if (!page.expectsErrors) problems.push(`${page.url()}: ${text}`); };
-  page.on('console', message => { if (message.type() === 'error' || message.type() === 'warning') say(message.text()); });
-  page.on('pageerror', error => say(error.message));
-  page.on('requestfailed', request => { if (!/ERR_ABORTED/.test(request.failure()?.errorText || '')) say(`${request.url()} ${request.failure()?.errorText}`); });
-  page.on('response', answer => { if (answer.status() >= 400) say(`${answer.status()} ${answer.url()}`); });
-}
-
-async function open(context) {
-  const page = await context.newPage();
-  listen(page);
-  return page;
-}
-
-const at = page => new URL(page.url()).pathname;
-const press = (page, selector) => Promise.all([page.waitForNavigation(), page.locator(selector).first().click()]);
-const save = page => press(page, 'form.mat-form button[type=submit].mat-btn--primary');
-const text = page => page.locator('main').innerText();
-const told = async (page, words) => await page.locator('.mat-toast', { hasText: words }).count() === 1;
-const focused = page => page.evaluate(() => document.activeElement.id || document.activeElement.className);
-
-/** A picture of the whole page. The page scrolls inside of its frame, so the window grows for a moment, which would close an open menu. */
-async function shoot(page, name, whole = true) {
-  if (!SHOTS) return;
-  const { width, height } = page.viewportSize();
-  const all = await page.evaluate(() => Math.max(...[...document.querySelectorAll('html, .mat-main')].map(e => e.scrollHeight)));
-  if (whole && all > height) await page.setViewportSize({ width, height: all });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-  if (whole && all > height) await page.setViewportSize({ width, height });
-}
-
-async function fill(page, address, fields) {
-  await page.goto(HOME + address);
-  for (const [name, value] of Object.entries(fields)) await page.fill(`[name=${name}]`, value);
-  await save(page);
-}
-
-const signIn = (page, email, password) => fill(page, '/login', { Email: email, Password: password });
-
-/** Chooses an entry of a toolkit picker by its text, the way a person does. */
-async function pick(page, name, text) {
-  await page.locator('.mat-field', { has: page.locator(`[name="${name}"]`) }).locator('.mat-picker__trigger').click();
-  await page.locator('[role=option]:visible', { hasText: text }).first().click();
-}
-
-/** Opens each page in both languages, at every width, light and dark. `state` holds the cookies of whoever looks. */
-async function tour(browser, pages, state) {
-  for (const [lang, locale] of Object.entries(LOCALES)) {
-    for (const [width, screen] of Object.entries(SCREENS)) {
-      const context = await browser.newContext({ ...screen, locale, storageState: state });
-      const page = await open(context);
-      if (state) await speak(page, lang);
-      for (const [name, address, status = 200] of pages) {
-        for (const colorScheme of ['light', 'dark']) {
-          page.expectsErrors = status >= 400;
-          await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-          const answer = await page.goto(HOME + address);
-          if (answer.status() !== status) problems.push(`${address}: ${answer.status()}`);
-          await page.evaluate(() => document.fonts.ready);
-          const picture = `${name}-${lang}-${width}-${colorScheme}`;
-          for (const text of await page.evaluate(inspect, lang)) problems.push(`${picture}: ${text}`);
-          await shoot(page, picture);
-        }
-      }
-      await context.close();
-    }
-  }
-}
-
-/** The language of the account counts more than that of the browser, so it is changed where a person changes it. */
-async function speak(page, lang) {
-  await page.goto(HOME + '/account');
-  await pick(page, 'Language', { de: 'Deutsch', en: 'English' }[lang]);
-  await save(page);
-}
 
 async function walk(browser) {
   const computer = await browser.newContext({ ...SCREENS[1440], locale: LOCALES.de });
@@ -150,6 +60,7 @@ async function walk(browser) {
   await phone(browser, await computer.storageState());
   await everybodyElse(browser, page);
   await other.close();
+  await people(browser, page);
   await longName(browser, page);
   await refusals(page);
   await offline(page);
@@ -213,11 +124,7 @@ async function account(browser, page) {
 async function everybodyElse(browser, page) {
   await speak(page, 'de');
   await page.goto(HOME + '/account/sessions');
-  await page.click('form.mat-actions button');
-  await page.locator('.mat-dialog', { hasText: 'Alle anderen Geräte abmelden?' }).waitFor();
-  await page.waitForTimeout(300); // it fades in
-  await shoot(page, 'sessions-question-de-1440-light', false);
-  await press(page, '.mat-dialog .mat-btn--primary');
+  await confirm(page, 'form.mat-actions button', 'Alle anderen Geräte abmelden?', 'sessions-question-de-1440-light');
   check(await page.locator('tbody tr').count() === 1 && await told(page, 'Alle anderen Geräte sind abgemeldet.'), 'after a question all other devices are signed out');
   check((await focused(page)).includes('mat-table-wrap'), 'and one goes on in the list');
 }
