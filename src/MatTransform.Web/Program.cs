@@ -13,6 +13,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.AddServerHeader = false;
     options.Limits.MaxRequestBodySize = Limits.Request;
 });
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning); // it writes every address down, and some carry the key to an account
 builder.Services.AddMatTransform(builder.Configuration.GetConnectionString("Default") ?? throw new InvalidOperationException("The setting ConnectionStrings__Default is missing."));
 builder.Services.AddPages(builder.Configuration);
 

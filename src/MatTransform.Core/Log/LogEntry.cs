@@ -1,0 +1,55 @@
+namespace MatTransform.Core.Log;
+
+/// <summary>A line of the log. It keeps no sentence but what happened and to whom, so that everybody reads it in their own language.</summary>
+public class LogEntry
+{
+    public long Id { get; set; }
+    public DateTime CreateDate { get; set; }
+    public Severity Level { get; set; }
+    public LogAction Action { get; set; }
+
+    /// <summary>What goes into the places of the sentence.</summary>
+    public IReadOnlyList<string> Values { get; set; } = [];
+    public long? AccountId { get; set; }
+
+    /// <summary>The name the person had then; it stays when the account is deleted. Empty: MatTransform itself.</summary>
+    public string? ActorName { get; set; }
+}
+
+/// <summary>How bad it is. The numbers are stored.</summary>
+public enum Severity
+{
+    Info = 0,
+    Warning = 1,
+    Error = 2,
+}
+
+/// <summary>What can happen. The names are stored, and each has its sentence <c>Log.&lt;name&gt;</c>.</summary>
+public enum LogAction
+{
+    FirstAccount,
+    Invited,
+    InvitationWithdrawn,
+    Joined,
+    PersonChanged,
+    RoleChanged,
+    PersonDisabled,
+    PersonEnabled,
+    PersonDeleted,
+    PasswordLinkMade,
+    PasswordLinkAsked,
+    PasswordReset,
+    PasswordChanged,
+    PasswordLocked,
+    EmailChanged,
+    TwoFactorOn,
+    TwoFactorOff,
+    TwoFactorRemoved,
+    RecoveryCodesMade,
+    RecoveryCodeUsed,
+    CodesLocked,
+    MailConnected,
+    MailDisconnected,
+    MailFailed,
+    AddressChanged,
+}

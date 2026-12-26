@@ -1,6 +1,8 @@
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Log;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Log;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Accounts;
@@ -9,9 +11,12 @@ namespace MatTransform.Infrastructure.Accounts;
 /// Compares a typed password with the one of the account and counts wrong tries: five are free, then the next one waits. Comparing takes long, on purpose, so it comes before
 /// anything is held; otherwise tries at the same moment would wait for each other, and everybody else for them.
 /// </summary>
-public sealed class PasswordGate(AppDbContext db, TimeProvider clock)
+public sealed class PasswordGate(AppDbContext db, LogWriter log, TimeProvider clock)
 {
     private const int FreeTries = 5;
+
+    /// <summary>So long after typing the password nobody is asked for it again.</summary>
+    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(15);
 
     internal enum Answer
     {
@@ -52,6 +57,11 @@ public sealed class PasswordGate(AppDbContext db, TimeProvider clock)
 
         tries.FailedSignIns++;
         tries.LockedUntil = WaitAfter(tries.FailedSignIns) is { } wait ? now + wait : null;
+        if (tries.LockedUntil is not null && account is not null)
+        {
+            log.Add(LogAction.PasswordLocked, Severity.Warning, null, account.Email);
+        }
+
         return (Answer.Wrong, null);
     }
 
@@ -74,10 +84,39 @@ public sealed class PasswordGate(AppDbContext db, TimeProvider clock)
         await work.CommitAsync(CancellationToken.None);
     }
 
+    /// <summary>Whether the password was typed a short while ago. Otherwise a page with weighty changes asks for it.</summary>
+    internal async Task<bool> IsFreshAsync(Session session, CancellationToken cancel)
+    {
+        var from = clock.GetUtcNow().UtcDateTime - Fresh;
+        return await db.Sessions.AnyAsync(x => x.Id == session.Id && x.PasswordAt >= from, cancel);
+    }
+
+    /// <summary>The same for weighty changes in the own session: whoever has typed the password a short while ago need not do it again.</summary>
+    internal async Task ChangeAsync(Session session, string? password, string field, Func<Account, Task> change, CancellationToken cancel)
+    {
+        if (!await IsFreshAsync(session, cancel))
+        {
+            var now = clock.GetUtcNow().UtcDateTime;
+            await ChangeAsync(session.Person.Id, password, field, async account =>
+            {
+                await db.Sessions.Where(x => x.Id == session.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.PasswordAt, now), cancel);
+                await change(account);
+            }, cancel);
+            return;
+        }
+
+        await using var work = await db.Database.BeginTransactionAsync(cancel);
+        await HoldTriesAsync(session.Person.Id, cancel); // before the account, in the same order as everywhere
+        await change(await HoldAsync(session.Person.Id, cancel) ?? throw new NotFoundException());
+        await db.SaveAsync(cancel);
+        await work.CommitAsync(CancellationToken.None);
+    }
+
     /// <summary>A minute after the fifth wrong try, then two, four … up to an hour.</summary>
     internal static TimeSpan? WaitAfter(int failed) => failed < FreeTries ? null : TimeSpan.FromMinutes(Math.Min(60, Math.Pow(2, Math.Min(failed - FreeTries, 10))));
 
-    private async Task<AccountTries?> HoldTriesAsync(long id, CancellationToken cancel)
+    /// <summary>The wrong tries at the account, held until the transaction ends. Whoever also needs the account holds that afterwards.</summary>
+    internal async Task<AccountTries?> HoldTriesAsync(long id, CancellationToken cancel)
     {
         await db.Database.ExecuteSqlAsync(
             $"""

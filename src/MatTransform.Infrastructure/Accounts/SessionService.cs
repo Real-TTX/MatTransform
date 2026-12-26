@@ -24,28 +24,26 @@ public sealed class SessionService(AppDbContext db, CurrentAccount current, Time
     /// <summary>The session behind a cookie. Nothing when it has ended, and as long as a code is missing.</summary>
     public async Task<Session?> FindAsync(string? token, CancellationToken cancel = default)
     {
-        if (string.IsNullOrEmpty(token) || token.Length > 100)
-        {
-            return null;
-        }
-
-        var hash = Secrets.Hash(token);
-        var now = Now;
-        var row = await db.Sessions.AsNoTracking().Include(x => x.Account).SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > now && !x.NeedsCode, cancel);
-        if (row?.Account is not { Disabled: false } account)
+        if (await RowAsync(token, needsCode: false, cancel) is not { Account: { } account } row)
         {
             return null;
         }
 
         current.Id = account.Id;
+        var now = Now;
         if (now - row.LastSeenAt >= Glance)
         {
             var expires = now + (row.Persistent ? Long : Short);
             await db.Sessions.Where(x => x.Id == row.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSeenAt, now).SetProperty(x => x.ExpiresAt, expires), cancel);
+            await SeenAsync(account.Id, now, cancel);
         }
 
         return new Session(row.Id, row.Persistent, new Person(account.Id, account.Name, account.Email, account.Language, account.Theme, account.Role));
     }
+
+    /// <summary>The session behind a cookie whose code is still missing.</summary>
+    public async Task<HalfSession?> FindHalfAsync(string? token, CancellationToken cancel = default) =>
+        await RowAsync(token, needsCode: true, cancel) is { Account: { } account } row ? new HalfSession(row.Id, row.Persistent, account.Id, account.Language) : null;
 
     public async Task<IReadOnlyList<SessionLine>> ListAsync(Session session, CancellationToken cancel = default)
     {
@@ -62,6 +60,13 @@ public sealed class SessionService(AppDbContext db, CurrentAccount current, Time
         return db.Sessions.Where(x => x.Id == session && x.AccountId == person.Id).ExecuteDeleteAsync(cancel);
     }
 
+    /// <summary>Gives up a sign-in whose code is missing.</summary>
+    public Task EndAsync(HalfSession half, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(half);
+        return db.Sessions.Where(x => x.Id == half.Id && x.NeedsCode).ExecuteDeleteAsync(cancel);
+    }
+
     /// <summary>Signs out everywhere but here.</summary>
     public Task EndOthersAsync(Session session, CancellationToken cancel = default)
     {
@@ -69,16 +74,42 @@ public sealed class SessionService(AppDbContext db, CurrentAccount current, Time
         return db.Sessions.Where(x => x.AccountId == session.Person.Id && x.Id != session.Id).ExecuteDeleteAsync(cancel);
     }
 
-    /// <summary>Opens a session for somebody whose password was right, and clears away what has ended. The caller saves.</summary>
+    /// <summary>Signs out everywhere.</summary>
+    internal Task EndAllAsync(long account, CancellationToken cancel) => db.Sessions.Where(x => x.AccountId == account).ExecuteDeleteAsync(cancel);
+
+    /// <summary>The code was right. The session gets a new token, so that a cookie from before is worth nothing.</summary>
+    /// <returns>The new token; nothing when the session has ended in the meantime.</returns>
+    internal async Task<string?> CompleteAsync(HalfSession half)
+    {
+        var now = Now;
+        var (token, expires) = (Secrets.NewToken(), now + (half.Persistent ? Long : Short));
+        var hash = Secrets.Hash(token);
+        var changed = await db.Sessions.Where(x => x.Id == half.Id && x.NeedsCode && x.ExpiresAt > now).ExecuteUpdateAsync(set => set
+            .SetProperty(x => x.TokenHash, hash).SetProperty(x => x.NeedsCode, false).SetProperty(x => x.LastSeenAt, now).SetProperty(x => x.ExpiresAt, expires));
+        if (changed == 0)
+        {
+            return null;
+        }
+
+        await SeenAsync(half.AccountId, now, CancellationToken.None);
+        return token;
+    }
+
+    /// <summary>Opens a session for somebody whose password was right, and clears away what has ended. The account is stored already. The caller saves.</summary>
     internal async Task<string> StartAsync(Account account, bool persistent, ClientInfo client)
     {
         var now = Now;
         await db.Sessions.Where(x => x.AccountId == account.Id && x.ExpiresAt < now).ExecuteDeleteAsync();
         var needsCode = account.TwoFactorAt is not null;
+        if (!needsCode)
+        {
+            await SeenAsync(account.Id, now, CancellationToken.None);
+        }
+
         var token = Secrets.NewToken();
         db.Sessions.Add(new AccountSession
         {
-            Account = account,
+            AccountId = account.Id,
             TokenHash = Secrets.Hash(token),
             CreateDate = now,
             PasswordAt = now,
@@ -91,4 +122,22 @@ public sealed class SessionService(AppDbContext db, CurrentAccount current, Time
         });
         return token;
     }
+
+    private async Task<AccountSession?> RowAsync(string? token, bool needsCode, CancellationToken cancel)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length > 100)
+        {
+            return null;
+        }
+
+        var (hash, now) = (Secrets.Hash(token), Now);
+        var row = await db.Sessions.AsNoTracking().Include(x => x.Account).SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > now && x.NeedsCode == needsCode, cancel);
+        return row?.Account is { Disabled: false } ? row : null;
+    }
+
+    private Task<int> SeenAsync(long account, DateTime now, CancellationToken cancel) => db.Database.ExecuteSqlAsync(
+        $"""
+        insert into "AccountTries" ("AccountId", "FailedSignIns", "FailedCodes", "TwoFactorStep", "LastSeenAt") values ({account}, 0, 0, 0, {now})
+        on conflict ("AccountId") do update set "LastSeenAt" = excluded."LastSeenAt"
+        """, cancel);
 }

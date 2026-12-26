@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Log;
+using MatTransform.Core.Mail;
 using MatTransform.Core.Rights;
 using MatTransform.Web.Infrastructure;
 
@@ -32,6 +34,12 @@ public sealed partial class TextTests
     {
         ["Role.*"] = Enum.GetNames<AppRole>,
         ["RoleName.*"] = Enum.GetNames<AppRole>,
+        ["Log.*"] = Enum.GetNames<LogAction>,
+        ["LogLevel.*"] = Enum.GetNames<Severity>,
+        ["Mail.*.Subject"] = Enum.GetNames<MailKind>,
+        ["Mail.*.Text"] = Enum.GetNames<MailKind>,
+        ["Mail.*.Button"] = () => [nameof(MailKind.Invitation), nameof(MailKind.PasswordLink)],
+        ["MailTrouble.*"] = Enum.GetNames<MailTrouble>,
         ["Theme.*"] = () => ["system", Themes.Light, Themes.Dark],
         ["Error.*"] = Statuses,
         ["Error.*.Text"] = Statuses,

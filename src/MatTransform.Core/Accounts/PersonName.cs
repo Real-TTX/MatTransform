@@ -5,6 +5,15 @@ public static class PersonName
 {
     private const int LongestFirst = 20;
 
+    /// <summary>A name as it was typed.</summary>
+    /// <exception cref="RuleException">There is none, or it is too long.</exception>
+    public static string Read(string? name)
+    {
+        name = name?.Trim();
+        return string.IsNullOrEmpty(name) || name.Any(char.IsControl) ? throw new RuleException("Rule.Name", "Name")
+            : name.Length > Limits.PersonName ? throw new RuleException("Rule.TooLong", "Name", Limits.PersonName) : name;
+    }
+
     /// <summary>The first name for a greeting. Nothing when it cannot be told: behind a title alone stands a family name, and a very long word breaks the line.</summary>
     public static string? First(string name)
     {

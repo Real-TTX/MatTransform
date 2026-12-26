@@ -22,3 +22,8 @@ public sealed record ClientInfo(string? IpAddress, string? UserAgent);
 
 /// <summary>The open session of a request.</summary>
 public sealed record Session(long Id, bool Persistent, Person Person);
+
+/// <summary>
+/// The password was right and the code is missing. It is no <see cref="Session"/> on purpose: nothing that needs somebody who is signed in takes it by mistake.
+/// </summary>
+public sealed record HalfSession(long Id, bool Persistent, long AccountId, string Language);

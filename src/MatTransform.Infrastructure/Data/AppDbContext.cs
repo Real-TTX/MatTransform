@@ -1,7 +1,10 @@
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Jobs;
+using MatTransform.Core.Log;
 using MatTransform.Core.Settings;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MatTransform.Infrastructure.Data;
 
@@ -10,7 +13,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<AccountTries> Tries => Set<AccountTries>();
     public DbSet<AccountSession> Sessions => Set<AccountSession>();
+    public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
+    public DbSet<Invitation> Invitations => Set<Invitation>();
+    public DbSet<AccountLink> Links => Set<AccountLink>();
     public DbSet<Setting> Settings => Set<Setting>();
+    public DbSet<Job> Jobs => Set<Job>();
+    public DbSet<LogEntry> Log => Set<LogEntry>();
 
     /// <summary>Saves, and says so when somebody else has changed the same record in the meantime.</summary>
     /// <exception cref="ConflictException">The version of the form is no longer the one in the database.</exception>
@@ -25,6 +33,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             throw new ConflictException(ex);
         }
     }
+
+    /// <summary>Saves an account with a new address, which somebody else may have taken at the same moment.</summary>
+    /// <exception cref="RuleException">There is an account with this address.</exception>
+    internal async Task SaveEmailAsync(CancellationToken cancel)
+    {
+        try
+        {
+            await SaveAsync(cancel);
+        }
+        catch (DbUpdateException ex) when (IsDuplicate(ex.InnerException))
+        {
+            throw new RuleException("Rule.EmailTaken", "Email");
+        }
+    }
+
+    internal static bool IsDuplicate(Exception? ex) => ex is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

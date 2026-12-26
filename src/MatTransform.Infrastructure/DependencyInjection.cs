@@ -1,8 +1,14 @@
 using MatTransform.Core;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Housekeeping;
+using MatTransform.Infrastructure.Jobs;
+using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Mail;
+using MatTransform.Infrastructure.People;
 using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -18,12 +24,44 @@ public static class DependencyInjection
         services.AddScoped<CurrentAccount>();
         services.AddScoped<AuditInterceptor>();
         services.AddDbContext<AppDbContext>((sp, options) => options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+        services.AddSingleton(sp => FixedSettings.Read(sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<Vault>();
         services.AddScoped<DatabaseStarter>();
+        services.AddScoped<LogWriter>();
+        services.AddScoped<LogService>();
+        services.AddScoped<SettingService>();
+        services.AddAccounts();
+        services.AddMail();
+        services.AddJobs();
+        return services;
+    }
+
+    private static void AddAccounts(this IServiceCollection services)
+    {
         services.AddScoped<PasswordGate>();
         services.AddScoped<SessionService>();
         services.AddScoped<SignInService>();
         services.AddScoped<AccountService>();
-        services.AddScoped<SettingService>();
-        return services;
+        services.AddScoped<TwoFactorService>();
+        services.AddScoped<ResetService>();
+        services.AddScoped<PeopleService>();
+        services.AddScoped<InvitationService>();
+    }
+
+    private static void AddMail(this IServiceCollection services)
+    {
+        services.AddSingleton<IMailTransport>(sp => sp.GetRequiredService<FixedSettings>().MailFolder is null ? new SmtpTransport() : new FolderTransport());
+        services.AddScoped<MailConnection>();
+        services.AddScoped<MailQueue>();
+        services.AddScoped<IJobHandler, MailHandler>();
+    }
+
+    private static void AddJobs(this IServiceCollection services)
+    {
+        services.AddSingleton<JobSignal>();
+        services.AddSingleton<JobRunner>();
+        services.AddScoped<JobQueue>();
+        services.AddHostedService<JobWorker>();
+        services.AddHostedService<Housekeeper>();
     }
 }

@@ -1,11 +1,22 @@
 {
   "Rule.Email": { "de": "Gib eine gültige E-Mail-Adresse ein.", "en": "Enter a valid e-mail address." },
   "Rule.EmailTaken": { "de": "Diese Adresse hat schon ein Konto.", "en": "This address already has an account." },
-  "Rule.Name": { "de": "Gib deinen Namen ein.", "en": "Enter your name." },
+  "Rule.Name": { "de": "Gib einen Namen ein.", "en": "Enter a name." },
   "Rule.TooLong": { "de": "Höchstens {0} Zeichen.", "en": "At most {0} characters." },
   "Rule.PasswordShort": { "de": "Mindestens {0} Zeichen.", "en": "At least {0} characters." },
   "Rule.PasswordWeak": { "de": "Das ist zu leicht zu erraten. Nimm ein anderes Passwort.", "en": "This is too easy to guess. Choose another password." },
   "Rule.PasswordSame": { "de": "Nimm ein anderes als das bisherige.", "en": "Choose another one than the current password." },
   "Rule.PasswordWrong": { "de": "Das Passwort stimmt nicht.", "en": "The password is wrong." },
-  "Rule.Wait": { "de": "Zu viele Versuche. Warte einen Moment.", "en": "Too many tries. Wait a moment." }
+  "Rule.Wait": { "de": "Zu viele Versuche. Warte einen Moment.", "en": "Too many tries. Wait a moment." },
+  "Rule.Role": { "de": "Wähl eine Rolle.", "en": "Choose a role." },
+  "Rule.LastAdministrator": { "de": "Es muss mindestens einen Verwalter geben.", "en": "There has to be at least one administrator." },
+  "Rule.CodeWrong": { "de": "Der Code stimmt nicht.", "en": "The code is wrong." },
+  "Rule.Url": { "de": "Gib eine Adresse wie https://preise.example.com ein.", "en": "Enter an address like https://prices.example.com." },
+  "Rule.MailHost": { "de": "Gib einen Servernamen wie smtp.example.com ein.", "en": "Enter a server name like smtp.example.com." },
+  "Rule.MailPort": { "de": "Gib eine Zahl von 1 bis 65535 ein.", "en": "Enter a number from 1 to 65535." },
+  "Rule.MailPassword": { "de": "Gib das Passwort ein.", "en": "Enter the password." },
+  "Role.Viewer": { "de": "Nur ansehen", "en": "View only" },
+  "Role.Checker": { "de": "Prüfen und ausgeben", "en": "Check and export" },
+  "Role.Editor": { "de": "Prüfen, ausgeben und Profile ändern", "en": "Check, export and edit profiles" },
+  "Role.Administrator": { "de": "Verwalter", "en": "Administrator" }
 }

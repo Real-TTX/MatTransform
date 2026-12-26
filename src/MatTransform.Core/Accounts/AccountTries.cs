@@ -1,8 +1,8 @@
 namespace MatTransform.Core.Accounts;
 
 /// <summary>
-/// Wrong tries at an account. They have a row of their own: a stranger who mistypes a password must not appear in the account as somebody who changed it. The first try makes
-/// the row.
+/// Wrong tries at an account, and when its person was here last. They have a row of their own: neither a stranger who mistypes a password nor a visit is a change of the
+/// account. The first try or visit makes the row.
 /// </summary>
 public class AccountTries
 {
@@ -17,4 +17,7 @@ public class AccountTries
 
     /// <summary>The time step of the last code, so that a code works once.</summary>
     public long TwoFactorStep { get; set; }
+
+    /// <summary>To within some minutes. It stays when the session has ended.</summary>
+    public DateTime? LastSeenAt { get; set; }
 }

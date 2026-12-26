@@ -1,5 +1,6 @@
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Settings;
 
 namespace MatTransform.Web.Infrastructure;
 
@@ -22,6 +23,7 @@ internal static class Startup
         await using var scope = app.Services.CreateAsyncScope();
         try
         {
+            _ = app.Services.GetRequiredService<FixedSettings>(); // read now, so that a wrong one is noticed before the first mail
             await scope.ServiceProvider.GetRequiredService<DatabaseStarter>().StartAsync();
             if (await scope.ServiceProvider.GetRequiredService<AccountService>().SeedAsync(app.Configuration[AdminEmail], app.Configuration[AdminPassword]))
             {
@@ -30,7 +32,7 @@ internal static class Startup
 
             return true;
         }
-        catch (DatabaseStartException ex)
+        catch (Exception ex) when (ex is DatabaseStartException or FixedSettingException)
         {
             app.Logger.LogCritical("{Message}", ex.Message);
         }

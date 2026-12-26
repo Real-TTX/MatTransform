@@ -1,14 +1,17 @@
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Log;
+using MatTransform.Core.Mail;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Mail;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace MatTransform.Infrastructure.Accounts;
 
 /// <summary>The own account: registering the first person, name, address, look and password.</summary>
-public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionService sessions)
+public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionService sessions, MailQueue mails, LogWriter log)
 {
     /// <summary>The address of the administrator made at the start when none is given.</summary>
     public const string SeededAddress = "admin@mattransform.local";
@@ -25,7 +28,7 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
     {
         ArgumentNullException.ThrowIfNull(client);
         var account = NewAdministrator(name, email, password, language);
-        return await AddFirstAsync(account, () => sessions.StartAsync(account, false, client), cancel) ?? throw new ForbiddenException();
+        return await AddFirstAsync(account, false, () => sessions.StartAsync(account, false, client), cancel) ?? throw new ForbiddenException();
     }
 
     /// <summary>Makes the administrator at the start of the program, so that no stranger can be the first to register. Does nothing once somebody is there.</summary>
@@ -38,32 +41,32 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
         }
 
         var account = NewAdministrator("Administrator", string.IsNullOrWhiteSpace(email) ? SeededAddress : email, password, Languages.German);
-        return await AddFirstAsync(account, () => Task.FromResult(true), cancel);
+        return await AddFirstAsync(account, true, () => Task.FromResult(true), cancel);
     }
 
     /// <summary>Changes name and language.</summary>
     public Task SaveProfileAsync(Person person, string? name, string? language, CancellationToken cancel = default)
     {
-        var read = ReadName(name);
+        var read = PersonName.Read(name);
         return ChangeAsync(person, account => (account.Name, account.Language) = (read, Languages.Read(language)), cancel);
     }
 
-    /// <summary>Changes the address of the sign-in.</summary>
+    /// <summary>Changes the address of the sign-in. The old one is told: whoever reads it may not be the one who has done this.</summary>
     public async Task ChangeEmailAsync(Person person, string? email, string? password, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(person);
         var address = EmailAddress.Read(email);
         await gate.ChangeAsync(person.Id, password, "Password", async account =>
         {
+            if (account.Email == address)
+            {
+                return;
+            }
+
+            await mails.AddNoteAsync(MailKind.EmailChanged, new Recipient(account.Email, account.Name, account.Language), cancel, address);
+            log.Add(LogAction.EmailChanged, Severity.Info, person, account.Email, address);
             (account.Email, account.EmailKey) = (address, EmailAddress.Normalize(address));
-            try
-            {
-                await db.SaveAsync(cancel);
-            }
-            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-            {
-                throw new RuleException("Rule.EmailTaken", "Email");
-            }
+            await db.SaveEmailAsync(cancel);
         }, cancel);
     }
 
@@ -81,6 +84,8 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
 
             account.PasswordHash = Passwords.Hash(password!);
             await sessions.EndOthersAsync(session, cancel);
+            await mails.AddNoteAsync(MailKind.PasswordChanged, new Recipient(account.Email, account.Name, account.Language), cancel);
+            log.Add(LogAction.PasswordChanged, Severity.Info, session.Person);
         }, cancel);
     }
 
@@ -90,7 +95,8 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
     public Task SaveThemeAsync(Person person, string? theme, CancellationToken cancel = default) => ChangeAsync(person, account => account.Theme = Themes.Read(theme), cancel);
 
     /// <summary>Adds the account when nobody is there yet; two people at the same moment wait for each other, so only one is the first.</summary>
-    private async Task<T?> AddFirstAsync<T>(Account account, Func<Task<T>> then, CancellationToken cancel)
+    /// <param name="atStart">The program makes it by itself, nobody has registered.</param>
+    private async Task<T?> AddFirstAsync<T>(Account account, bool atStart, Func<Task<T>> then, CancellationToken cancel)
     {
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({FirstAccountLock})", cancel);
@@ -100,6 +106,16 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
         }
 
         db.Accounts.Add(account);
+        await db.SaveChangesAsync(cancel);
+        if (atStart)
+        {
+            log.Add(LogAction.FirstAccount, Severity.Info, null, account.Name);
+        }
+        else
+        {
+            log.AddOwn(LogAction.FirstAccount, Severity.Info, account, account.Name);
+        }
+
         var made = await then();
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
@@ -121,7 +137,7 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
         var address = EmailAddress.Read(email);
         var account = new Account
         {
-            Name = ReadName(name),
+            Name = PersonName.Read(name),
             Email = address,
             EmailKey = EmailAddress.Normalize(address),
             Language = Languages.Read(language),
@@ -130,12 +146,5 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
         Passwords.Demand(password, address);
         account.PasswordHash = Passwords.Hash(password!);
         return account;
-    }
-
-    private static string ReadName(string? name)
-    {
-        name = name?.Trim();
-        return string.IsNullOrEmpty(name) || name.Any(char.IsControl) ? throw new RuleException("Rule.Name", "Name")
-            : name.Length > Limits.PersonName ? throw new RuleException("Rule.TooLong", "Name", Limits.PersonName) : name;
     }
 }
