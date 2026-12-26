@@ -5,6 +5,7 @@
   <Folder Name="/src/">
     <Project Path="src/MatTransform.Core/MatTransform.Core.csproj" />
     <Project Path="src/MatTransform.Engine/MatTransform.Engine.csproj" />
+    <Project Path="src/MatTransform.Infrastructure/MatTransform.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MatTransform.Engine.Tests/MatTransform.Engine.Tests.csproj" />

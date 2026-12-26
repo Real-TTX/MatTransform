@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The business layer: database and services. The only project that may touch the database. -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../MatTransform.Core/MatTransform.Core.csproj" />
+    <InternalsVisibleTo Include="MatTransform.Tests" />
+    <EmbeddedResource Include="Texts/*.json" />
+    <EmbeddedResource Include="Accounts/common-passwords.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="$(EfCoreVersion)" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="$(EfCoreVersion)" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(NpgsqlEfVersion)" />
+    <!-- Only for "dotnet ef". -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="$(EfCoreVersion)" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

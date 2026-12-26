@@ -1,0 +1,10 @@
+{
+  "Rule.Email": { "de": "Gib eine gültige E-Mail-Adresse ein.", "en": "Enter a valid e-mail address." },
+  "Rule.EmailTaken": { "de": "Diese Adresse hat schon ein Konto.", "en": "This address already has an account." },
+  "Rule.Name": { "de": "Gib einen Namen ein.", "en": "Enter a name." },
+  "Rule.TooLong": { "de": "Höchstens {0} Zeichen.", "en": "At most {0} characters." },
+  "Rule.PasswordShort": { "de": "Mindestens {0} Zeichen.", "en": "At least {0} characters." },
+  "Rule.PasswordWeak": { "de": "Das ist zu leicht zu erraten. Nimm ein anderes Passwort.", "en": "This is too easy to guess. Choose another password." },
+  "Rule.PasswordWrong": { "de": "Das Passwort stimmt nicht.", "en": "The password is wrong." },
+  "Rule.Wait": { "de": "Zu viele Versuche. Warte einen Moment.", "en": "Too many tries. Wait a moment." }
+}
