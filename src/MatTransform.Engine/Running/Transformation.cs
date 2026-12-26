@@ -390,7 +390,7 @@ public sealed class Transformation
         {
             foreach (var inner in step.Steps)
             {
-                value = value.Problem is null && !value.Value.IsBlank ? inner.Apply(value.Value, context) : value;
+                value = value.Problem is null && !value.Value.IsBlank ? inner.Run(value.Value, context) : value;
             }
 
             steps?.Add(new TracedStep(step.Shown, Shared: true, value));
@@ -401,7 +401,7 @@ public sealed class Transformation
         {
             foreach (var inner in step.Steps)
             {
-                value = value.Problem is null ? inner.Apply(value.Value, context) : value;
+                value = value.Problem is null ? inner.Run(value.Value, context) : value;
             }
 
             steps?.Add(new TracedStep(step.Shown, Shared: false, value));

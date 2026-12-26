@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
@@ -262,4 +263,50 @@ public sealed class NeverAgainTests
         Assert.Equal(new Problem(ProblemCode.AboveMaximum, "190", 100), Make.One(tax, "190").Problem);
         Assert.Equal(new Problem(ProblemCode.BelowMinimum, "-1", 0), Make.One(tax, "-1").Problem);
     }
+
+    /// <summary>A small file once ended the whole program: every element inside another one took a piece of the stack.</summary>
+    [Fact]
+    public void A_template_inside_itself_a_thousand_times_is_refused()
+    {
+        var deep = string.Concat(Enumerable.Repeat("<a>", 5000)) + string.Concat(Enumerable.Repeat("</a>", 5000));
+        Assert.Equal(OutputProblem.TooDeep, Refused(new XmlFormat { Template = deep }));
+        Assert.Equal(OutputProblem.TooDeep, Refused(new XmlFormat { Path = string.Concat(Enumerable.Repeat("a/", 5000)) }));
+        Assert.Equal(OutputProblem.TemplateInvalid, Refused(new JsonFormat { Template = new string('[', 5000) + new string(']', 5000) }));
+    }
+
+    /// <summary>Half of an emoji is valid JSON and no text.</summary>
+    [Theory]
+    [InlineData("""{"title":"\ud800","items":[]}""")]
+    [InlineData("""{"\ud800":1,"items":[]}""")]
+    [InlineData("""{"a":[{"b":"\udc00"}],"items":[]}""")]
+    public void A_template_with_half_a_character_is_refused(string template)
+    {
+        Assert.Equal(OutputProblem.TemplateInvalid, Refused(new JsonFormat { Template = template }));
+        Assert.Equal(OutputProblem.TemplateInvalid, Refused(new JsonFormat { Template = template, Path = "items" }));
+    }
+
+    /// <summary>Two steps once made a text of 12 million characters out of one with 49, in every row.</summary>
+    [Fact]
+    public void No_step_blows_up_a_text()
+    {
+        var twice = new ReplaceText("a", new string('a', 500));
+        var outcome = Make.One(FieldType.Text, new string('a', 49), twice, twice);
+        Assert.Equal((ProblemCode.TooLong, Value.Empty), (outcome.Problem?.Code, outcome.Value));
+        Assert.Equal(500, Make.One(FieldType.Text, "a", twice).Value.AsText().Length);
+
+        var whole = new string('a', 120_000);
+        Assert.Equal(whole, Make.One(FieldType.Text, whole, new TidySpaces()).Value.AsText()); // it came like this
+    }
+
+    /// <summary>What is stored as a number means another choice as soon as somebody adds one, and 99 means none.</summary>
+    [Theory]
+    [InlineData("99")]
+    [InlineData("1")]
+    [InlineData("\"1\"")]
+    [InlineData("\"99\"")]
+    [InlineData("\"dividedBy, plusPercent\"")]
+    public void A_choice_is_stored_as_a_word(string choice) =>
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Step>($$"""{"step":"calculate","by":2,"calculation":{{choice}} }""", Profile.Json));
+
+    private static OutputProblem Refused(OutputFormat format) => Assert.Throws<OutputException>(() => Make.Write(format, Make.Csv("Nr;Name\nA1;Rohr"))).Problem;
 }

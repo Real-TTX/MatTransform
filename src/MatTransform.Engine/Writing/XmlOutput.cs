@@ -8,6 +8,9 @@ namespace MatTransform.Engine.Writing;
 
 internal static class XmlOutput
 {
+    /// <summary>Every element inside another one takes a piece of the stack while it is written. JSON has the same limit.</summary>
+    private const int Deepest = 64;
+
     public static WriteResult Write(Stream stream, XmlFormat format, List<OutputColumn> columns, IEnumerable<ResultRow> rows)
     {
         var (document, place) = string.IsNullOrWhiteSpace(format.Template) ? FromPath(format.Path) : Template(format);
@@ -122,11 +125,16 @@ internal static class XmlOutput
 
     private static (XDocument Document, XElement Place) FromPath(string? path)
     {
-        var names = (path ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name => ElementName(name, "articles")).DefaultIfEmpty("articles");
-        XElement? root = null, last = null;
-        foreach (var name in names)
+        var names = (path ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (names.Length > Deepest)
         {
-            var next = new XElement(name);
+            throw new OutputException(OutputProblem.TooDeep);
+        }
+
+        XElement? root = null, last = null;
+        foreach (var name in names.DefaultIfEmpty("articles"))
+        {
+            var next = new XElement(ElementName(name, "articles"));
             last?.Add(next);
             root ??= next;
             last = next;
@@ -142,7 +150,9 @@ internal static class XmlOutput
         {
             // a document type stays, but the file it names is never fetched and entities of its own are refused
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = null, MaxCharactersFromEntities = 1024, IgnoreWhitespace = true };
-            using var reader = XmlReader.Create(new StringReader(format.Template!.TrimStart(OutputWriter.Mark).Trim()), settings);
+            var text = format.Template!.TrimStart(OutputWriter.Mark).Trim();
+            DemandFlat(text, settings);
+            using var reader = XmlReader.Create(new StringReader(text), settings);
             document = XDocument.Load(reader);
         }
         catch (XmlException e)
@@ -172,6 +182,18 @@ internal static class XmlOutput
         }
 
         return (document, places.FirstOrDefault() ?? throw new OutputException(OutputProblem.PathMissing, format.Path));
+    }
+
+    private static void DemandFlat(string text, XmlReaderSettings settings)
+    {
+        using var reader = XmlReader.Create(new StringReader(text), settings);
+        while (reader.Read())
+        {
+            if (reader.Depth > Deepest)
+            {
+                throw new OutputException(OutputProblem.TooDeep);
+            }
+        }
     }
 
     /// <summary>

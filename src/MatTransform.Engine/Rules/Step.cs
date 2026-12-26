@@ -167,16 +167,31 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
 [JsonDerivedType(typeof(SavedSteps), "savedSteps")]
 public abstract record Step
 {
+    /// <summary>More than any description of an article, and three times what a cell of Excel can hold.</summary>
+    private const int LongestText = 100_000;
+
     /// <summary>Switched off, but still there.</summary>
     public bool Off { get; init; }
 
-    internal abstract Outcome Apply(Value value, StepContext context);
+    /// <summary>
+    /// Applies the step. Two steps that put 500 characters in the place of one make millions out of a word, so a step may not lengthen a text without end. One that comes from the file like
+    /// this goes through.
+    /// </summary>
+    internal Outcome Run(Value value, StepContext context)
+    {
+        var after = Apply(value, context);
+        return after.Value.Kind == ValueKind.Text && after.Value.AsText().Length is > LongestText and var length && length > value.AsText().Length
+            ? Outcome.Bad(ProblemCode.TooLong, value.AsText())
+            : after;
+    }
+
+    private protected abstract Outcome Apply(Value value, StepContext context);
 }
 
 /// <summary>A step that works on text. Dates, yes and no, and numbers with decimals stay as they are: cutting a character off 12.5 would make another price of it.</summary>
 public abstract record TextStep : Step
 {
-    internal sealed override Outcome Apply(Value value, StepContext context)
+    private protected sealed override Outcome Apply(Value value, StepContext context)
     {
         if (value.Kind != ValueKind.Text && !(value.Kind == ValueKind.Number && decimal.IsInteger(value.Number)))
         {
@@ -211,7 +226,7 @@ public abstract record TextStep : Step
 /// <summary>A step that works on numbers and reads them first when the value is still text.</summary>
 public abstract record NumberStep : Step
 {
-    internal sealed override Outcome Apply(Value value, StepContext context)
+    private protected sealed override Outcome Apply(Value value, StepContext context)
     {
         if (value.IsBlank)
         {

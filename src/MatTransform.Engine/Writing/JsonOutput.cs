@@ -151,10 +151,15 @@ internal static class JsonOutput
         try
         {
             root = JsonNode.Parse(format.Template!.TrimStart(OutputWriter.Mark), documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, AllowDuplicateProperties = false });
+            ReadTexts(root);
         }
         catch (JsonException e)
         {
             throw new OutputException(OutputProblem.TemplateInvalid, e.LineNumber is { } line ? $"line {line + 1}" : null, e);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new OutputException(OutputProblem.TemplateInvalid, null, e);
         }
 
         var steps = (format.Path ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -182,6 +187,31 @@ internal static class JsonOutput
 
         // what stands there already would be gone
         return at is JsonArray { Count: 0 } ? (root!, at) : throw new OutputException(OutputProblem.NoPlaceForRows, format.Path);
+    }
+
+    /// <summary>Names and texts are only read when somebody asks for them, and half of an emoji is an error then.</summary>
+    private static void ReadTexts(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject parent:
+                foreach (var (_, child) in parent)
+                {
+                    ReadTexts(child);
+                }
+
+                break;
+            case JsonArray list:
+                foreach (var child in list)
+                {
+                    ReadTexts(child);
+                }
+
+                break;
+            case JsonValue value when value.GetValueKind() == JsonValueKind.String:
+                _ = value.GetValue<string>();
+                break;
+        }
     }
 
     private static JsonArray? FirstEmptyList(JsonNode node) => node switch

@@ -58,11 +58,14 @@ public static partial class NumberReader
             : Outcome.Bad(other == NumberStyle.English ? ProblemCode.EnglishNumber : ProblemCode.GermanNumber, trimmed);
     }
 
-    /// <summary>A number that somebody has typed into a form. Here 12,50 and 12.50 are both fine; only 1.234 is German, one thousand two hundred and thirty-four.</summary>
-    public static Outcome ReadTyped(string text)
+    /// <summary>
+    /// A number that somebody has typed. Here 12,50 and 12.50 are both fine; only 1.234 means two things, one thousand two hundred and thirty-four in the German style.
+    /// </summary>
+    /// <param name="first">The style that wins then: the one of the person, as far as it is known.</param>
+    public static Outcome ReadTyped(string text, NumberStyle first = NumberStyle.German)
     {
-        var german = Read(text, NumberStyle.German);
-        return german.Problem?.Code == ProblemCode.EnglishNumber ? Read(text, NumberStyle.English) : german;
+        var read = Read(text, first);
+        return read.Problem?.Code is ProblemCode.EnglishNumber or ProblemCode.GermanNumber ? Read(text, first == NumberStyle.German ? NumberStyle.English : NumberStyle.German) : read;
     }
 
     public static NumberEvidence Evidence(string text)

@@ -33,7 +33,7 @@ public sealed record Profile
         RespectRequiredConstructorParameters = true,
         WriteIndented = true,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters = { new ChoiceConverter() },
     };
 
     /// <summary>For JSON and XML the list the profile was made with belongs in here. Else a file with fewer articles may give another list.</summary>

@@ -82,6 +82,9 @@ public enum ProblemCode
 
     /// <summary>The empty cell takes the value above it, and the line there has too many cells, so nobody knows the value.</summary>
     UnknownAbove,
+
+    /// <summary>A step has put so much into the text that no field can want it.</summary>
+    TooLong,
 }
 
 /// <param name="Code">What is wrong.</param>

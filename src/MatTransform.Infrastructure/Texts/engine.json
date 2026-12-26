@@ -59,6 +59,8 @@
   "ProblemCode.MergedAcross.Do": { "de": "Nimm bei den anderen Feldern „Wenn leer, andere Spalte“.", "en": "Use “When empty, other column” for the other fields." },
   "ProblemCode.UnknownAbove": { "de": "Der Wert darüber ist unsicher", "en": "The value above is uncertain" },
   "ProblemCode.UnknownAbove.Do": { "de": "Berichtige zuerst die Zeile mit zu vielen Zellen.", "en": "Correct the row with too many cells first." },
+  "ProblemCode.TooLong": { "de": "„{0}“ wird zu lang", "en": "“{0}” becomes too long" },
+  "ProblemCode.TooLong.Do": { "de": "Ändere den Schritt, der den Text verlängert.", "en": "Change the step that lengthens the text." },
 
   "ReadProblem.Empty": { "de": "Die Datei ist leer. Wähle eine andere.", "en": "The file is empty. Choose another one." },
   "ReadProblem.UnknownKind": { "de": "Diese Datei ist keine Liste. Nimm Excel, CSV, JSON oder XML.", "en": "This file is not a list. Use Excel, CSV, JSON or XML." },
@@ -71,6 +73,7 @@
   "OutputProblem.TemplateInvalid": { "de": "Die Vorlage ist fehlerhaft. Prüfe sie.", "en": "The template has a mistake. Check it." },
   "OutputProblem.TemplateInvalid.Line": { "de": "Die Vorlage hat in Zeile {0} einen Fehler. Prüfe sie.", "en": "The template has a mistake in line {0}. Check it." },
   "OutputProblem.TemplateInvalid.Entity": { "de": "Die Vorlage definiert eigene Kürzel (ENTITY). Entferne sie.", "en": "The template defines entities of its own. Remove them." },
+  "OutputProblem.TooDeep": { "de": "Zu viele Elemente ineinander. Nimm höchstens 64.", "en": "Too many elements inside each other. Use at most 64." },
   "OutputProblem.PathMissing": { "de": "„{0}“ gibt es in der Vorlage nicht. Ändere den Pfad.", "en": "“{0}” is not in the template. Change the path." },
   "OutputProblem.NoPlaceForRows": { "de": "In der Vorlage ist kein Platz für die Artikel. Lass dort eine leere Liste oder ein leeres Element.", "en": "The template has no place for the articles. Leave an empty list or element there." },
   "OutputProblem.NoFields": { "de": "Die Ausgabe hat keine Felder. Wähle mindestens eines.", "en": "The output has no fields. Choose at least one." },
