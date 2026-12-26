@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using MatTransform.Core.Rights;
+using MatTransform.Tests.Services.Targets;
 using MatTransform.Tests.Structure;
 using MatTransform.Tests.Support;
 using MatTransform.Web.Infrastructure;
@@ -10,7 +12,7 @@ namespace MatTransform.Tests.Pages;
 
 /// <summary>Which page opens for whom. A page that is not in the table fails here.</summary>
 [Collection(DatabaseCollection.Name)]
-public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
+public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp>
 {
     private const string Nobody = "nobody";
     private const int Ok = 200;
@@ -37,6 +39,8 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
         ["/logout"] = [Away, Away, Away, Away, Away],
         ["/register"] = [Away, Away, Away, Away, Away],
         ["/reset"] = [Ok, Ok, Ok, Ok, Ok],
+        ["/rules"] = [Away, Ok, Ok, Ok, Ok],
+        ["/rules/{rule}"] = [Away, No, No, Ok, Ok],
         ["/settings"] = [Away, No, No, No, Away],
         ["/settings/connections"] = [Away, No, No, No, Ok],
         ["/settings/connections/mail"] = [Away, No, No, No, Ok],
@@ -46,6 +50,15 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
         ["/settings/people/{id:long}"] = [Away, No, No, No, Ok],
         ["/settings/people/invite"] = [Away, No, No, No, Ok],
         ["/settings/system"] = [Away, No, No, No, Ok],
+        ["/targets"] = [Away, Ok, Ok, Ok, Ok],
+        ["/targets/new"] = [Away, No, No, Ok, Ok],
+        ["/targets/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
+        ["/targets/{id:long}/details"] = [Away, No, No, Ok, Ok],
+        ["/targets/{id:long}/fields/{field}"] = [Away, No, No, Ok, Ok],
+        ["/targets/{id:long}/outputs"] = [Away, Ok, Ok, Ok, Ok],
+        ["/targets/{id:long}/outputs/{output}"] = [Away, No, No, Ok, Ok],
+        ["/targets/{id:long}/words"] = [Away, Ok, Ok, Ok, Ok],
+        ["/targets/{id:long}/words/{word}"] = [Away, No, No, Ok, Ok],
     };
 
     [Fact]
@@ -146,7 +159,20 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
     }
 
     /// <summary>The address with something in the places that stand for something.</summary>
-    private static string Real(string address, long id) => address.Replace("{id:long}", id.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{token}", "nothing", StringComparison.Ordinal);
+    private string Real(string address, long person)
+    {
+        var id = address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : person;
+        return Places().Replace(address, place => place.Value switch
+        {
+            "{id:long}" => id.ToString(CultureInfo.InvariantCulture),
+            "{token}" => "nothing",
+            "{field}" => "sku",
+            _ => "new",
+        });
+    }
+
+    [GeneratedRegex(@"\{[^}]+\}")]
+    private static partial Regex Places();
 
     private async Task<IReadOnlyList<(string Who, Browser Browser)>> EverybodyAsync()
     {

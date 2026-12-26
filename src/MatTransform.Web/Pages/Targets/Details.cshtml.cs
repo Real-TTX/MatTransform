@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Targets;
 using MatTransform.Infrastructure.Targets;
@@ -15,6 +16,7 @@ public sealed class DetailsModel(TargetService targets) : TargetPage(targets)
 
     /// <summary>What the form was filled in with.</summary>
     [BindProperty]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string Seen { get; set; } = "";
 
     public async Task OnGetAsync(long id)

@@ -9,6 +9,9 @@ internal sealed record Answer(HttpStatusCode Status, string? Location, string Ht
 {
     /// <summary>What somebody reads, without the tags.</summary>
     public string Text => Browser.Plain(Html);
+
+    /// <summary>What the fields with this name hold.</summary>
+    public IReadOnlyList<string> Values(string name) => [.. Browser.Fields(Html).Where(field => field.Name == name).Select(field => field.Value)];
 }
 
 /// <summary>Somebody at the app. Keeps cookies, follows no redirect by itself, and can only fill in what is on the page.</summary>
@@ -116,7 +119,9 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     private static IEnumerable<string> Forms(Answer page) => Form().Matches(page.Html).Select(match => match.Value);
 
     /// <summary>The fields with what they hold: also the hidden ones, and no box that is not ticked.</summary>
-    private static IEnumerable<(string Name, string Value)> Fields(string form) => Inputs().Matches(form).Select(input => (Tag: input.Value, All: Attributes(input.Value)))
+    public static IEnumerable<(string Name, string Value)> Fields(string form) => [.. Lines(form), .. Areas().Matches(form).Select(area => (area.Groups[1].Value, FirstBreak().Replace(WebUtility.HtmlDecode(area.Groups[2].Value), "")))];
+
+    private static IEnumerable<(string Name, string Value)> Lines(string form) => Inputs().Matches(form).Select(input => (Tag: input.Value, All: Attributes(input.Value)))
         .Where(input => input.All.ContainsKey("name") && (input.All.GetValueOrDefault("type") is not ("checkbox" or "radio") || input.Tag.Contains(" checked", StringComparison.Ordinal)))
         .Select(input => (input.All["name"], input.All.GetValueOrDefault("value", "")));
 
@@ -131,6 +136,13 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
 
     [GeneratedRegex("<button[ >].*?</button>", RegexOptions.Singleline)]
     private static partial Regex Buttons();
+
+    /// <summary>The first line break of a field with several lines does not count.</summary>
+    [GeneratedRegex("\\A\\r?\\n")]
+    private static partial Regex FirstBreak();
+
+    [GeneratedRegex("<textarea[^>]* name=\"([^\"]+)\"[^>]*>(.*?)</textarea>", RegexOptions.Singleline)]
+    private static partial Regex Areas();
 
     [GeneratedRegex("<input[^>]*>")]
     private static partial Regex Inputs();

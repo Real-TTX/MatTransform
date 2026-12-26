@@ -1,3 +1,4 @@
+using MatTransform.Core;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
@@ -46,5 +47,26 @@ public sealed class RuleProbeTests
         Assert.Empty(RuleProbe.Lines(null));
         Assert.Equal(["", " a"], RuleProbe.Lines("\n a\n"));
         Assert.Equal(100, RuleProbe.Lines(string.Concat(Enumerable.Repeat("x\n", 500))).Count);
+    }
+
+    [Fact]
+    public void A_step_is_tried_at_its_place_with_values_that_differ()
+    {
+        var values = RuleProbe.Lines("x1 €\nx1 €\n\nx2 €\nx3 €\nx4 €");
+        var added = RuleProbe.Try([new CutOff(Side.Start, 1), new RemoveText("€") { Off = true }, new ReadNumber(NumberStyle.German)], 1, RuleStage.Field, values);
+        Assert.Equal(["„1 €“", "leer", "„2 €“", "„3 €“"], added.Select(value => EngineText.Of("de", value.Before.Value)));
+        Assert.Equal("1", added[0].After.Value.AsText()); // also while it is switched off, and without what stands behind it
+    }
+
+    [Fact]
+    public void Each_step_is_found_in_the_catalog_again()
+    {
+        foreach (var offer in StepCatalog.For(RuleStage.Field))
+        {
+            Assert.Same(offer, StepCatalog.Of(offer.Step with { Off = true }));
+        }
+
+        Assert.Equal("RemoveText", StepCatalog.Of(new RemoveText("anything")).Key);
+        Assert.Throws<NotFoundException>(() => StepCatalog.Of(new SavedSteps("x")));
     }
 }

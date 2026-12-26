@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
 using MatTransform.Tests.Support;
@@ -61,7 +62,55 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await HandleAsync(ada, page, "Delete");
         await HandleAsync(ada, "/settings/connections/mail", "Disconnect");
 
+        await TargetsAndRulesAsync(ada);
+
         Assert.Empty(Enum.GetValues<LogAction>().Except((await app.LogAsync()).Select(line => line.Action)));
+    }
+
+    private static async Task TargetsAndRulesAsync(Browser ada)
+    {
+        var target = (await ada.FillAsync("/targets/new", ("Name", "Newsletter"), ("TechnicalName", "newsletter"))).Location!;
+        await ada.FillAsync(target + "/details", ("Description", "Jeden Montag"));
+        await ada.FillAsync(target + "/fields/new", ("Name", "Titel"), ("TechnicalName", "title"));
+        await ada.FillAsync(target + "/fields/new", ("Name", "Preis"), ("TechnicalName", "price"), ("Type", "Money"), ("Group", "Article"));
+        var fields = await ada.GetAsync(target);
+        var (title, price) = (fields.Values("Keys")[0], fields.Values("Keys")[1]);
+        await ada.FillAsync($"{target}/fields/{title}", ("Description", "Steht oben"));
+        await ada.SendAsync(await ada.GetAsync(target), ("Keys", price), ("Keys", title));
+
+        await ada.FillAsync(target + "/words/new", ("Column", "Artikel"), ("Field", title));
+        await ada.FillAsync(target + "/words/new", ("Column", "VK"), ("Field", price));
+        var words = await ada.GetAsync(target + "/words");
+        var keys = words.Values("Keys");
+        await ada.SendAsync(words, [.. keys.Reverse().Select(key => ("Keys", key))]);
+        var word = $"{target}/words/{keys.First(key => key != "samename")}";
+        await ada.FillAsync(word, ("Column", "Artikelname"));
+        await PressAsync(ada, word, "Delete");
+
+        foreach (var name in new[] { "Montag", "Dienstag" })
+        {
+            await ada.FillAsync(target + "/outputs/new", ("Name", name), ("Fields", title));
+        }
+
+        var outputs = await ada.GetAsync(target + "/outputs");
+        await ada.SendAsync(outputs, [.. outputs.Values("Keys").Reverse().Select(key => ("Keys", key))]);
+        var output = Regex.Match(outputs.Html, $"{target}/outputs/[0-9]+").Value;
+        await ada.FillAsync(output, ("Description", "Zum Wochenanfang"));
+        await PressAsync(ada, output, "Delete");
+        await PressAsync(ada, $"{target}/fields/{price}", "Delete");
+        await PressAsync(ada, target + "/details", "Delete");
+
+        await ada.FillAsync("/rules/new", ("Name", "Preise"), ("Document", """{"steps":[{"step":"tidySpaces"}]}"""));
+        var rule = Regex.Matches((await ada.GetAsync("/rules")).Html, "/rules/[0-9]+")[^1].Value;
+        await ada.FillAsync(rule, ("Name", "Preise lesen"));
+        await PressAsync(ada, rule, "Delete");
+    }
+
+    /// <summary>Another button of the form on this page.</summary>
+    private static async Task PressAsync(Browser browser, string page, string handler)
+    {
+        var answer = await browser.SendToAsync($"{page}?handler={handler}", await browser.GetAsync(page));
+        Assert.True(answer.Status == HttpStatusCode.Redirect, $"{page} {handler}: {answer.Status} {answer.Text}");
     }
 
     private static async Task<Answer> HandleAsync(Browser browser, string page, string handler, params (string Name, string Value)[] fields)

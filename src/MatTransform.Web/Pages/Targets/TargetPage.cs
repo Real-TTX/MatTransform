@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Targets;
 using MatTransform.Web.Infrastructure;
@@ -28,6 +29,7 @@ public abstract class SortedPage(TargetService targets) : TargetPage(targets)
 
     /// <summary>What the list was before.</summary>
     [BindProperty]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string Seen { get; set; } = "";
 
     public Task OnGetAsync(long id) => LoadAsync(id);

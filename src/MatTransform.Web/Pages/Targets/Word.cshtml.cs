@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Targets;
@@ -16,8 +17,9 @@ public sealed class WordModel(TargetService targets) : TargetPage(targets)
     [BindProperty]
     public WordInput Input { get; set; } = new(null, null);
 
-    /// <summary>What the form was filled in with.</summary>
+    /// <summary>What the form was filled in with; empty for something new.</summary>
     [BindProperty]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string Seen { get; set; } = "";
 
     /// <summary>The word as it is stored; nothing for a new one.</summary>

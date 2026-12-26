@@ -98,11 +98,17 @@ public sealed class EditModel(RuleService rules) : PersonPage
         try
         {
             Steps = EngineJson.Read<RuleContent>(Document).Steps ?? [];
+            if (!Steps.Contains(null!))
+            {
+                return;
+            }
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
-            context.Result = BadRequest(); // nobody types into this field
+            // like a step without its kind
         }
+
+        context.Result = BadRequest(); // nobody types into this field
     }
 
     public async Task OnGetAsync(string rule)
@@ -169,6 +175,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
     /// <summary>What the step makes of the values, with the settings that are typed right now.</summary>
     public async Task<IActionResult> OnPostTryAsync(string rule)
     {
+        DemandPlace();
         var page = await ShowAsync(rule);
         AskAgain();
         return page;
@@ -176,6 +183,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
 
     public async Task<IActionResult> OnPostPutAsync(string rule)
     {
+        DemandPlace();
         var done = await TryAsync(() =>
         {
             var step = Typed().Read();
@@ -256,6 +264,9 @@ public sealed class EditModel(RuleService rules) : PersonPage
     }
 
     private Step Chosen() => At is { } at && at >= 0 && at < Steps.Count ? Steps[at] : throw new NotFoundException();
+
+    /// <summary>A step that is changed has to be there; a new one has no place yet.</summary>
+    private void DemandPlace() => _ = At is null ? null : Chosen();
 
     private StepInput Typed() => Input with { From = From, To = To };
 
