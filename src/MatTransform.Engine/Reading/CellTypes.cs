@@ -32,14 +32,14 @@ internal enum CellType
 
 internal static partial class CellTypes
 {
-    /// <summary>What suppliers write where a price is missing.</summary>
+    /// <summary>What suppliers write where a price is missing, beside a mere dash.</summary>
     private static readonly HashSet<string> InsteadOfPrice = new(StringComparer.OrdinalIgnoreCase)
     {
         "auf Anfrage", "Anfrage", "a. A.", "a.A.", "k. A.", "k.A.", "Tagespreis", "ausverkauft", "on request", "upon request", "POA", "TBA", "n/a", "sold out",
     };
 
-    /// <summary>Words above prices that are no name of a column.</summary>
-    public static bool IsInsteadOfPrice(string text) => InsteadOfPrice.Contains(text.Trim());
+    /// <summary>Stands in the place of a price without being one: "auf Anfrage", a dash.</summary>
+    public static bool IsInsteadOfPrice(string text) => InsteadOfPrice.Contains(text.Trim()) || (!string.IsNullOrWhiteSpace(text) && !text.AsSpan().Trim().ContainsAnyExcept("-–—./"));
 
     /// <summary>4711, KH-12 and BX9 could be article numbers of the same list: digits and no blank.</summary>
     public static bool CouldBeArticle(string text) => !text.Trim().Contains(' ') && Of(Value.Of(text)) is CellType.Code or CellType.Whole or CellType.LongNumber;

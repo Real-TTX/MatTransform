@@ -17,15 +17,16 @@ internal static class KnownNames
     private static readonly HashSet<string> Names =
     [
         .. ValueName.Prices, .. ValueName.PricesAlone, .. ValueName.ArticleNumbers, .. ValueName.References, .. ValueName.Labels,
-        .. Words("nummer typ type variante variant rabatt discount mwst steuer tax vat waehrung currency kosten "
+        .. Words("nummer typ type style variante variant rabatt discount mwst steuer tax vat waehrung currency kosten "
             + "menge quantity qty quantite bestand stock lager verfuegbarkeit availability lieferzeit ve vpe "
             + "groesse size gewicht weight laenge length breite width hoehe height durchmesser diameter mass masse material merkmal norm "
-            + "lieferant supplier vendor kategorie category gruppe group gueltig valid datum date"),
+            + "ware herkunft ursprung origin lieferant supplier vendor kategorie category gruppe group gueltig valid datum date"),
         .. Texts,
     ];
 
     /// <summary>What may stand beside such a word. Alone it is no name.</summary>
-    private static readonly HashSet<string> Beside = Words("ab bis von neu alt neuer alter new old from pro je per in der des of eur euro usd chf gbp kg mm cm ml stk stueck bestell order part code inkl exkl zzgl ohne incl excl ht");
+    private static readonly HashSet<string> Beside = Words("ab bis von neu alt neuer alter new old short long list from pro je per in der des of eur euro usd chf gbp "
+        + "kg mm cm m² m³ ml g t stk stueck bestell order part code inkl exkl zzgl ohne incl excl ht");
 
     /// <summary>Listenpreis, Mindestmenge and Warengruppe.</summary>
     private static readonly string[] Endings = ["preis", "preise", "price", "menge", "gruppe", "einheit", "bezeichnung", "beschreibung", "bestand", "gewicht", "name", "text", "datum"];

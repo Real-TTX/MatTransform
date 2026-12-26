@@ -14,8 +14,8 @@ public sealed record ColumnStyle(NumberStyle Numbers, DateStyle Dates, bool Numb
     /// <summary>A field for numbers takes the column, so 12.5 and 12.50 are the same in it. Anywhere else they may be two article numbers.</summary>
     internal bool ForNumbers { get; init; }
 
-    /// <summary>The currency of the prices in the column, and what they are for: eur, eur/100stk. When there are several, that of most prices; empty when there is none.</summary>
-    internal string MoneyUnit { get; init; } = string.Empty;
+    /// <summary>The currency of most prices in the column and for how many pieces they are, null when there is none.</summary>
+    internal (string Currency, int Pieces)? UsualPrice { get; init; }
 
     /// <summary>The ways to read a text: this one, and the other one too when the text has two meanings and nothing says which is right.</summary>
     internal IReadOnlyList<ColumnStyle> Readings(Value value)
@@ -101,15 +101,15 @@ internal sealed class StyleScout
     /// <summary>After so many proofs only a value that could say something new is looked at closely.</summary>
     private const int Enough = 200;
 
-    /// <summary>So many values show what the usual currency of a column is.</summary>
-    private const int EnoughForUnit = 1000;
+    /// <summary>So many values show what the usual price of a column is.</summary>
+    private const int EnoughForPrice = 1000;
 
     private readonly NumberCount _alone = new();
 
     /// <summary>The first numbers of longer texts, "12,50 € je Stück". They only count when the column is meant for numbers: "Version 2.10" says nothing about prices.</summary>
     private readonly NumberCount _within = new();
 
-    private readonly Dictionary<string, int> _moneyUnits = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Currency, int Pieces), int> _prices = [];
     private int _texts;
 
     private int _dayFirst;
@@ -135,7 +135,7 @@ internal sealed class StyleScout
 
         // without one of these characters a text means the same in every style, and 14 € only tells the currency
         var text = value.AsText();
-        var mayBePrice = _texts++ < EnoughForUnit && text.Length <= 64 && NumberInText.MayHoldMoney(text);
+        var mayBePrice = _texts++ < EnoughForPrice && text.Length <= 64 && NumberInText.MayHoldMoney(text);
         if (text.Length > 64 || !(mayBePrice || text.AsSpan().ContainsAny(".,/-")) || (_alone.Proofs >= Enough && _alone.KnowsAll(text)))
         {
             return;
@@ -144,7 +144,8 @@ internal sealed class StyleScout
         var found = (mayBePrice || HasSeparator(text)) && NumberInText.Find(text) is { Unclear: false } number ? number : default;
         if (mayBePrice && found.IsMoney)
         {
-            _moneyUnits[found.Unit] = _moneyUnits.GetValueOrDefault(found.Unit) + 1;
+            var price = (found.Currency, Math.Max(found.Pieces, 1));
+            _prices[price] = _prices.GetValueOrDefault(price) + 1;
         }
 
         var evidence = found.Number is null ? NumberEvidence.None : NumberReader.Evidence(found.Number);
@@ -200,7 +201,7 @@ internal sealed class StyleScout
             DatesUnsure: fixedDates is null && (_dayFirst + _monthFirst == 0 ? !file.DatesProven : datesMixed))
         {
             ForNumbers = forNumbers,
-            MoneyUnit = _moneyUnits.Count == 0 ? string.Empty : _moneyUnits.MaxBy(unit => unit.Value).Key,
+            UsualPrice = _prices.Count == 0 ? null : _prices.MaxBy(price => price.Value).Key,
         };
     }
 

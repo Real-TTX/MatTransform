@@ -10,8 +10,8 @@ public sealed record ReadNumber(NumberStyle Style) : Step
 }
 
 /// <summary>
-/// Takes the first number out of a text: 10 out of "10 Stk.". "10 500 ml" is a problem, because it may be one number or two. The unit is gone after that, so a price with
-/// another one than the rest of the column has the hint <see cref="ProblemCode.OtherUnit"/>.
+/// Takes the first number out of a text: 10 out of "10 Stk.". "10 500 ml" is a problem, because it may be one number or two. The unit is gone after that, so a price
+/// in another currency or for another number of pieces than the rest of the column has the hint <see cref="ProblemCode.OtherUnit"/>.
 /// </summary>
 public sealed record FirstNumber : Step
 {
