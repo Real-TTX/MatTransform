@@ -1,0 +1,39 @@
+using MatTransform.Infrastructure.Accounts;
+using MatTransform.Infrastructure.Data;
+
+namespace MatTransform.Web.Infrastructure;
+
+/// <summary>What happens before the first request.</summary>
+internal static class Startup
+{
+    private const string AdminEmail = "MATTRANSFORM_ADMIN_EMAIL";
+    private const string AdminPassword = "MATTRANSFORM_ADMIN_PASSWORD";
+
+    /// <summary>Brings the database up to date and makes the administrator of the settings. False when the app must not start; the log says why.</summary>
+    public static async Task<bool> PrepareAsync(WebApplication app)
+    {
+        UiDates.Zone = TimeZoneInfo.FindSystemTimeZoneById(app.Configuration["TimeZone"] ?? "Europe/Berlin");
+        await using var scope = app.Services.CreateAsyncScope();
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<DatabaseStarter>().StartAsync();
+            if (await scope.ServiceProvider.GetRequiredService<AccountService>().SeedAsync(app.Configuration[AdminEmail], app.Configuration[AdminPassword]))
+            {
+                app.Logger.LogInformation("The first administrator is made from {Setting}.", AdminPassword);
+            }
+
+            return true;
+        }
+        catch (NewerDatabaseException ex)
+        {
+            app.Logger.LogCritical("{Message}", ex.Message);
+        }
+        catch (RuleException ex)
+        {
+            // going on would leave the registration open for the first stranger
+            app.Logger.LogCritical("{Email} and {Password} make no administrator: {Reason}", AdminEmail, AdminPassword, TextCatalog.Get(Languages.English, ex.Key, [.. ex.Values]));
+        }
+
+        return false;
+    }
+}

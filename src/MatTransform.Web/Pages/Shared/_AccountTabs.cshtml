@@ -1,0 +1,9 @@
+@{
+  var path = Context.Request.Path.Value;
+}
+<partial name="_AppHead" />
+<mat-tabs label="@T["Nav.Account"]">
+  <mat-tab href="/account" active="@(path == "/account")" icon="user">@T["Account.Profile"]</mat-tab>
+  <mat-tab href="/account/password" active="@(path == "/account/password")" icon="key">@T["Password.Label"]</mat-tab>
+  <mat-tab href="/account/sessions" active="@(path == "/account/sessions")" icon="monitor">@T["Sessions.Title"]</mat-tab>
+</mat-tabs>

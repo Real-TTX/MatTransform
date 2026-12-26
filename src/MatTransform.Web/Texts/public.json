@@ -1,0 +1,23 @@
+{
+  "Login.Title": { "de": "Anmelden", "en": "Sign in" },
+  "Login.Persistent": { "de": "Angemeldet bleiben", "en": "Stay signed in" },
+  "Login.Submit": { "de": "Anmelden", "en": "Sign in" },
+  "Login.Failed": { "de": "E-Mail oder Passwort falsch.", "en": "E-mail or password wrong." },
+  "Register.Title": { "de": "MatTransform einrichten", "en": "Set up MatTransform" },
+  "Register.Sub": { "de": "Leg dein Konto an. Du bist der Verwalter.", "en": "Create your account. You are the administrator." },
+  "Register.Name": { "de": "Dein Name", "en": "Your name" },
+  "Register.Submit": { "de": "Konto anlegen", "en": "Create account" },
+  "Error.400": { "de": "Das hat nicht geklappt", "en": "That did not work" },
+  "Error.400.Text": { "de": "Lade die Seite neu und versuch es noch einmal.", "en": "Reload the page and try again." },
+  "Error.403": { "de": "Kein Zugriff", "en": "No access" },
+  "Error.403.Text": { "de": "Frag jemanden, der hier Verwalter ist.", "en": "Ask somebody who is an administrator here." },
+  "Error.404": { "de": "Diese Seite gibt es nicht", "en": "This page does not exist" },
+  "Error.404.Text": { "de": "Vielleicht ist der Link alt.", "en": "Maybe the link is old." },
+  "Error.413": { "de": "Das ist zu groß", "en": "That is too large" },
+  "Error.413.Text": { "de": "Kürze die Eingabe und versuch es noch einmal.", "en": "Shorten what you entered and try again." },
+  "Error.429": { "de": "Zu viele Versuche", "en": "Too many tries" },
+  "Error.429.Text": { "de": "Warte eine Minute und versuch es dann noch einmal.", "en": "Wait a minute and then try again." },
+  "Error.500": { "de": "Da ist etwas schiefgegangen", "en": "Something went wrong" },
+  "Error.500.Text": { "de": "Der Fehler ist notiert. Versuch es gleich noch einmal.", "en": "The error has been noted. Try again in a moment." },
+  "Error.Home": { "de": "Zur Startseite", "en": "To the start page" }
+}

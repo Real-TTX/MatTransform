@@ -1,0 +1,44 @@
+/* What MatTransform adds to MatUi. Own classes start with tf-; colours come from the tokens of the toolkit. */
+
+/* The colour of the app. White text on it has 7:1; for links in the dark theme MatUi lightens it. */
+:root { --mat-app-accent: #4f5f2a; }
+
+/* the logo brings its own tile */
+.mat-logo svg { display: block; width: 100%; height: 100%; }
+.mat-nav .mat-logo, .mat-auth .mat-logo { background: none; box-shadow: none; }
+
+/* ---- pages without a menu ---- */
+.mat-auth { background-image: var(--mat-canvas); }
+.mat-auth__card { box-shadow: var(--mat-shadow-2); border-color: transparent; }
+.mat-auth__brand h1 { margin: 0; font-size: var(--mat-fs-xl); }
+.mat-auth__brand p { margin: 0; color: var(--mat-text-muted); }
+.tf-auth-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--mat-space-2) var(--mat-space-4); }
+.tf-link-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tf-link-btn:hover { color: var(--mat-accent-text); text-decoration: underline; }
+.tf-link-btn[aria-current] { font-weight: 600; color: var(--mat-text); }
+@media (pointer: coarse) { .tf-link-btn { padding: 12px 8px; margin: -12px -8px; } } /* 44 px for the finger, the look stays */
+
+/* ---- logo and name on top of the own account ---- */
+.tf-apphead { display: flex; align-items: center; gap: var(--mat-space-4); margin-bottom: var(--mat-space-4); }
+.tf-apphead__logo svg { display: block; width: 52px; height: 52px; }
+.tf-apphead strong { display: block; font-size: var(--mat-fs-lg); }
+.tf-apphead small { color: var(--mat-text-muted); }
+
+/* ---- small parts of the pages ---- */
+.tf-sub { display: block; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); font-weight: 400; }
+.tf-kind { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--mat-radius); background: var(--mat-accent-soft); color: var(--mat-accent-text); }
+.tf-seg { align-self: flex-start; } /* as wide as its choices, not as the form */
+
+/* a value among the fields of a form that is changed on a page of its own */
+.tf-line { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-4); }
+.tf-line > div { display: grid; gap: var(--mat-space-1); min-width: 0; overflow-wrap: anywhere; }
+
+/* the button inside of a field: 44 px for the finger, the look stays */
+@media (pointer: coarse) { .mat-input-icon__btn::before { content: ""; position: absolute; inset: -4px; } }
+
+/* a message on the tinted page stands on a surface, otherwise its tint looks dirty */
+.mat-alert--danger { background: linear-gradient(var(--mat-danger-bg), var(--mat-danger-bg)), var(--mat-surface); }
+
+/* long names: rather break a word than cut it off */
+.mat-page__title, .mat-check__text, .mat-alert, .mat-dialog, .mat-toast { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .mat-table td { overflow-wrap: anywhere; } } /* in a table only where it stands as cards */

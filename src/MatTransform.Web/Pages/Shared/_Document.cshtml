@@ -1,0 +1,44 @@
+@inject Assets Assets
+@inject Visitor Visitor
+@* The frame of every page: head, icons, messages, scripts. _Layout (with the menu) and _LayoutPublic (a card) stand in it. *@
+@{
+  // without an account the browser keeps the choice itself, and then even an empty attribute would be in its way
+  var theme = Visitor.Person is { } person ? $"data-theme=\"{person.Theme ?? "system"}\"" : "";
+}
+<!DOCTYPE html>
+<html lang="@PageTexts.Language" data-app="mattransform" data-look="airy" @Html.Raw(theme)
+    data-dlg-ok="@T["Dialog.Ok"]" data-dlg-cancel="@T["Dialog.Cancel"]" data-dlg-close="@T["Dialog.Close"]" data-dlg-confirm="@T["Dialog.Confirm"]" data-dlg-notice="@T["Dialog.Notice"]"
+    data-msg-required="@T["Form.Required"]" data-msg-type="@T["Form.Type"]">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>@ViewData["Title"] · MatTransform</title>
+  <link rel="icon" type="image/svg+xml" href="~/img/favicon.svg" asp-append-version="true" />
+  <link rel="apple-touch-icon" href="~/img/apple-touch-icon.png" asp-append-version="true" />
+  <link rel="manifest" href="~/manifest.webmanifest" />
+  <meta name="theme-color" content="#e4e7e6" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121414" media="(prefers-color-scheme: dark)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="MatTransform" />
+  <script src="@UiAssets.BootScript" asp-append-version="true"></script>
+  @foreach (var stylesheet in UiAssets.Stylesheets)
+  {
+    <link rel="stylesheet" href="@stylesheet" asp-append-version="true" />
+  }
+  <link rel="stylesheet" href="~/css/mattransform.css" asp-append-version="true" />
+</head>
+<body>
+  <a class="mat-skip" href="#main">@T["Shell.Skip"]</a>
+  @Html.Raw(Assets.Sprite)
+
+  @RenderBody()
+
+  @if (TempData[UiPageModel.FlashKey] is string flash)
+  {
+    <div data-toast="@flash" data-tone="success" hidden></div>
+  }
+  <script src="@UiAssets.Script" asp-append-version="true"></script>
+  <script src="~/js/app.js" asp-append-version="true"></script>
+</body>
+</html>

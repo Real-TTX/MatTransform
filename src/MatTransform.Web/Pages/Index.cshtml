@@ -1,0 +1,12 @@
+@page "/"
+@model IndexModel
+@{
+  ViewData["Title"] = T["Nav.Home"];
+  ViewData["Heading"] = T[Model.Greeting, Model.FirstName];
+  ViewData["Sub"] = T.Day(Model.Now);
+  ViewData["Narrow"] = true;
+}
+<div class="mat-listgroup">
+  <a class="mat-listgroup__item" href="/account">@UiHtml.Icon("user")<span class="mat-listgroup__text">@T["Nav.Account"]<small>@T["Home.Account"]</small></span>@UiHtml.Icon("chevron-right")</a>
+  <a class="mat-listgroup__item" href="/about">@UiHtml.Icon("info")<span class="mat-listgroup__text">@T["Nav.About"]<small>@T["Home.About"]</small></span>@UiHtml.Icon("chevron-right")</a>
+</div>

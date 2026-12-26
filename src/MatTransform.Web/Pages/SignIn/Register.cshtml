@@ -1,0 +1,15 @@
+@page "/register"
+@model RegisterModel
+@{
+  Layout = "_LayoutPublic";
+  ViewData["Title"] = T["Register.Title"];
+  ViewData["Sub"] = T["Register.Sub"];
+  var focus = Model.FocusOn("Name");
+}
+<form class="mat-form" method="post" action="/register" novalidate asp-antiforgery="true">
+  <partial name="_MatFormSummary" model="ViewData.ModelState" />
+  <mat-field name="Name" label="@T["Register.Name"]" required value="@Model.Name" autocomplete="name" autofocus="@(focus == "Name")" maxlength="@Limits.PersonName" msg-required="@T["Rule.Name"]" />
+  <mat-field name="Email" kind="email" label="@T["Email.Label"]" required value="@Model.Email" autocomplete="username" autofocus="@(focus == "Email")" maxlength="@Limits.Email" msg-required="@T["Email.Required"]" />
+  <partial name="_Password" model="@(new PasswordField(New: true, Focus: focus == "Password"))" />
+  <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("user")<span>@T["Register.Submit"]</span></button>
+</form>

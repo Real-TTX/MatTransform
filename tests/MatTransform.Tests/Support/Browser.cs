@@ -1,0 +1,118 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.RegularExpressions;
+
+namespace MatTransform.Tests.Support;
+
+/// <summary>What came back. <see cref="Location"/> is where the browser is sent.</summary>
+internal sealed record Answer(HttpStatusCode Status, string? Location, string Html, HttpResponseHeaders Headers)
+{
+    /// <summary>What somebody reads, without the tags.</summary>
+    public string Text => Browser.Plain(Html);
+}
+
+/// <summary>Somebody at the app. Keeps cookies, follows no redirect by itself, and can only fill in what is on the page.</summary>
+internal sealed partial class Browser(HttpClient http, CookieContainer cookies) : IDisposable
+{
+    private const string TokenName = "__RequestVerificationToken";
+
+    public static Uri Home { get; } = new("http://localhost/");
+
+    public string? Cookie(string name) => cookies.GetCookies(Home)[name]?.Value;
+
+    public void SetCookie(string name, string value) => cookies.Add(Home, new Cookie(name, value));
+
+    public async Task<Answer> GetAsync(string path, params (string Name, string Value)[] headers)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+        foreach (var (name, value) in headers)
+        {
+            request.Headers.Add(name, value);
+        }
+
+        using var response = await http.SendAsync(request);
+        return await ReadAsync(response);
+    }
+
+    /// <summary>Sends exactly these fields.</summary>
+    public Task<Answer> PostAsync(string path, params (string Name, string Value)[] fields) => PostFromAsync(null, path, fields);
+
+    /// <summary>Sends them through a proxy that says from which address they come.</summary>
+    public async Task<Answer> PostFromAsync(string? address, string path, params (string Name, string Value)[] fields)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = new FormUrlEncodedContent(fields.Select(field => KeyValuePair.Create(field.Name, field.Value))) };
+        if (address is not null)
+        {
+            request.Headers.Add("X-Forwarded-For", address);
+        }
+
+        using var response = await http.SendAsync(request);
+        return await ReadAsync(response);
+    }
+
+    /// <summary>Opens the page, fills in the form that has all these fields and sends it.</summary>
+    public async Task<Answer> FillAsync(string path, params (string Name, string Value)[] fields)
+    {
+        var form = Forms(await OpenAsync(path)).FirstOrDefault(form => fields.All(field => Fields(form).Any(there => there.Name == field.Name)))
+            ?? throw new InvalidOperationException($"{path} has no form with {string.Join(", ", fields.Select(field => field.Name))}.");
+        return await SendAsync(form, fields);
+    }
+
+    /// <summary>Opens the page and presses the first button with these words.</summary>
+    public async Task<Answer> PressAsync(string path, string words)
+    {
+        var form = Forms(await OpenAsync(path)).FirstOrDefault(form => Buttons().Matches(form).Any(button => Plain(button.Value) == words))
+            ?? throw new InvalidOperationException($"{path} has no button \"{words}\" in a form.");
+        return await SendAsync(form);
+    }
+
+    /// <summary>What protects the forms of this page. With it somebody can send what no form on it offers.</summary>
+    public async Task<(string Name, string Value)> TokenAsync(string path) => (TokenName, Forms(await OpenAsync(path)).SelectMany(Fields).First(field => field.Name == TokenName).Value);
+
+    public static string Plain(string html) => Blanks().Replace(WebUtility.HtmlDecode(Tags().Replace(html, " ")), " ").Trim();
+
+    public void Dispose() => http.Dispose();
+
+    private async Task<Answer> OpenAsync(string path)
+    {
+        var page = await GetAsync(path);
+        return page.Status == HttpStatusCode.OK ? page : throw new InvalidOperationException($"{path} answers {page.Status} {page.Location}.");
+    }
+
+    private Task<Answer> SendAsync(string form, params (string Name, string Value)[] fields)
+    {
+        var action = Attributes(form[..(form.IndexOf('>', StringComparison.Ordinal) + 1)])["action"];
+        return PostAsync(action, [.. fields, .. Fields(form).Where(there => fields.All(field => field.Name != there.Name))]);
+    }
+
+    private static IEnumerable<string> Forms(Answer page) => Form().Matches(page.Html).Select(match => match.Value);
+
+    /// <summary>The fields with what they hold: also the hidden ones, and no box that is not ticked.</summary>
+    private static IEnumerable<(string Name, string Value)> Fields(string form) => Inputs().Matches(form).Select(input => (Tag: input.Value, All: Attributes(input.Value)))
+        .Where(input => input.All.ContainsKey("name") && (input.All.GetValueOrDefault("type") is not ("checkbox" or "radio") || input.Tag.Contains(" checked", StringComparison.Ordinal)))
+        .Select(input => (input.All["name"], input.All.GetValueOrDefault("value", "")));
+
+    private static Dictionary<string, string> Attributes(string tag) => AttributePairs().Matches(tag).DistinctBy(match => match.Groups[1].Value)
+        .ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value), StringComparer.Ordinal);
+
+    private static async Task<Answer> ReadAsync(HttpResponseMessage response) =>
+        new(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync(), response.Headers);
+
+    [GeneratedRegex("<form[ >].*?</form>", RegexOptions.Singleline)]
+    private static partial Regex Form();
+
+    [GeneratedRegex("<button[ >].*?</button>", RegexOptions.Singleline)]
+    private static partial Regex Buttons();
+
+    [GeneratedRegex("<input[^>]*>")]
+    private static partial Regex Inputs();
+
+    [GeneratedRegex("\\s([a-zA-Z-]+)=\"([^\"]*)\"")]
+    private static partial Regex AttributePairs();
+
+    [GeneratedRegex("<(script|svg)[ >].*?</\\1>|<[^>]+>", RegexOptions.Singleline)]
+    private static partial Regex Tags();
+
+    [GeneratedRegex("\\s+")]
+    private static partial Regex Blanks();
+}

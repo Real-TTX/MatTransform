@@ -1,0 +1,9 @@
+@page "/error"
+@model ErrorModel
+@{
+  Layout = "_LayoutPublic";
+  ViewData["Title"] = T["Error." + Model.Code];
+  ViewData["Sub"] = T["Error." + Model.Code + ".Text"];
+  ViewData["LanguageBack"] = "/";
+}
+<a class="mat-btn mat-btn--primary mat-btn--block" href="/">@UiHtml.Icon("home")<span>@T["Error.Home"]</span></a>

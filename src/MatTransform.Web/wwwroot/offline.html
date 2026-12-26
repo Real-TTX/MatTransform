@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" data-app="mattransform" data-look="airy">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="robots" content="noindex" />
+  <title>MatTransform</title>
+  <link rel="icon" type="image/svg+xml" href="/img/favicon.svg" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.tokens.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.base.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.shell.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.controls.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.forms.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.pickers.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.lists.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.dialogs.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.layout.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui.apps.css" />
+  <link rel="stylesheet" href="/_content/MatUi/css/matui-razor.css" />
+  <link rel="stylesheet" href="/css/mattransform.css" />
+</head>
+<body>
+  <!-- Shown by the service worker (sw.js) when a page cannot be loaded. offline.js chooses the language. -->
+  <main class="mat-auth">
+    <div class="mat-auth__card">
+      <div class="mat-auth__brand">
+        <img src="/img/favicon.svg" alt="MatTransform" width="56" height="56" />
+        <h1>Offline</h1>
+        <p lang="en">No connection to MatTransform.</p>
+        <p lang="de" hidden>Keine Verbindung zu MatTransform.</p>
+      </div>
+      <button type="button" class="mat-btn mat-btn--primary mat-btn--block" id="again"><span lang="en">Try again</span><span lang="de" hidden>Erneut versuchen</span></button>
+    </div>
+  </main>
+  <script src="/js/offline.js"></script>
+</body>
+</html>
