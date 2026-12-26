@@ -1,0 +1,10 @@
+@page "/targets/{id:long}/details"
+@model DetailsModel
+@{
+  Layout = "_LayoutTarget";
+}
+<form class="mat-form tf-medium" method="post" action="@Model.Here/details?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
+  <input type="hidden" name="Seen" value="@Model.Seen" />
+  <partial name="_TargetFields" model="@((Model.Input, Model.FocusOn()))" />
+  <partial name="_FormButtons" model="@(new FormButtons(Model.Here + "/details", "/targets", Delete: new DeleteQuestion(Model.Target.Name, T["Targets.Delete.Then"])))" />
+</form>

@@ -1,0 +1,11 @@
+@page "/targets/new"
+@model NewModel
+@{
+  ViewData["Title"] = T["Targets.New"];
+  ViewData["Sub"] = T["Targets.New.Sub"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Targets"], "/targets") };
+}
+<form class="mat-form tf-medium" method="post" action="/targets/new?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
+  <partial name="_TargetFields" model="@((Model.Input, Model.FocusOn("Name")))" />
+  <partial name="_FormButtons" model="@(new FormButtons("/targets/new", "/targets"))" />
+</form>

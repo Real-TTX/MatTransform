@@ -16,6 +16,9 @@ public abstract class PortalPage : UiPageModel
     /// <summary>Somebody else was faster: the fields have to show what holds now, not what was typed.</summary>
     protected bool Overtaken { get; private set; }
 
+    /// <summary>The page shows what was typed and is not stored: leaving it loses something.</summary>
+    public bool Unsaved => !ModelState.IsValid && !Overtaken;
+
     protected static string T(string key, params object?[] values) => PageTexts.Get(key, values);
 
     /// <summary>The field in which the cursor starts: the one with the mistake, else <paramref name="first"/>.</summary>

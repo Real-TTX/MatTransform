@@ -1,0 +1,140 @@
+using MatTransform.Core.Documents;
+using MatTransform.Core.Rights;
+using MatTransform.Core.Targets;
+using MatTransform.Infrastructure.Targets;
+using MatTransform.Web.Infrastructure;
+using Microsoft.AspNetCore.Mvc;
+
+namespace MatTransform.Web.Pages.Targets;
+
+/// <summary>One output with its file as it will look. "new" in the address stands for one that is not there yet.</summary>
+[Needs(Right.EditProfiles)]
+public sealed class OutputModel(OutputService outputs) : PersonPage
+{
+    /// <summary>The choice that adds all fields which are still missing.</summary>
+    public const string AllOthers = "*";
+
+    private const string New = "new";
+
+    [BindProperty]
+    public OutputInput Input { get; set; } = new();
+
+    /// <summary>The keys of the fields in their order. Lists that are not empty at the start are not filled in from a form, so they stand here on their own.</summary>
+    [BindProperty]
+    public List<string> Fields { get; set; } = [];
+
+    /// <summary>The field that somebody has chosen to add.</summary>
+    [BindProperty]
+    public string? Add { get; set; }
+
+    /// <summary>The field that somebody takes out.</summary>
+    [BindProperty]
+    public string? Remove { get; set; }
+
+    /// <summary>What the form was filled in with.</summary>
+    [BindProperty]
+    public string Seen { get; set; } = "";
+
+    public OutputView View { get; private set; } = null!;
+
+    /// <summary>The name of the output as it is stored; nothing for a new one.</summary>
+    public string? Stored { get; private set; }
+
+    public FormPreview Preview { get; private set; } = null!;
+
+    public string Here { get; private set; } = "";
+
+    public string Target { get; private set; } = "";
+
+    /// <summary>The fields in the file.</summary>
+    public IReadOnlyList<FieldRow> Chosen { get; private set; } = [];
+
+    /// <summary>The fields that are not in the file.</summary>
+    public IReadOnlyList<FieldRow> Others { get; private set; } = [];
+
+    public async Task OnGetAsync(long id, string output)
+    {
+        await LoadAsync(id, output);
+        Fill();
+        await DrawAsync(id);
+    }
+
+    public async Task<IActionResult> OnPostSaveAsync(long id, string output)
+    {
+        if (await TryAsync(() => outputs.SaveAsync(Person, id, Number(output), Input with { Fields = Fields }, Seen, Ct)))
+        {
+            Flash(T("Outputs.Saved"));
+            return Redirect($"/targets/{id}/outputs");
+        }
+
+        return await ShowAsync(id, output);
+    }
+
+    public async Task<IActionResult> OnPostDeleteAsync(long id, string output)
+    {
+        if (await TryAsync(() => outputs.DeleteAsync(Person, id, Number(output) ?? throw new NotFoundException(), Seen, Ct)))
+        {
+            Flash(T("Outputs.Deleted"));
+            return Redirect($"/targets/{id}/outputs");
+        }
+
+        return await ShowAsync(id, output);
+    }
+
+    /// <summary>The file for what is typed right now.</summary>
+    public Task<IActionResult> OnPostPreviewAsync(long id, string output) => ShowAsync(id, output);
+
+    public async Task<IActionResult> OnPostAddAsync(long id, string output)
+    {
+        await LoadAsync(id, output);
+        Fields.AddRange(View.Fields.Rows.Select(row => row.Field.Id).Where(key => (Add == AllOthers || key == Add) && !Fields.Contains(key)));
+        ModelState.Remove(nameof(Add)); // the select is empty again
+        await DrawAsync(id);
+        return Page();
+    }
+
+    public Task<IActionResult> OnPostRemoveAsync(long id, string output)
+    {
+        Fields.RemoveAll(key => key == Remove);
+        return ShowAsync(id, output);
+    }
+
+    /// <summary>The page once more, with what was typed.</summary>
+    private async Task<IActionResult> ShowAsync(long id, string output)
+    {
+        await LoadAsync(id, output);
+        if (Overtaken)
+        {
+            Fill();
+        }
+
+        await DrawAsync(id);
+        return Page();
+    }
+
+    private async Task LoadAsync(long id, string output)
+    {
+        View = await outputs.GetAsync(Person, id, Number(output), Ct);
+        (Target, Here) = ($"/targets/{id}", $"/targets/{id}/outputs/{output}");
+        Stored = output == New ? null : View.Input.Name;
+    }
+
+    private void Fill() => (Input, Fields, Seen) = (View.Input, [.. View.Input.Fields], View.Seen);
+
+    private async Task DrawAsync(long id)
+    {
+        Chosen = [.. Fields.Distinct().Select(View.Fields.Find).OfType<FieldRow>()]; // a field may be gone since the page was opened
+        Others = [.. View.Fields.Rows.Except(Chosen)];
+        Fields = [.. Chosen.Select(row => row.Field.Id)];
+        try
+        {
+            Preview = new FormPreview(await outputs.PreviewAsync(Person, id, Input with { Fields = Fields }, Ct), null, Input.Format);
+        }
+        catch (RuleException ex)
+        {
+            Preview = new FormPreview(null, T(ex.Key, [.. ex.Values]), Input.Format);
+        }
+    }
+
+    private static long? Number(string output) => output == New ? null : long.TryParse(output, out var number) ? number : throw new NotFoundException();
+}

@@ -1,0 +1,44 @@
+@page "/targets/{id:long}/outputs"
+@using MatTransform.Infrastructure.Targets
+@model OutputsModel
+@{
+  Layout = "_LayoutTarget";
+  var target = Model.Target;
+}
+<div data-part="notes"><partial name="_MatFormSummary" model="ViewData.ModelState" /></div>
+<div class="tf-groups">
+  @if (target.Outputs.Count > 0)
+  {
+    <form method="post" action="@Model.Here/outputs?handler=Order" asp-antiforgery="true" data-part="outputs">
+      <input type="hidden" name="Seen" value="@OutputService.SeenOrder(target.Outputs.Select(output => output.Key))" />
+      <ul class="mat-itemlist mat-itemlist--inset tf-list" aria-label="@T["Targets.Outputs"]" data-itemlist data-reorder data-sort="@Model.Here/outputs?handler=Order">
+        @foreach (var output in target.Outputs)
+        {
+          <li class="mat-item" data-item-key="@output.Key">
+            @if (Model.MayEdit)
+            {
+              <a class="mat-item__main" href="@Model.Here/outputs/@output.Id"><partial name="_OutputLine" model="output" /></a>
+              <div class="mat-item__aside">
+                <input type="hidden" name="Keys" value="@output.Key" />
+                <button type="button" class="mat-item__handle" id="move-@output.Key">@UiHtml.Icon("menu")</button>
+              </div>
+            }
+            else
+            {
+              <div class="mat-item__main"><partial name="_OutputLine" model="output" /></div>
+            }
+          </li>
+        }
+      </ul>
+    </form>
+    @if (Model.MayEdit)
+    {
+      <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="@Model.Here/outputs/new">@UiHtml.Icon("plus")<span>@T["Outputs.New"]</span></a></div>
+    }
+  }
+  else
+  {
+    var ready = Model.MayEdit && target.Parts.Fields.Rows.Count > 0;
+    <div class="mat-list"><partial name="_MatEmpty" model="@(new EmptyStateModel("file-text", T["Outputs.None"], ready || !Model.MayEdit ? T["Outputs.None.Text"] : T["Outputs.None.Fields"], First: true, ready ? Model.Here + "/outputs/new" : null, T["Outputs.New"]))" /></div>
+  }
+</div>

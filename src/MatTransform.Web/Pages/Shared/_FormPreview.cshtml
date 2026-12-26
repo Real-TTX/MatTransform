@@ -1,0 +1,26 @@
+@model FormPreview
+@if (Model.File is { } file)
+{
+  <div class="mat-card__head tf-preview__head">@UiHtml.Icon(file.Table is null ? "file-text" : "table")<h2 class="mat-card__title">@file.FileName</h2><span class="mat-card__sub">@T["Preview.Sample"]</span></div>
+  <pre class="tf-preview__text" tabindex="0" aria-label="@file.FileName">@CodeColours.Of(file.Text, Model.Kind)</pre>
+  @if (file.Table is { } table)
+  {
+    <h3 class="tf-preview__sub">@T["Preview.Table"]</h3>
+    <div class="tf-preview__table" tabindex="0" role="region" aria-label="@T["Preview.Table"]">
+      <table class="tf-sheet">
+        <thead><tr>@foreach (var (name, numbers) in table.Columns) { <th scope="col" class="@(numbers ? "tf-right" : "")">@name</th> }</tr></thead>
+        <tbody>
+          @foreach (var row in table.Rows)
+          {
+            <tr>@foreach (var (place, cell) in row.Index()) { <td data-label="@table.Columns[place].Name" class="@(table.Columns[place].Numbers ? "tf-right" : "")">@cell</td> }</tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}
+else
+{
+  <div class="mat-card__head tf-preview__head">@UiHtml.Icon("file-text")<h2 class="mat-card__title">@T["Preview.Title"]</h2></div>
+  <p class="tf-preview__problem">@UiHtml.Icon("alert")<span>@Model.Problem</span></p>
+}

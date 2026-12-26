@@ -23,7 +23,11 @@ public sealed record Menu(IReadOnlyList<MenuGroup> Groups)
     public static Menu For(Person person)
     {
         ArgumentNullException.ThrowIfNull(person);
-        var groups = new List<MenuGroup> { new(null, [new("home", PageTexts.Get("Nav.Home"), "/")]) };
+        var groups = new List<MenuGroup>
+        {
+            new(null, [new("home", PageTexts.Get("Nav.Home"), "/")]),
+            new(PageTexts.Get("Nav.Build"), [new("table", PageTexts.Get("Nav.Targets"), "/targets")]),
+        };
         if (person.Can(Right.Manage))
         {
             groups.Add(new(PageTexts.Get("Nav.Manage"), [new("settings", PageTexts.Get("Nav.Settings"), "/settings")]));

@@ -11,6 +11,7 @@ using MatTransform.Core.Mail;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Rules;
 using MatTransform.Core.Seed;
+using MatTransform.Core.Targets;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
 using MatTransform.Engine.Values;
@@ -48,6 +49,9 @@ public sealed partial class TextTests
         ["Step.ReadNumber.*"] = Enum.GetNames<NumberStyle>,
         ["Step.ReadDate.*"] = Enum.GetNames<DateStyle>,
         ["Step.Calculate.*.Line"] = Enum.GetNames<Calculation>,
+        ["OutputKind.*"] = Enum.GetNames<OutputKind>,
+        ["Separator.*"] = Enum.GetNames<Separator>,
+        ["DateChoice.*"] = Enum.GetNames<DateChoice>,
         ["Sample.Field.*"] = () => SampleTarget.FieldKeys,
         ["Sample.FieldText.*"] = () => SampleTarget.DescribedKeys,
         ["Role.*"] = Enum.GetNames<AppRole>,

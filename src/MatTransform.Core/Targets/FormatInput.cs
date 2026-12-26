@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatTransform.Engine.Writing;
 
 namespace MatTransform.Core.Targets;
@@ -10,6 +11,9 @@ public sealed record CsvInput
     private static readonly (Separator Choice, string Sign)[] Signs = [(Separator.Semicolon, ";"), (Separator.Comma, ","), (Separator.Tab, "\t"), (Separator.Bar, "|")];
 
     public Separator Separator { get; init; }
+
+    /// <summary>May be a blank, and a form would make nothing of it.</summary>
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
     public string? OwnSeparator { get; init; }
 
     /// <summary>12.50 instead of 12,50.</summary>

@@ -1,0 +1,6 @@
+@using MatTransform.Core.Documents
+@model (WordRow Row, FieldList Fields)
+<span class="mat-item__body">
+  <span class="mat-item__title"><code>@Model.Row.Word!.Word</code> → @Model.Fields.Find(Model.Row.Word.FieldId)?.Field.Name</span>
+  <span class="mat-item__text">@(Model.Row.LearnedFrom is { } supplier ? T["Words.Learned", supplier] : T["Words.ByHand"])</span>
+</span>
