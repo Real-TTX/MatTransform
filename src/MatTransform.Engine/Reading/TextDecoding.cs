@@ -20,20 +20,20 @@ internal readonly record struct TextFacts(TextEncoding Encoding, bool HasMark, i
 
 internal static class TextDecoding
 {
-    static TextDecoding() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    /// <summary>Makes the old Windows encodings known, which .NET does not bring along by itself. More than once does no harm.</summary>
+    public static void Prepare() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-    /// <summary>Makes the old Windows encodings known, which .NET does not bring along by itself.</summary>
-    public static void Prepare()
+    public static Encoding Get(TextEncoding encoding)
     {
+        Prepare();
+        return encoding switch
+        {
+            TextEncoding.Utf8 => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            TextEncoding.Utf16 => Encoding.Unicode,
+            TextEncoding.Utf16BigEndian => Encoding.BigEndianUnicode,
+            _ => Encoding.GetEncoding(1252),
+        };
     }
-
-    public static Encoding Get(TextEncoding encoding) => encoding switch
-    {
-        TextEncoding.Utf8 => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-        TextEncoding.Utf16 => Encoding.Unicode,
-        TextEncoding.Utf16BigEndian => Encoding.BigEndianUnicode,
-        _ => Encoding.GetEncoding(1252),
-    };
 
     public static StreamReader Open(Stream stream, Encoding encoding)
     {

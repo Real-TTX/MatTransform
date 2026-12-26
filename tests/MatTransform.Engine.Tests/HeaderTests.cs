@@ -58,7 +58,31 @@ public sealed class HeaderTests
     [InlineData("Mindestbestellwert;50,00;\nNr;Preis;Text\nA1;12,50;Rohr\nA2;13,50;Bogen", 2)]
     [InlineData("Artikel;Artikel;Preise;Preise\nNr;Text;netto;brutto\nA1;Rohr;12,50;14,88\nA2;Bogen;13,50;16,07", 2)]
     [InlineData("Artikel;;Preise;\nNr;Text;netto;brutto\nA1;Rohr;12,50;14,88\nA2;Bogen;13,50;16,07", 2)]
+    [InlineData("Lieferant;Datum;\nFalkner;01.01.2027;\nGerät;Händler;Endkunde\nKugelhahn;12,50;15,90\nRohr;13,50;16,90", 3)]
     public void A_title_with_several_cells_is_no_header(string text, int expected) => Assert.Equal(expected, Make.Csv(text).HeaderRow);
+
+    /// <summary>The price of the dealer and the one of the shop rise from left to right like sizes, but they do so in every row.</summary>
+    [Theory]
+    [InlineData("Modell;S;M;L\nTyp 1;19,90;21,90;23,90\nTyp 2;29,90;31,90;33,90\nShirt;9,90;10,90;11,90", 1)]
+    [InlineData("Produkt;Händler;Endkunde\nTyp 1;8,50;12,90\nTyp 2;9,50;13,90\nTyp 3;10,50;15,90", 1)]
+    [InlineData("Produkt;Händler;Endkunde\nHantel 2 kg;9,90;14,90\nSpringseil;4,90;7,90\nGewicht 5 kg;13,90;21,90\nBalance-Board;5,90;8,90\nMatte;12,50;19,90", 1)]
+    [InlineData("Was;Klein;Mittel;Groß\nFarbe 1;5,00;9,00;15,00\nFarbe 2;6,00;10,00;16,00\nPinsel;2,00;3,00;4,00", 1)]
+    [InlineData("Modell 5;8,50;12,90\nModell 6;9,50;13,90\nModell 7;10,50;15,90", 0)]
+    [InlineData("Modell 1;5;7\nModell 2;3;9\nModell 3;4;4", 0)]
+    public void An_article_called_like_a_column_is_no_header(string text, int expected) => Assert.Equal(expected, Make.Csv(text).HeaderRow);
+
+    /// <summary>However many names the header of the next page or of another table has, the articles above it stay in the list.</summary>
+    [Theory]
+    [InlineData("Artikel;Bezeichnung;Preis\nKugelhahn 1/2;Messing;12,50\nRohr;Kupfer;13,50\nSeite 2;;\nArtikel;Bezeichnung;Preis;Einheit\nMuffe;Kupfer;14,50;Stk\nKappe 10 mm;Messing;15,50;Stk", 6)]
+    [InlineData("Artikel;Preis\nKugelhahn 1/2;12,50\nRohr;13,50\n\nArtikel;Preis;Bestand\nMuffe;14,50;5\nKappe 10 mm;15,50;6", 5)]
+    [InlineData("Nr;Preis\nA1;12,50\nA2;13,50\nA3;14,50\n\nNr;Text;Preis;Bestand;Einheit\nB1;Muffe;14,50;5;Stk\nB2;Kappe;15,50;6;Stk", 6)]
+    [InlineData("Art.-Nr.;Bezeichnung;Preis\n4711;Rohr;12,50\nRO-20;Rohr;13,50\nX;Rohr;14,50\nArt.-Nr.;Bezeichnung;Material;Preis\nBO90;Bogen;Messing;2,50\nKLEBER;Kleber;Kunststoff;4,50", 6)]
+    [InlineData("Nr;Text;Preis\nA1;Rohr;12,50\n\nArt.-Nr.;Bezeichnung;Listenpreis;Bestand;Einheit\nB1;Muffe;14,50;5;Stk\nB2;Kappe;15,50;6;Stk", 4)]
+    public void Another_header_further_down_takes_no_articles_away(string text, int rows)
+    {
+        using var table = Make.Csv(text);
+        Assert.Equal((1, rows), (table.HeaderRow, table.RowCount));
+    }
 
     [Theory]
     [InlineData("Nr;Text;Preis;Hinweis\nA1;Rohr;12,50\nA2;Bogen;13,50\nA3;Muffe;14,50;neu\nA4;Kappe;15,50;neu", ';')]

@@ -1,8 +1,8 @@
 namespace MatTransform.Engine.Reading;
 
 /// <summary>
-/// Finds the row with the names. Words that everybody writes above columns make a row the header, whatever stands below it. Without such a row each one is compared with
-/// the rows below it: a name is a word above numbers or above article numbers, a value looks like the values below it.
+/// Finds the row with the names. It goes down the first rows. A row has names when words stand above numbers or above article numbers, or when they are the words everybody
+/// writes above columns. As soon as a table stands below such a row, that one is the header: a later one belongs to the next page or to another table.
 /// </summary>
 internal sealed class HeaderFinder
 {
@@ -11,6 +11,11 @@ internal sealed class HeaderFinder
     private readonly List<RawRow> _rows;
     private readonly List<CellType[]> _types;
     private readonly int _width;
+
+    /// <summary>The best row so far, how many known names it has when it is a header by its words, and how many articles stand below it.</summary>
+    private int? _best;
+    private int _known;
+    private int _articles;
 
     private HeaderFinder(List<RawRow> rows)
     {
@@ -35,83 +40,153 @@ internal sealed class HeaderFinder
 
     /// <param name="rows">The first rows of the file that are not empty.</param>
     /// <returns>The number of the row, 0 when the file starts with data.</returns>
-    public static int Find(List<RawRow> rows)
-    {
-        var finder = new HeaderFinder(rows);
-        var row = finder.ByKnownNames() ?? finder.ByComparing();
-        return row is { } found ? rows[found].Number : 0;
-    }
+    public static int Find(List<RawRow> rows) => new HeaderFinder(rows).Find() is { } found ? rows[found].Number : 0;
 
-    /// <summary>The row with the most known names. When "Artikel | Preise" stands right above "Nr | netto", the lower one belongs to the values.</summary>
-    private int? ByKnownNames()
+    private int? Find()
     {
-        int? best = null;
-        var most = -1;
-        for (var i = 0; i < _rows.Count; i++)
+        var hasValues = false;
+        for (var i = 0; i < _rows.Count && _articles < 2; i++)
         {
-            var isBelow = best == i - 1;
-            if (IsHeader(i, isBelow, out var names) && (names > most || (names == most && isBelow)) && !HasArticlesAbove(i))
+            if (_best is { } above && IsMergedWith(above, i))
             {
-                (best, most) = (i, names);
+                _best = FillsEmptyNames(above, i) ? i : above;
+                continue;
             }
-        }
 
-        return best;
-    }
-
-    private int? ByComparing()
-    {
-        int? best = null;
-        for (var i = 0; i < _rows.Count; i++)
-        {
+            var known = KnownNamesIn(i);
             var verdict = Judge(i);
-            if (verdict == Verdict.Values)
+            var isBetter = _best is { } best ? IsBetter(i, known, verdict, best, hasValues)
+                : known > 0 ? !HasArticlesAbove(i)
+                : !hasValues && verdict is Verdict.Names or Verdict.Unclear;
+            if (isBetter)
             {
-                break;
+                (_best, _known, _articles) = (i, known, 0);
+                continue;
             }
 
-            // "Lieferant: | Falkner GmbH" may be wide enough for a narrow list, but the row with the names has more words
-            if (best is { } other ? verdict == Verdict.Names && Words(i) > Words(other) : verdict != Verdict.Narrow)
-            {
-                best = i;
-            }
+            hasValues |= verdict == Verdict.Values;
+            _articles += _best is { } header && IsArticleOf(header, i) ? 1 : 0;
         }
 
-        return best;
+        return _best;
     }
 
-    /// <param name="isBelow">The row right above it has known names, too.</param>
-    /// <param name="known">How many different known names stand in the row.</param>
-    private bool IsHeader(int row, bool isBelow, out int known)
+    /// <summary>
+    /// Whether a row takes the place of the best one above it. When there is a row with values between them, that one has to be the end of a title, "Falkner | 01.01.2027" below
+    /// "Lieferant | Datum": a title has no price, and its names do not come again.
+    /// </summary>
+    private bool IsBetter(int row, int known, Verdict verdict, int best, bool hasValues)
     {
-        var cells = Enumerable.Range(0, _types[row].Length).Where(i => _types[row][i] != CellType.Blank).ToList();
-        var names = cells.Where(i => _types[row][i] is CellType.Word or CellType.Code && KnownNames.Contains(Text(row, i))).ToList();
-        var numbers = cells.Where(i => _types[row][i] is CellType.Whole or CellType.Amount).ToList();
-        known = names.Select(i => Text(row, i)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if (_articles > 0)
+        {
+            return !Array.Exists(_rows[best].Cells, cell => ValueName.Of(cell.AsText()).IsPrice) && !HasAllNamesOf(best, row) && (known > _known || (verdict == Verdict.Names && Words(row) > Words(best)));
+        }
+
+        // "Artikel | Preise" right above "Nr | netto" only names groups of columns
+        var isBelow = best == row - 1;
+        return known > 0 || _known > 0
+            ? known > _known || (isBelow && (known == _known || (verdict == Verdict.Names && Words(row) >= Words(best) * 2)))
+            : !hasValues && verdict == Verdict.Names && Words(row) > Words(best);
+    }
+
+    /// <summary>
+    /// Below known names every row is an article that fills most of the columns. Other names may be a title with several cells, so there a row has to look like the ones below it,
+    /// and a column without a name speaks against them.
+    /// </summary>
+    private bool IsArticleOf(int header, int row) => _known > 0
+        ? Filled(row) * 10 >= Filled(header) * 6
+        : Filled(header) >= _width && Filled(row) * 10 >= _width * 6 && HasCellLikeBelow(row);
+
+    /// <summary>A cell of the header that is merged over two rows: both of them belong to it.</summary>
+    private bool IsMergedWith(int header, int row) => _rows[row].FromAbove?.Values.Contains(_rows[header].Number) == true;
+
+    /// <summary>S, M and L below a "Preis" that is merged across: here the lower row has the names. With a unit below each name it has not.</summary>
+    private bool FillsEmptyNames(int header, int row) => Enumerable.Range(0, _types[row].Length).Any(i =>
+        _types[row][i] != CellType.Blank && !_rows[row].FromAbove!.ContainsKey(i) && !KnownNames.IsUnit(Text(row, i)) && (i >= _types[header].Length || _types[header][i] == CellType.Blank));
+
+    private bool HasAllNamesOf(int header, int row)
+    {
+        var names = _rows[row].Cells.Select(cell => cell.AsText().Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return _rows[header].Cells.All(cell => cell.IsBlank || names.Contains(cell.AsText().Trim()));
+    }
+
+    /// <summary>How many different known names stand in the row, 0 when its words do not make it a header.</summary>
+    private int KnownNamesIn(int row)
+    {
+        var types = _types[row];
+        var cells = Enumerable.Range(0, types.Length).Where(i => types[i] != CellType.Blank).ToList();
+        var names = cells.FindAll(i => types[i] is CellType.Word or CellType.Code && KnownNames.Contains(Text(row, i)));
+        var numbers = cells.FindAll(i => types[i] is CellType.Whole or CellType.Amount);
+        var known = names.Select(i => Text(row, i)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
         // nothing in the corner of a table: such a row has no article number
         var hasCorner = cells[0] > 0 && _types.Skip(row + 1).Any(below => below[0] != CellType.Blank);
+        var beginsLikeArticle = !hasCorner && !names.Contains(cells[0]) && Likeness(row, row) > 1;
+        if (types.Contains(CellType.LongNumber) || beginsLikeArticle)
+        {
+            return 0;
+        }
 
-        // sizes and quantities rise; any other price or number is one of an article, unless the row has nothing but names and whole numbers: Nr | Text | 2027 | 2026
-        var rises = Rises(row, numbers);
-        var isArticle = _types[row].Contains(CellType.LongNumber) || (!hasCorner && !names.Contains(cells[0]) && Likeness(row, row) > 1)
-            || !(numbers.Count == 0 || rises || (names.Count + numbers.Count == cells.Count && names.Count > 1 && !_types[row].Contains(CellType.Amount)));
+        // with numbers and nothing below them it is an article as well
+        var hasOnlyBoth = names.Count + numbers.Count == cells.Count;
+        var areYears = hasOnlyBoth && known > 1 && numbers.TrueForAll(i => types[i] == CellType.Whole);
+        if (numbers.Count > 0 && (row == _rows.Count - 1 || !(areYears || AreSizes(row, numbers, isFirst: true))))
+        {
+            return 0;
+        }
 
-        // Modell | 36 | 38 | 40, also with nothing in the corner
-        var isSizes = rises && names.Count + numbers.Count == cells.Count && (names.Count > 0 || hasCorner);
-        return !isArticle && (known > 2 || (known == 2 && (isBelow || Words(row) <= 4)) || isSizes);
+        // Modell | 36 | 38 | 40, also with nothing in the corner. "Typ 1 | 36 | 38" is an article.
+        var isOneName = names.Count == 1 ? !Text(row, names[0]).Any(char.IsAsciiDigit) : names.Count == 0 && hasCorner;
+        return known > 2 || (known == 2 && (Words(row) <= 4 || _best == row - 1)) ? known
+            : hasOnlyBoth && isOneName && AreSizes(row, numbers, isFirst: _best is null) ? 1
+            : 0;
     }
 
-    /// <summary>A header with articles above it is only the repeated one of the next page. A line or two of a title look like articles when those begin with a word.</summary>
-    private bool HasArticlesAbove(int row) =>
-        Enumerable.Range(0, row).Where(above => Filled(above) * 10 >= _width * 6 && Judge(above) == Verdict.Values).Sum(above => Likeness(above, row)) > 1;
+    /// <summary>
+    /// Sizes and quantities rise: 36 | 38 | 40, or 1,00 | 10,00 | 50,00. The dealer's price and the one of the shop rise as well, but then they do so in every row.
+    /// </summary>
+    /// <param name="isFirst">No other row can be the header, so whole numbers are enough.</param>
+    private bool AreSizes(int row, List<int> columns, bool isFirst) =>
+        Rises(row, columns, orStays: false) && ((isFirst && columns.TrueForAll(i => _types[row][i] == CellType.Whole)) || !RowsBelowRise(row, columns));
 
-    /// <summary>How much the first cell of a row looks like the cells below another one: 2 for A4711 and A4712 or for two numbers, 1 for two words, which proves little.</summary>
+    private bool RowsBelowRise(int row, List<int> columns)
+    {
+        var below = Enumerable.Range(row + 1, Math.Min(_rows.Count - 1 - row, RowsBelow)).Where(i => columns.TrueForAll(column => NumberAt(i, column) is not null)).ToList();
+        return below.TrueForAll(i => Rises(i, columns, orStays: true));
+    }
+
+    private bool Rises(int row, List<int> columns, bool orStays)
+    {
+        var numbers = columns.ConvertAll(i => NumberAt(row, i) ?? 0);
+        return numbers.Count > 1 && numbers.Zip(numbers.Skip(1), (left, right) => left < right || (orStays && left == right)).All(rises => rises);
+    }
+
+    private decimal? NumberAt(int row, int column) =>
+        column < _types[row].Length && _types[row][column] is CellType.Whole or CellType.Amount ? Rules.Comparer.AmountOf(_rows[row].Cells[column], style: null)?.Number : null;
+
+    /// <summary>The file starts without names, and this is only the header of the next page. A line or two of a title look like articles when those begin with a word.</summary>
+    private bool HasArticlesAbove(int row) =>
+        Enumerable.Range(0, row).Where(above => Filled(above) * 10 >= _width * 6 && HasCellLikeBelow(above)).Sum(above => Likeness(above, row)) > 1;
+
+    /// <summary>
+    /// How much the first cell of a row looks like the cells below another one: 2 for A4711 and A4712 or for two numbers, 1 for two words, which proves little, and also when these
+    /// cells have nothing in common.
+    /// </summary>
     private int Likeness(int row, int above)
     {
         var column = Array.FindIndex(_types[row], type => type != CellType.Blank);
         var last = Math.Min(_rows.Count - 1, above + RowsBelow);
-        return column >= 0 && last > above && Below(above, last, column) is { } below && LooksLike(row, column, below) ? below.Type == CellType.Word ? 1 : 2 : 0;
+        return column < 0 || last <= above ? 0
+            : Below(above, last, column) is not { } below ? 1
+            : !LooksLike(row, column, below) ? 0
+            : below.Type == CellType.Word ? 1 : 2;
+    }
+
+    /// <summary>A number, a date or a code looks like the ones below it. Words prove nothing.</summary>
+    private bool HasCellLikeBelow(int row)
+    {
+        var last = Math.Min(_rows.Count - 1, row + RowsBelow);
+        return Enumerable.Range(0, _types[row].Length).Any(i => _types[row][i] is not (CellType.Blank or CellType.Word) && Below(row, last, i) is { } below && LooksLike(row, i, below));
     }
 
     private Verdict Judge(int row)
@@ -166,7 +241,7 @@ internal sealed class HeaderFinder
         return values > 0 ? Verdict.Values
             : strange > 0 ? Verdict.Narrow
             : names > 0 ? Verdict.Names
-            : perhapsValues > 0 && !Rises(row, [.. Enumerable.Range(0, types.Length).Where(i => types[i] == CellType.Whole)]) ? Verdict.Values
+            : perhapsValues > 0 && !Rises(row, [.. Enumerable.Range(0, types.Length).Where(i => types[i] == CellType.Whole)], orStays: false) ? Verdict.Values
             : Verdict.Unclear;
     }
 
@@ -203,13 +278,6 @@ internal sealed class HeaderFinder
         CellType.Whole => below.Type is CellType.Whole or CellType.LongNumber,
         var type => below.Type == type,
     };
-
-    /// <summary>36 | 38 | 40, or 0,5 | 1,0 | 2,5: at least two numbers, each bigger than the one before.</summary>
-    private bool Rises(int row, List<int> cells)
-    {
-        var numbers = cells.ConvertAll(i => Rules.Comparer.AmountOf(_rows[row].Cells[i], style: null)?.Number ?? 0);
-        return numbers.Count > 1 && numbers.Zip(numbers.Skip(1), (left, right) => left < right).All(rises => rises);
-    }
 
     private string Text(int row, int column) => _rows[row].Cells[column].AsText().Trim();
 

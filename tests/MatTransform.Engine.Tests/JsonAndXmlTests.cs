@@ -185,7 +185,30 @@ public sealed class JsonAndXmlTests
     [InlineData("""{"page":1,"total":1,"currency":"EUR","products":[{"sku":"A1","price":5}]}""", "products")]
     [InlineData("""{"id":7,"name":"Falkner","products":[{"name":"Pumpe","price":5},{"name":"Rohr","price":6}]}""", "products")]
     [InlineData("""{"code":200,"message":"ok","data":[{"name":"Pumpe","text":"x"},{"name":"Rohr","text":"y"}]}""", "data")]
-    public void What_stands_around_the_list_is_no_article(string json, string expected) => Assert.Equal(expected, Make.Json(json).List);
+    [InlineData("""{"code":200,"message":"ok","data":[{"id":1,"title":"Pumpe","price":5},{"id":2,"title":"Rohr","price":6}]}""", "data")]
+    [InlineData("""{"supplier":{"code":"T1","name":"Tannhof"},"products":[{"id":1,"title":"Pumpe","price":5},{"id":2,"title":"Rohr","price":6}]}""", "products")]
+    [InlineData("""{"currency_code":"EUR","shop":{"vat_number":"1"},"dishes":[{"name":"Suppe","price":5},{"name":"Salat","price":6}]}""", "dishes")]
+    [InlineData("""<catalog number="2027-1"><product id="1"><name>Pumpe</name><price>5</price></product><product id="2"><name>Rohr</name><price>6</price></product></catalog>""", "catalog/product")]
+    [InlineData("<l><nummer>7</nummer><position><name>Pumpe</name><preis>5</preis></position><position><name>Rohr</name><preis>6</preis></position></l>", "l/position")]
+    public void What_stands_around_the_list_is_no_article(string text, string expected) => Assert.Equal(expected, (text[0] == '<' ? Make.Xml(text) : Make.Json(text)).List);
+
+    /// <summary>The same article in two groups, stores or price lists is ordinary, and so is a single one in a group.</summary>
+    [Theory]
+    [InlineData("""{"groups":[{"nr":"10","name":"Neu","articles":[{"nr":"A1","name":"Pumpe","price":5},{"nr":"A2","name":"Rohr","price":6}]},{"nr":"20","name":"Sale","articles":[{"nr":"A1","name":"Pumpe","price":5},{"nr":"A2","name":"Rohr","price":6}]}]}""", "groups/articles")]
+    [InlineData("""{"stores":[{"code":"N","items":[{"id":1,"price":5},{"id":2,"price":6}]},{"code":"S","items":[{"id":1,"price":5},{"id":2,"price":6}]}]}""", "stores/items")]
+    [InlineData("""{"categories":[{"code":"A","products":[{"id":1,"title":"Pumpe","price":5},{"id":2,"title":"Rohr","price":6}]},{"code":"B","products":[{"id":3,"title":"Muffe","price":7}]}]}""", "categories/products")]
+    [InlineData("""{"menu":[{"nr":1,"name":"Suppen","dishes":[{"name":"Linsen","price":5},{"name":"Tomate","price":6}]},{"nr":2,"name":"Salate","dishes":[{"name":"Gurke","price":4}]}]}""", "menu/dishes")]
+    [InlineData("""{"priceLists":[{"id":"A","prices":[{"sku":"A1","price":5},{"sku":"A2","price":6}]},{"id":"B","prices":[{"sku":"A1","price":7},{"sku":"A2","price":8}]}]}""", "priceLists/prices")]
+    [InlineData("<l><gruppen><gruppe><nr>10</nr><name>Pumpen</name><artikel><artikelnr>A1</artikelnr><name>Pumpe</name><preis>5</preis></artikel></gruppe></gruppen></l>", "l/gruppen/gruppe/artikel")]
+    [InlineData("""<l><gruppe nr="10"><artikel nr="A1"><preis>5</preis></artikel><artikel nr="A2"><preis>6</preis></artikel></gruppe><gruppe nr="20"><artikel nr="A1"><preis>5</preis></artikel><artikel nr="A2"><preis>6</preis></artikel></gruppe></l>""", "l/gruppe/artikel")]
+    public void Articles_may_come_again_in_the_next_group(string text, string expected) => Assert.Equal(expected, (text[0] == '<' ? Make.Xml(text) : Make.Json(text)).List);
+
+    /// <summary>With a single article nothing repeats, so the numbers of its prices look like numbers of articles.</summary>
+    [Theory]
+    [InlineData("""{"items":[{"sku":"A1","name":"Pumpe","prices":[{"customerGroupCode":"B2B","price":5},{"customerGroupCode":"B2C","price":6}]}]}""", "items")]
+    [InlineData("""{"products":[{"sku":"A1","stock":[{"warehouse_code":"N","price":5},{"warehouse_code":"S","price":6}]}]}""", "products")]
+    [InlineData("<l><artikel><nr>4711</nr><name>Pumpe</name><staffel><nr>1</nr><preis>5</preis></staffel><staffel><nr>10</nr><preis>4</preis></staffel></artikel></l>", "l/artikel")]
+    public void The_prices_of_a_single_article_are_no_articles(string text, string expected) => Assert.Equal(expected, (text[0] == '<' ? Make.Xml(text) : Make.Json(text)).List);
 
     [Fact]
     public void Thousands_of_articles_in_one_category_are_no_columns()

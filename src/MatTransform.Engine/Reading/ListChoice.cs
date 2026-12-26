@@ -3,22 +3,12 @@ namespace MatTransform.Engine.Reading;
 /// <summary>
 /// Which list holds the articles. Lists inside of lists are the hard part: tiers, variants and pictures belong to an article, but articles also belong to a category.
 /// An article has a price and says which one it is. So an entry with both of them keeps everything inside of it, and one without a price gives way to the articles in it.
-/// A wrong choice is not lost, because the user sees all lists and can take another one.
+/// The user sees all lists and can take another one while making a profile, but a stored profile runs with nobody looking: it should name its list.
 /// </summary>
 internal static class ListChoice
 {
     /// <summary>An article has fewer tiers than this, a category most often more articles.</summary>
     private const int ManyInOne = 50;
-
-    /// <summary>How well an entry says which one it is.</summary>
-    private enum Identity
-    {
-        None,
-
-        /// <summary>A name, or a number that other entries have as well.</summary>
-        Name,
-        Number,
-    }
 
     /// <summary>The list with the articles, or the only article of the file. Null when there is neither.</summary>
     public static ListNode? Best(ListNode root)
@@ -69,7 +59,7 @@ internal static class ListChoice
         {
             // two of them beside each other are parts of something
             article.Node.IsArticle = articles.Count == 1;
-            if (articles.Count == 1 && article.TakesPlaceOf(entry))
+            if (articles.Count == 1 && !entry.IsArticle && !article.IsPartOf(entry))
             {
                 entry.Lists.Add(article.Best!);
             }
@@ -88,19 +78,20 @@ internal static class ListChoice
     /// <summary>What the entries of a list, or a single object, are made of. Objects inside of them count as if their values were their own.</summary>
     private sealed class Entry(ListNode node)
     {
+        /// <summary>The numbers and names among the values.</summary>
+        private readonly List<ListNode> _labels = [];
         private int _values;
         private bool _hasPrice;
         private bool _hasAmount;
-        private Identity _identity;
 
         public ListNode Node { get; } = node;
 
         /// <summary>The lists inside, each of them already compared with the lists inside of itself, and an article that stands alone.</summary>
         public List<Entry> Lists { get; } = [];
 
-        public bool HasIdentity => _identity > Identity.None;
+        public bool HasIdentity => _labels.Count > 0;
 
-        public bool HasNumber => _identity == Identity.Number;
+        public bool HasNumber => _labels.Exists(label => label.HasNumbersOfItsOwn);
 
         public bool IsArticle => _hasPrice && HasIdentity;
 
@@ -109,19 +100,25 @@ internal static class ListChoice
         {
             get
             {
-                var inner = Lists.MaxBy(list => (list.IsArticle, list.HasNumber, (long)list.Node.Rows * Math.Max(1, list._values)));
+                var inner = Lists.MaxBy(list => (list.IsArticle, list.Node.Meaning.IsArticles, list.HasNumber, (long)list.Node.Rows * Math.Max(1, list._values)));
                 return !Node.IsList && !IsArticle ? inner : inner is not null && inner.TakesPlaceOf(this) ? inner : this;
             }
         }
 
         private bool HoldsPrice => _hasPrice || (_hasAmount && Node.Meaning.IsPrice);
 
+        /// <summary>Nothing but an article has such a name or such a number.</summary>
+        private bool IsSurelyArticle => (Node.IsList && Node.Meaning.IsArticles) || _labels.Exists(label => label.Meaning.IsArticleNumber);
+
         public void TakeValue(ListNode value)
         {
             _values++;
             _hasAmount |= value.HasAmounts && !value.Meaning.IsNoPrice;
             _hasPrice |= value.HasAmounts && value.Meaning.IsPrice;
-            Identify(value.HasNumbersOfItsOwn ? Identity.Number : value.HasText && value.Meaning.IsLabel ? Identity.Name : Identity.None);
+            if (value.HasText && value.Meaning.IsLabel)
+            {
+                _labels.Add(value);
+            }
         }
 
         public void TakeValues(Entry wrapper)
@@ -129,15 +126,13 @@ internal static class ListChoice
             _values += wrapper._values;
             _hasAmount |= wrapper._hasAmount && !wrapper.Node.Meaning.IsNoPrice;
             _hasPrice |= wrapper.HoldsPrice && !wrapper.Node.Meaning.IsNoPrice;
-            Identify(wrapper._identity);
+            _labels.AddRange(wrapper._labels);
         }
 
-        /// <summary>Tiers have a price and nothing that says which article it is, so it is the price of this entry.</summary>
+        /// <summary>The price of its tiers is the price of this entry.</summary>
         public void TakeList(Entry list)
         {
-            var areTiers = list.HoldsPrice && !list.HasNumber && !IsFullOf(list)
-                && (HasNumber || (HasIdentity && list.Node.Meaning.IsPrice));
-            if (areTiers)
+            if (list.HoldsPrice && HasIdentity && !IsFullOf(list) && list.IsPartOf(this))
             {
                 _hasPrice = true;
             }
@@ -148,20 +143,49 @@ internal static class ListChoice
         }
 
         /// <summary>
-        /// An article never gives way. Else the better number or name wins, and to be a list, or a long one, counts as much as the step from a name to a number.
-        /// Without a price only numbers of its own or its length make a list more than the pictures of something.
+        /// Tiers, and prices for groups of customers, have a price and nothing that says which article it is. What counts is each entry around them: the same articles may well come
+        /// again in the next store. Lists called tiers or prices, and the parts of what is surely an article, need a clear number to be articles themselves.
+        /// </summary>
+        public bool IsPartOf(Entry outer)
+        {
+            if (!outer.HasIdentity || Node.Parent is not { } around)
+            {
+                return false;
+            }
+
+            if (Node.Meaning.IsTiers)
+            {
+                return !_labels.Exists(label => label.Meaning.IsArticleNumber && label.DiffersInside(around) == true);
+            }
+
+            var isCalledSo = Node.Meaning.IsArticles;
+            var different = _labels.FindAll(label => label.DiffersInside(around) ?? (isCalledSo || label.Meaning.IsArticleNumber || !label.ComesAgain));
+            if (outer.IsSurelyArticle && !isCalledSo)
+            {
+                return !different.Exists(label => label.Meaning.IsArticleNumber || label.HasNumbersOfItsOwn);
+            }
+
+            // a single object needs more than one name, because it differs from nothing
+            return different.Count < (Node.IsList || isCalledSo || different.Exists(label => label.Meaning.IsArticleNumber) ? 1 : 2);
+        }
+
+        /// <summary>
+        /// An article never gives way, and an entry without a price always gives way to the articles in it. Else the better number or name wins, and to be a list, or a long one,
+        /// counts as much as the step from a name to a number. Without a price only numbers of its own, its length or its name make a list more than the pictures of something.
         /// </summary>
         public bool TakesPlaceOf(Entry outer)
         {
+            if (outer.IsArticle || IsArticle)
+            {
+                return !outer.IsArticle;
+            }
+
             var isFull = outer.IsFullOf(this);
-            var (own, other) = (Standing + (isFull ? 1 : 0), outer.Standing);
-            return !outer.IsArticle && (IsArticle ? own >= other : own > other && (isFull || HasNumber));
+            return (Standing + (isFull ? 1 : 0) > outer.Standing && (isFull || HasNumber)) || (HasIdentity && Node.Meaning.IsArticles && !outer.IsSurelyArticle);
         }
 
-        private int Standing => (int)_identity + (Node.IsList ? 1 : 0);
+        private int Standing => (HasNumber ? 2 : HasIdentity ? 1 : 0) + (Node.IsList ? 1 : 0);
 
         private bool IsFullOf(Entry list) => list.Node.Rows / Math.Max(1, Node.Rows) >= ManyInOne;
-
-        private void Identify(Identity identity) => _identity = identity > _identity ? identity : _identity;
     }
 }

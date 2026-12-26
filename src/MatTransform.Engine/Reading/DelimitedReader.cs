@@ -14,6 +14,9 @@ internal sealed partial class DelimitedReader : RawReader
     private readonly Stream _stream;
     private readonly Encoding _encoding;
     private readonly bool _saysDelimiter;
+
+    /// <summary>Every line is one cell in quotes and only inside of it a row.</summary>
+    private readonly bool _isWrapped;
     private readonly RowShape? _shape;
 
     public DelimitedReader(Stream stream, ReadOptions options)
@@ -25,6 +28,7 @@ internal sealed partial class DelimitedReader : RawReader
         _encoding = TextDecoding.Get(Encoding);
 
         var first = Lines().FirstOrDefault();
+        _isWrapped = IsWrapped([.. Lines().Where(line => line.Length > 0).Take(LinesToLookAt)]);
 
         // a line "sep=;" tells Excel the delimiter and is no data
         _saysDelimiter = first is { Length: 5 } && first.StartsWith("sep=", StringComparison.OrdinalIgnoreCase);
@@ -54,7 +58,7 @@ internal sealed partial class DelimitedReader : RawReader
             {
                 pieces.Add(row);
                 together = [.. together[..^1], $"{together[^1]}\n{cells[0]}", .. cells[1..]];
-                if (together.Count == _shape.Cells)
+                if (_shape.IsWhole(together, pieces[0].Cells.Length))
                 {
                     yield return new RawRow(pieces[0].Number, together.ConvertAll(Value.Of).ToArray()) { IsJoined = true };
                     pieces.Clear();
@@ -91,6 +95,18 @@ internal sealed partial class DelimitedReader : RawReader
     /// </summary>
     private List<string> Unwrapped(List<string> cells) =>
         cells is [var only] && _shape is not null && only.Contains(Delimiter) && DelimitedParser.Read(only.Split('\n'), Delimiter).ToList() is [var inner] && inner.Count == _shape.Cells ? inner : cells;
+
+    /// <summary>
+    /// When Excel did the same with all lines, the header among them, nothing else tells how many cells there are. The lines inside of the quotes have to be cut alike; in a list with
+    /// one column of sentences like "Rohr, lang" they are not, or a blank follows the comma.
+    /// </summary>
+    private static bool IsWrapped(List<string> lines) => lines.Count > 1 && lines.TrueForAll(line => WholeCell().IsMatch(line)) && Array.Exists(Candidates, delimiter =>
+    {
+        var rows = DelimitedParser.Read(lines.ConvertAll(Unquoted), delimiter).ToList();
+        return rows[0].Count > 1 && rows.TrueForAll(cells => cells.Count == rows[0].Count && !cells.Exists(cell => cell.StartsWith(' ')));
+    });
+
+    private static string Unquoted(string line) => line[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
 
     /// <summary>The line begins with words, as the rest of a text does, and not with something that could be the number of another article.</summary>
     private bool GoesOn(string cell) => !string.IsNullOrWhiteSpace(cell) && !_shape!.IsArticle(cell) && (CellTypes.Of(Value.Of(cell)) == CellType.Word || cell.Trim().Contains(' '));
@@ -173,9 +189,12 @@ internal sealed partial class DelimitedReader : RawReader
         using var reader = TextDecoding.Open(_stream, _encoding);
         while (reader.ReadLine()?.TrimStart('\uFEFF') is { } line && !(line == "\u001A" && reader.Peek() < 0))
         {
-            yield return line;
+            yield return _isWrapped && WholeCell().IsMatch(line) ? Unquoted(line) : line;
         }
     }
+
+    [GeneratedRegex("^\"(?:[^\"]|\"\")*\"$", RegexOptions.CultureInvariant)]
+    private static partial Regex WholeCell();
 
     [GeneratedRegex("&(#?\\w+);", RegexOptions.CultureInvariant)]
     private static partial Regex Entity();

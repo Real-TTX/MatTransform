@@ -44,7 +44,8 @@ internal sealed class RowShape
         // the first one is most likely the header
         var below = rows.Skip(1).Where(row => row.Count > 1).ToList();
         var first = FirstCell.Of([.. below.Select(row => row[0].Trim()).Where(cell => !IsLong(cell))]);
-        var numbers = Enumerable.Range(0, cells).Where(i => i > 0 || first is null).Where(i => below.Count > 0 && below.Count(row => i < row.Count && CellTypes.IsNumber(row[i])) * 10 >= below.Count * 6).ToArray();
+        var whole = below.FindAll(row => row.Count == cells);
+        var numbers = Enumerable.Range(0, cells).Where(i => (i > 0 || first is null) && whole.Count > 0 && whole.Count(row => CellTypes.IsNumber(row[i])) * 10 >= whole.Count * 6).ToArray();
         return new RowShape(delimiter, cells, numbers, first);
 
         static bool IsLong(string cell) => cell.Contains('\n', StringComparison.Ordinal);
@@ -59,16 +60,23 @@ internal sealed class RowShape
         var cells = line.Split(_delimiter);
         return _first is { } first
             ? IsComplete(line) && first.Fits(Bare(cells[0]))
-            : cells.Length == Cells && Array.TrueForAll(_numbers, i => Bare(cells[i]) is var cell && (cell.Length == 0 || CellTypes.IsNumber(cell) || CellTypes.IsInsteadOfPrice(cell)));
+            : cells.Length == Cells && Array.TrueForAll(_numbers, i => IsNumberOrNone(Bare(cells[i])));
     }
 
     /// <summary>The cell is an article number like the others.</summary>
     public bool IsArticle(string cell) => _first is { } first && first.Fits(cell.Trim());
 
+    /// <summary>A row that was put together from pieces is one when the numbers behind its first piece stand where the others have them, and no text does.</summary>
+    /// <param name="first">The number of cells in the first piece.</param>
+    public bool IsWhole(List<string> cells, int first) =>
+        cells.Count == Cells && _numbers.Any(i => i >= first && CellTypes.IsNumber(cells[i])) && Array.TrueForAll(_numbers, i => IsNumberOrNone(cells[i].Trim()));
+
     /// <summary>The better of two ways to cut a line has numbers where the others have them, then the usual number of cells.</summary>
     public bool FitsBetter(string[] cells, string[] than) => (HoldsNumbers(cells), cells.Length == Cells).CompareTo((HoldsNumbers(than), than.Length == Cells)) > 0;
 
     private int HoldsNumbers(string[] cells) => _numbers.Count(i => i < cells.Length && CellTypes.IsNumber(Bare(cells[i])));
+
+    private static bool IsNumberOrNone(string cell) => cell.Length == 0 || CellTypes.IsNumber(cell) || CellTypes.IsInsteadOfPrice(cell);
 
     private static string Bare(string cell) => cell.Trim(' ', '"', '=');
 

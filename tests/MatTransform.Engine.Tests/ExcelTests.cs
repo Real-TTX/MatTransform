@@ -197,6 +197,20 @@ public sealed class ExcelTests
         Assert.Empty(Make.Run(groups).Codes());
     }
 
+    /// <summary>The number of an article may stand below "Artikel", and not every number is the one of an article.</summary>
+    [Theory]
+    [InlineData("Artikel", "Text", "A1", "aus Messing", true)]
+    [InlineData("Kürzel", "Text", "A1", "aus Messing", true)]
+    [InlineData("WG-Nr.", "Artikel", "10", "S2", false)]
+    [InlineData("Lieferanten-Nr.", "Modell", "70001", "X2", false)]
+    [InlineData("Zolltarifnummer", "Produkt", "84818081", "Hahn DN20", false)]
+    [InlineData("Artikel", "Farbe", "Shirt", "blau", false)]
+    public void Only_the_number_of_the_article_is_a_repeated_one(string merged, string beside, string above, string text, bool isRepeated)
+    {
+        using var table = Make.Sheet([[merged, beside, "Preis"], [above, "S1", 12.5], [null, text, 13.5]], Merged("A2:A3"));
+        Assert.Equal(isRepeated ? [ProblemCode.RepeatedNumber] : [], Make.Run(table).Codes());
+    }
+
     [Fact]
     public void A_price_merged_across_columns_is_named()
     {
@@ -220,6 +234,36 @@ public sealed class ExcelTests
         Assert.Equal(1, table.HeaderRow);
         Assert.Equal(lines, table.Lines());
         Assert.Equal(lines.Length, table.RowCount);
+    }
+
+    [Theory]
+    [InlineData("S", "M", "L")]
+    [InlineData("ab 1", "ab 10", "ab 100")]
+    [InlineData("36", "38", "40")]
+    [InlineData("EK", "VK", "UVP")]
+    public void Names_below_a_merged_heading_are_the_names(string first, string second, string third)
+    {
+        object?[][] rows = [["Artikelnummer", "Modell", "Preis"], [null, null, first, second, third], ["A1", "Shirt", 19.9, 19.9, 21.9], ["A2", "Hose", 49.9, 49.9, 54.9]];
+        using var table = Make.Sheet(rows, Merged("A1:A2", "B1:B2", "C1:E1"));
+        Assert.Equal(["Artikelnummer", "Modell", first, second, third], table.Names());
+        Assert.Equal(["A1|Shirt|19.9|19.9|21.9", "A2|Hose|49.9|49.9|54.9"], table.Lines());
+
+        // with the units in a third row
+        using var units = Make.Sheet([rows[0], rows[1], [null, null, "€", "€", "€"], .. rows[2..]], Merged("A1:A3", "B1:B3", "C1:E1"));
+        Assert.Equal(table.Names(), units.Names());
+        Assert.Equal(table.Lines(), units.Lines());
+    }
+
+    [Fact]
+    public void A_word_below_a_name_belongs_to_it()
+    {
+        using var table = Make.Sheet([["Nr", "Preis", "Preis", "Gewicht"], [null, "netto", "brutto", "kg"], ["A1", 10, 11.9, 1.5]], Merged("A1:A2"));
+        Assert.Equal(["Nr", "Preis netto", "Preis brutto", "Gewicht"], table.Names());
+        Assert.Equal(["A1|10|11.9|1.5"], table.Lines());
+
+        // also when the first row is chosen by hand and shorter than the second one
+        var file = Make.Excel(Merged("A1:A2"), ("a", false, [["Nr", "Preis"], [null, "EK", "VK"], ["A1", 10, 11.9]]));
+        Assert.Equal(["Nr", "Preis EK", "VK"], Make.File(file, "list.xlsx", new ReadOptions { HeaderRow = 1 }).Names());
     }
 
     [Fact]

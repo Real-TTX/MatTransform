@@ -37,9 +37,10 @@ public sealed class SourceTable : IDisposable
     private readonly RawReader _reader;
     private readonly int[] _places;
 
-    /// <summary>The places of the columns with a name, and of those with the number of the article or another code.</summary>
+    /// <summary>The places of the columns with a name, of those that say which article it is, and of those among them that say it with a number.</summary>
     private readonly HashSet<int> _named;
-    private readonly HashSet<int> _codes;
+    private readonly HashSet<int> _articles;
+    private readonly HashSet<int> _numbers;
 
     /// <summary>Only for CSV, null for all others.</summary>
     private readonly RowLengths? _lengths;
@@ -81,8 +82,7 @@ public sealed class SourceTable : IDisposable
             }
 
             HeaderRow = reader.Names is not null ? 0 : header ?? HeaderFinder.Find(start);
-            var mayCutPrices = Delimiter == ',' && options.Delimiter is null;
-            var lengths = kind == FileKind.Delimited && HeaderRow == 0 ? new RowLengths(0, mayCutPrices) : null;
+            var lengths = HeaderRow == 0 ? LengthsBelow([]) : null;
             var headerSeen = HeaderRow == 0;
             foreach (var row in start)
             {
@@ -102,23 +102,31 @@ public sealed class SourceTable : IDisposable
             lengths?.Decide();
             _lengths = lengths;
 
-            void Take(RawRow row)
+            RowLengths? LengthsBelow(Value[] header) =>
+                kind == FileKind.Delimited ? new RowLengths(header.Length, Delimiter == ',' && options.Delimiter is null ? new CutPrices(header) : null) : null;
+
+            void Take(RawRow raw)
             {
-                row = WithoutHeader(row);
-                if (row.Cells.Length > MostColumns)
+                if (raw.Cells.Length > MostColumns)
                 {
                     throw new ReadException(ReadProblem.TooWide, reader.List);
                 }
 
-                while (scouts.Count < row.Cells.Length)
+                while (scouts.Count < raw.Cells.Length)
                 {
                     scouts.Add(new ColumnScout());
+                }
+
+                var row = WithoutHeader(raw);
+                foreach (var (i, word) in WordsForHeader(raw, row))
+                {
+                    scouts[i].Header = $"{scouts[i].Header} {word}".Trim();
                 }
 
                 if (row.Number == HeaderRow)
                 {
                     headerSeen = true;
-                    lengths = kind == FileKind.Delimited ? new RowLengths(row.Cells.Length, mayCutPrices) : null;
+                    lengths = LengthsBelow(row.Cells);
                     for (var i = 0; i < row.Cells.Length; i++)
                     {
                         scouts[i].Header = OneLine(row.Cells[i].AsText());
@@ -150,7 +158,8 @@ public sealed class SourceTable : IDisposable
         Start = show;
         UsualNumbers = kind is FileKind.Json or FileKind.Xml ? NumberStyle.English : NumberStyle.German;
         _named = [.. Enumerable.Range(0, scouts.Count).Where(i => scouts[i].Header.Length > 0)];
-        _codes = [.. _named.Where(i => scouts[i].HoldsCodes)];
+        _numbers = [.. _named.Where(i => ValueName.Of(scouts[i].Header).IsNumber)];
+        _articles = [.. _numbers, .. _named.Where(i => ValueName.Of(scouts[i].Header).IsArticles)];
         (Columns, _places) = Name(scouts, noHeader: HeaderRow == 0 && reader.Names is null, UsualNumbers);
     }
 
@@ -246,15 +255,34 @@ public sealed class SourceTable : IDisposable
             {
                 TooManyCells = _lengths?.IsTooLong(row) == true,
                 TooFewCells = _lengths?.IsTooShort(row) == true,
-                RepeatedNumber = row.FromAbove is not null && _codes.Where(IsFilled).ToList() is { Count: > 0 } codes && codes.TrueForAll(row.FromAbove.ContainsKey),
-                MergedAcross = row.CoveredByNumber?.Any(i => _named.Contains(i) && !IsFilled(i)) == true,
+                RepeatedNumber = HasRepeatedNumber(row),
+                MergedAcross = row.CoveredByNumber?.Any(i => _named.Contains(i) && !IsFilled(row, i)) == true,
             };
-
-            bool IsFilled(int i) => i < row.Cells.Length && !row.Cells[i].IsBlank;
         }
     }
 
-    /// <summary>Names merged over two rows come down into the lower one, "Nr | € | kg". They are no values there, and with nothing but words beside them the row belongs to the header.</summary>
+    /// <summary>
+    /// The number of a group or of a supplier is no reason, because it stands for many articles, and neither is a name: "Shirt" stands above its sizes. When no name says where the
+    /// number of the article is, a code in the first column is one.
+    /// </summary>
+    private bool HasRepeatedNumber(RawRow row)
+    {
+        if (row.FromAbove is null)
+        {
+            return false;
+        }
+
+        var articles = _articles.Where(i => IsFilled(row, i)).ToList();
+        return articles.Count > 0 ? articles.TrueForAll(row.FromAbove.ContainsKey) && articles.Exists(i => _numbers.Contains(i) || CellTypes.CouldBeArticle(row.Cells[i].AsText()))
+            : _articles.Count == 0 && row.FromAbove.ContainsKey(0) && IsFilled(row, 0) && !Columns[0].HoldsCodes && CellTypes.Of(row.Cells[0]) == CellType.Code;
+    }
+
+    private static bool IsFilled(RawRow row, int i) => i < row.Cells.Length && !row.Cells[i].IsBlank;
+
+    /// <summary>
+    /// Names merged over two rows come down into the lower one, "Nr | netto | kg". They are no values there, and with nothing but units or known names beside them the row belongs to
+    /// the header.
+    /// </summary>
     private RawRow WithoutHeader(RawRow row)
     {
         if (row.FromAbove?.Values.Any(from => from <= HeaderRow) != true || row.Number <= HeaderRow)
@@ -263,8 +291,12 @@ public sealed class SourceTable : IDisposable
         }
 
         Value[] cells = [.. row.Cells.Select((cell, i) => row.FromAbove.GetValueOrDefault(i, int.MaxValue) <= HeaderRow ? Value.Empty : cell)];
-        return row with { Cells = Array.TrueForAll(cells, cell => CellTypes.Of(cell) is CellType.Blank or CellType.Word) ? [] : cells };
+        return row with { Cells = Array.TrueForAll(cells, cell => cell.IsBlank || KnownNames.IsUnit(cell.AsText()) || KnownNames.Contains(cell.AsText())) ? [] : cells };
     }
+
+    /// <summary>The words of a row that belongs to the header make the names complete: "Preis" above "netto". A unit is no part of a name.</summary>
+    private static IEnumerable<(int Place, string Word)> WordsForHeader(RawRow raw, RawRow row) => row.Cells.Length > 0 ? []
+        : raw.Cells.Select((cell, i) => (Place: i, Word: OneLine(cell.AsText()))).Where(cell => cell.Word.Length > 0 && raw.FromAbove?.ContainsKey(cell.Place) == false && !KnownNames.IsUnit(cell.Word));
 
     /// <summary>The place of a column by its name; capital and small letters are the same. Minus one when there is none.</summary>
     public int IndexOf(string column)

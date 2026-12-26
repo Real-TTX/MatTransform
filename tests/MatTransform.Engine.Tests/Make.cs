@@ -73,7 +73,7 @@ internal static class Make
     /// <summary>A workbook with the least Excel needs. Cells are texts, numbers, dates and yes or no; a <see cref="Coded"/> is a number with a format, a <see cref="Raw"/> anything else.</summary>
     public static byte[] Excel(params (string Name, bool Hidden, object?[][] Rows)[] sheets) => Excel(string.Empty, sheets);
 
-    private static byte[] Excel(string tail, params (string Name, bool Hidden, object?[][] Rows)[] sheets)
+    public static byte[] Excel(string tail, params (string Name, bool Hidden, object?[][] Rows)[] sheets)
     {
         var formats = sheets.SelectMany(sheet => sheet.Rows).SelectMany(row => row).OfType<Coded>().Select(cell => cell.Format).Distinct().ToList();
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

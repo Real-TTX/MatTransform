@@ -1,4 +1,3 @@
-using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Values;
 
 namespace MatTransform.Engine.Reading;
@@ -8,13 +7,17 @@ internal sealed class ListNode(string name, ListNode? parent)
 {
     /// <summary>So many values are enough to see whether they are amounts, and so many whether they are all different.</summary>
     private const int AmountsToSee = 100;
-    private const int NumbersToSee = 1000;
+    private const int LabelsToSee = 1000;
+    private const int LongestLabel = 200;
 
-    private readonly HashSet<string> _different = new(StringComparer.Ordinal);
-    private int _numbers;
+    /// <summary>Which values came again in the whole file, and then inside of one entry of every place around this one, the nearest first.</summary>
+    private readonly List<SameValues> _repeats = [];
+    private int _labels;
     private int _looks;
 
     public string Name { get; } = name;
+
+    public ListNode? Parent { get; } = parent;
 
     public string Path { get; } = parent is null or { Path.Length: 0 } ? name : $"{parent.Path}/{name}";
 
@@ -43,13 +46,16 @@ internal sealed class ListNode(string name, ListNode? parent)
     public bool IsRecord => HoldsRecords || Children.Count > 0;
 
     /// <summary>The only article in "articles" is a list with one entry.</summary>
-    public bool IsList => Repeats || (Children.Count > 0 && parent is not null && parent.Name.Length > Name.Length && parent.Name.StartsWith(Name, StringComparison.OrdinalIgnoreCase));
+    public bool IsList => Repeats || (Children.Count > 0 && Parent is not null && Parent.Name.Length > Name.Length && Parent.Name.StartsWith(Name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The numbers of articles differ from entry to entry. In a list of tiers the same one comes again and again.</summary>
-    public bool HasNumbersOfItsOwn => Meaning.IsNumber && _different.Count * 4 >= _numbers * 3;
+    public bool HasNumbersOfItsOwn => Meaning.IsNumber && !ComesAgain;
+
+    /// <summary>Many of the values in the whole file are the same.</summary>
+    public bool ComesAgain => _repeats.Count > 0 && _repeats[0].AreMany;
 
     /// <summary>False when another value would tell nothing new.</summary>
-    public bool WantsText => !HasText || (!HasAmounts && _looks < AmountsToSee) || (Meaning.IsNumber && _numbers < NumbersToSee);
+    public bool WantsText => !HasText || (!HasAmounts && _looks < AmountsToSee) || (Meaning.IsLabel && _labels < LabelsToSee);
 
     public ListNode Child(string name)
     {
@@ -66,11 +72,42 @@ internal sealed class ListNode(string name, ListNode? parent)
         HasText = true;
         _looks++;
         HasAmounts = HasAmounts || (_looks <= AmountsToSee && text.Length <= 64 && NumberInText.Find(text) is { Alone: true });
-        if (Meaning.IsNumber && _numbers < NumbersToSee)
+        if (!Meaning.IsLabel || _labels == LabelsToSee)
         {
-            _numbers++;
-            _different.Add(text.Trim());
+            return;
         }
+
+        _labels++;
+        text = text.Trim();
+        text = text.Length > LongestLabel ? text[..LongestLabel] : text;
+        var place = 0;
+        At(place).Look(0, text);
+        for (var around = Parent; around is not null; around = around.Parent)
+        {
+            At(++place).Look(around.Rows, text);
+        }
+
+        SameValues At(int i)
+        {
+            if (i == _repeats.Count)
+            {
+                _repeats.Add(new SameValues());
+            }
+
+            return _repeats[i];
+        }
+    }
+
+    /// <summary>Whether the values differ inside of each single entry of a place around this one. Null when no entry has two of them: one value differs from nothing.</summary>
+    public bool? DiffersInside(ListNode around)
+    {
+        var place = 1;
+        for (var node = Parent; node is not null && node != around; node = node.Parent)
+        {
+            place++;
+        }
+
+        return place < _repeats.Count && _repeats[place].Compared > 0 ? !_repeats[place].AreMany : null;
     }
 
     /// <summary>This place and all places inside of it, the outer before the inner ones.</summary>
@@ -86,48 +123,30 @@ internal sealed class ListNode(string name, ListNode? parent)
             }
         }
     }
-}
 
-/// <summary>What the name of a value or an object says: a price, the number of an article, a name.</summary>
-/// <param name="IsPrice">Also of an object or a list, "prices" for example.</param>
-/// <param name="IsNoPrice">A number behind this name is no price, even when it stands in one: price/quantity.</param>
-internal readonly record struct ValueName(bool IsPrice, bool IsNoPrice, bool IsNumber, bool IsLabel)
-{
-    private static readonly HashSet<string> Prices = Words("preis preise price prices ek vk uvp rrp msrp cost prix precio prezzo prijs pris cena");
-
-    /// <summary>Alone they are a price, beside another word most often a weight.</summary>
-    private static readonly HashSet<string> PricesAlone = Words("netto brutto net gross");
-
-    /// <summary>What one pays for something else, and prices that stand for many articles.</summary>
-    private static readonly HashSet<string> OtherPrices = Words("shipping versand delivery fracht min max minimum maximum total sum gesamt from ab until bis to date datum valid gueltig");
-
-    /// <summary>A price unit is no price, but a unit price is one.</summary>
-    private static readonly HashSet<string> BehindPrice = Words("unit einheit group groups gruppe gruppen list lists liste listen quantity qty menge count factor faktor type typ id nummer code");
-
-    private static readonly HashSet<string> Numbers = Words("aid pid upc mpn isbn asin barcode reference referenz referencia codice");
-    private static readonly HashSet<string> Labels = Words("id name title titel text bezeichnung designation description beschreibung descrizione descripcion omschrijving artikel article item product produkt modell model");
-
-    /// <summary>The number of a customer or a page is not the one of an article.</summary>
-    private static readonly HashSet<string> NoArticles = Words("kunden customer lieferanten supplier vendor auftrags rechnungs invoice katalog catalog listen list page version");
-
-    public static ValueName Of(string name)
+    /// <summary>Compares the values inside of one entry with each other and starts afresh with the next one.</summary>
+    private sealed class SameValues
     {
-        var words = ColumnName.Of(name);
-        var all = words.Words;
-        var price = all.Count - 1;
-        while (price >= 0 && !Prices.Contains(all[price]) && !all[price].EndsWith("preis", StringComparison.Ordinal) && !all[price].EndsWith("price", StringComparison.Ordinal))
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private int _entry = -1;
+        private int _same;
+
+        /// <summary>How many values had another one before them in the same entry.</summary>
+        public int Compared { get; private set; }
+
+        /// <summary>One or two may be mistakes of the file.</summary>
+        public bool AreMany => _same * 4 > Compared + 1;
+
+        public void Look(int entry, string text)
         {
-            price--;
+            if (entry != _entry)
+            {
+                _seen.Clear();
+                _entry = entry;
+            }
+
+            Compared += _seen.Count > 0 ? 1 : 0;
+            _same += _seen.Add(text) ? 0 : 1;
         }
-
-        var isPrice = (price >= 0 && !all.Any(OtherPrices.Contains) && !all.Skip(price + 1).Any(BehindPrice.Contains)) || (all.Count == 1 && PricesAlone.Contains(all[0]));
-        var isNumber = all.Any(Numbers.Contains) || (words.IsCode && !(all.Count > 1 && NoArticles.Contains(all[^2])));
-        return new ValueName(
-            isPrice,
-            !isPrice && all.Any(word => OtherPrices.Contains(word) || BehindPrice.Contains(word)),
-            isNumber,
-            isNumber || words.IsCode || all.Any(word => Labels.Contains(word) || word.EndsWith("name", StringComparison.Ordinal) || word.EndsWith("bezeichnung", StringComparison.Ordinal)));
     }
-
-    private static HashSet<string> Words(string words) => new(words.Split(' '), StringComparer.Ordinal);
 }

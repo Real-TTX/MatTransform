@@ -102,6 +102,17 @@ public sealed class QuoteTests
         Assert.Equal(["A1|Rohr|12,50", "A2|Bogen|13", "A3|Muffe|14,50"], Make.Csv("Nr;Text;Preis\n\"A1;Rohr;12,50\"\nA2;Bogen;13\n\"A3;Muffe;14,50\"").Lines());
     }
 
+    [Theory]
+    [InlineData("\"sku,name,price\"\n\"A1,\"\"Rohr, lang\"\",12.50\"\n\"A2,Bogen,13.50\"", ',', "A1|Rohr, lang|12.50", "A2|Bogen|13.50")]
+    [InlineData("\"Nr;Text;Preis\"\n\"A1;Rohr;12,50\"\n\"A2;\"\"Bogen\"\";13,50\"", ';', "A1|Rohr|12,50", "A2|Bogen|13,50")]
+    [InlineData("\"Artikel\"\n\"Rohr, lang\"\n\"Bogen, kurz\"", ';', "Rohr, lang", "Bogen, kurz")]
+    public void Every_line_may_be_in_quotes_as_a_whole(string text, char delimiter, params string[] lines)
+    {
+        using var table = Make.Csv(text);
+        Assert.Equal((delimiter, 1), (table.Delimiter, table.HeaderRow));
+        Assert.Equal(lines, table.Lines());
+    }
+
     [Fact]
     public void A_text_of_millions_of_characters_is_one_cell()
     {
