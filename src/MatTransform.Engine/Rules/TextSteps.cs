@@ -1,0 +1,117 @@
+using System.Globalization;
+using MatTransform.Engine.Values;
+
+namespace MatTransform.Engine.Rules;
+
+/// <summary>Takes away blanks at both ends and makes one blank of several.</summary>
+public sealed record TidySpaces : TextStep
+{
+    protected override string Change(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+}
+
+/// <summary>Takes a text away wherever it stands, for example "€".</summary>
+public sealed record RemoveText(string Text) : TextStep
+{
+    protected override string Change(string text) => Text.Length == 0 ? text : text.Replace(Text, string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+}
+
+public enum Side
+{
+    Start,
+    End,
+}
+
+/// <summary>Cuts off a number of characters.</summary>
+public sealed record CutOff(Side Side, int Count) : TextStep
+{
+    protected override string Change(string text)
+    {
+        if (Count <= 0 || Count >= text.Length)
+        {
+            return Count <= 0 ? text : string.Empty;
+        }
+
+        // an emoji counts two, and half of one is no character
+        var at = Side == Side.Start ? Count : text.Length - Count;
+        var split = char.IsLowSurrogate(text[at]) && char.IsHighSurrogate(text[at - 1]);
+        return Side == Side.Start ? text[(split ? at + 1 : at)..] : text[..(split ? at - 1 : at)];
+    }
+}
+
+/// <summary>F-4410 becomes 4410.</summary>
+public sealed record DigitsOnly : TextStep
+{
+    protected override string Change(string text) => string.Concat(text.Where(char.IsAsciiDigit));
+}
+
+/// <summary>Capital and small letters count: a "Kg" is not a "kg".</summary>
+public sealed record ReplaceText(string Find, string With) : TextStep
+{
+    protected override string Change(string text) => Find.Length == 0 ? text : text.Replace(Find, With, StringComparison.Ordinal);
+}
+
+public enum LetterCase
+{
+    Upper,
+    Lower,
+
+    /// <summary>The first letter is a capital, the rest is small.</summary>
+    FirstUpper,
+}
+
+public sealed record ChangeCase(LetterCase Case) : TextStep
+{
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    protected override string Change(string text) => Case switch
+    {
+        LetterCase.Upper => text.ToUpper(German),
+        LetterCase.Lower => text.ToLower(German),
+        _ => text.Length == 0 ? text : string.Concat(text[..1].ToUpper(German), text[1..].ToLower(German)),
+    };
+}
+
+/// <summary>Puts a text in front of the value. An empty value stays empty.</summary>
+public sealed record PutInFront(string Text) : Step
+{
+    internal override Outcome Apply(Value value, StepContext context) => value.IsBlank || value.Kind == ValueKind.Error ? value : Value.Of(Text + context.Text(value));
+}
+
+/// <summary>Puts another column behind the value. When one of the two is empty the other one stands alone, without the separator.</summary>
+public sealed record AppendColumn(string Column, string Separator) : Step
+{
+    internal override Outcome Apply(Value value, StepContext context)
+    {
+        if (value.Kind == ValueKind.Error || context.Column(Column) is not { Value.IsBlank: false } other)
+        {
+            return value;
+        }
+
+        return value.IsBlank || other.Value.Kind == ValueKind.Error ? context.TakeFrom(other) : Value.Of(context.Text(value) + Separator + context.Text(other.Value).Trim());
+    }
+}
+
+/// <summary>A word and what stands in its place.</summary>
+public sealed record WordPair(string From, string To);
+
+/// <summary>Replaces whole values: FALKNER and falkner become Falkner, and 12,5 is also found as 12,50. The first fitting word wins, all other values stay.</summary>
+public sealed record Translate(IReadOnlyList<WordPair> Words) : Step
+{
+    internal override Outcome Apply(Value value, StepContext context)
+    {
+        if (value.IsBlank)
+        {
+            return value;
+        }
+
+        foreach (var word in Words)
+        {
+            if (Comparer.IsSame(value, word.From, context.Style, context.Typed))
+            {
+                return context.TakeTyped(word.To);
+            }
+        }
+
+        return value;
+    }
+}

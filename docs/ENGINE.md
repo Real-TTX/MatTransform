@@ -1,0 +1,83 @@
+# How the engine decides
+
+What it recognises, what it reports and what it leaves to the user. Every rule here has a test.
+
+## Reading
+
+`SourceTable.Open` reads the file once from start to end, finds everything out and then gives the rows as often as they are needed.
+
+| | |
+| --- | --- |
+| Kind | By the content first: an `.xls` that is really a CSV is read as one, and so is JSON in a `.txt`. PDF, pictures, web pages and ZIP files without a workbook are refused. |
+| Delimiter | `;` tab `\|` `,`: the one that cuts most of the first 50 lines, the header among them, without going through a text in quotes. Next to another delimiter a comma between two digits does not count. A line `sep=;` decides. |
+| Encoding | Byte order mark, else UTF-8, else Windows-1252. A UTF-8 file with a few damaged characters stays UTF-8, and `DamagedCharacters` counts them. UTF-16 also without a mark. The code pages of DOS are not known. |
+| Quotes | Doubled quotes and line breaks inside quotes, however long the text is. A quote without a partner (`Rohr 1/2" lang`, `"Rohr 1/2""`) is just a character and never takes the rows below it along. |
+| Header | Each row is compared with the rows below it. A name is a word above numbers or article numbers; a value looks like the values below it. A row with a price or an EAN is never a header. Titles above the header do not count. |
+| Names | `Column 1` without a header, `Empty1` for a column without a name, `Preis_2` for the second one of the same name. Capital and small letters are the same. |
+| Left out | Empty rows, and columns with neither a name nor a value. |
+| Too many cells | A line of a CSV with more cells than the header is `TooManyCells` and held back, because everything behind the surplus delimiter stands in the wrong column. Not when most lines are like that: then the header lacks a name. |
+| JSON, XML | The list with the most values. Tiers and variants belong to their article; a category gives way to the articles in it. A single article is one row. Paths skip the lists on the way: `shops/items` is all items of all shops. |
+
+Row numbers are the ones a person sees in the file or at the edge of the sheet.
+
+**Excel.** The first visible sheet with content. Numbers, dates and yes or no keep their kind. Two formats make another value: zeros (`00000`, `"F-"0000`) give the code the sheet shows,
+and percent gives `19%` instead of 0.19. A merged cell counts for all its rows. `#N/A` and the like are `CellError`, a formula nobody has calculated is `NotCalculated`; neither is an empty
+cell. Formulas without a result are found in XLSX files only, not in XLS and XLSB.
+
+**JSON.** Nested values stay as text. A name that occurs twice in one object gives two columns, `price` and `price_2`.
+
+**XML.** `@id` is an attribute of the row, `price@currency` one of a value, `image_2` the second image. When an attribute tells elements of the same name apart, it is part of the name:
+`price (net)` and `price (gross)`. The same goes for the prefix when a name occurs in two namespaces. The encoding in the first line counts only where the bytes leave a choice.
+External files and entities are never followed.
+
+## Numbers and dates
+
+Each column decides for itself whether it writes `1.249,50` or `1,249.50`, `05/04` for April or May. A column that proves nothing follows the others: first the ones behind number and date
+fields, then the ones nobody uses. Columns behind texts and EANs have no say, because article numbers like 4711.01 are no prices. When nothing proves anything, German for CSV and Excel,
+English for JSON and XML, and the day first. `ColumnStyle` says when a column is mixed or unsure. A profile can fix both.
+
+Within a style reading is strict. A number in the other style is `EnglishNumber` or `GermanNumber`, not a guess; 0.125 is never 125. A value that would be another one in the other style
+goes out with the hint `NumberUnsure` or `DateUnsure` when the column does not prove its style beyond doubt. Numbers are decimals, and half a cent goes away from zero.
+A price that loses places has the hint `Rounded`, unless a step has calculated it. A price that would become 0 is `RoundsToZero`.
+
+Years with two digits are 1950 to 2049; 31.12.99 is the last day of 2099, because it means "for ever". A time with a zone of its own is taken as it stands, with the hint `TimeZoneIgnored`,
+until `Profile.TimeZone` says where the user is.
+
+Values typed into a step or a condition may be written either way: `12,5` and `12.5` are the same there, `0` finds `0,00`, and `01.02.2027` finds `1.2.27`. A code with zeros in front,
+`00042`, is only the same as itself.
+
+`FirstNumber` takes the number with its sign and its groups, `1 250,50 €` and `12,50- €`. `10 500 ml` may be one number or two and is `NumberUnclear`.
+
+## Suggestions
+
+The dictionary first, in its order, then similar names. In a pattern `EK*` each part has to stand at the start of a word; only with a `*` in front it may stand anywhere. Similar means:
+the same words in another order, one more word that changes nothing (netto, Artikel, cm), or one typo in a word of at least eight letters. When two columns are equally close, neither is suggested.
+
+## From the cell to the field
+
+1. Rules for rows, in their order, on the columns of the file.
+2. For every field: the cell, the shared steps (they skip empty values and know no other column), the steps of the field.
+3. The type of the field: required, whole, money with two places, date, yes or no, EAN, limits. A text field leaves numbers and dates what they are, so that the output writes them its way.
+4. Rules for the finished rows, in their order, on the fields.
+
+After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, the doubts and roundings above, and what a rule reports.
+
+A rule cannot make a row vanish because a value could not be read. Unreadable is not empty, and what cannot be compared (`auf Anfrage` greater than 0) leaves the row where it is, with the
+hint `NotComparable`.
+
+One row per number: among the finished rows a row with an error does not count, so it cannot push out the good one with the same number. Among the rows of the file nobody knows yet which
+row is good, so there every row counts.
+
+What a profile speaks of and the file or the library does not have is named in `MissingColumns`, `MissingRules` and `MissingFields`; rules that can do nothing where they stand are in
+`IdleRules`. A rule for rows without its column does nothing, a field with a missing saved rule is an error in every row.
+
+## Writing
+
+Settings that cannot work are an `OutputException` before the first byte: a field that is listed and gone, two fields with the same technical name in JSON or XML, a date pattern with letters
+that mean nothing (`YYYY`), a template without a place for the rows. What a template holds stays, comments and document type included; in XML the rows follow what is already there.
+
+`ChangedCharacters` names what the file cannot hold: letters unknown to Windows-1252, and control characters in XML, where a blank takes their place.
+
+## Not there yet
+
+C# as a step or rule. It will run in a process of its own without network and files.

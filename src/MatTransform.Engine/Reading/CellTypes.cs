@@ -1,0 +1,102 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using MatTransform.Engine.Values;
+
+namespace MatTransform.Engine.Reading;
+
+/// <summary>What a cell looks like at first sight.</summary>
+internal enum CellType
+{
+    Blank,
+
+    /// <summary>Text without a digit.</summary>
+    Word,
+
+    /// <summary>Text with digits: A1, F-4410, Preis 2.</summary>
+    Code,
+
+    /// <summary>10, 2027 or 1.000. May be a value and may be the name of a column.</summary>
+    Whole,
+
+    /// <summary>12,50 or 5 €.</summary>
+    Amount,
+
+    /// <summary>310 g or 2,5 kg.</summary>
+    Measure,
+
+    /// <summary>8 to 14 digits, an EAN for example.</summary>
+    LongNumber,
+    Date,
+    YesNo,
+}
+
+internal static partial class CellTypes
+{
+    public static bool IsNumber(string text) => Of(Value.Of(text)) is CellType.Whole or CellType.Amount or CellType.Measure or CellType.LongNumber;
+
+    public static CellType Of(Value value)
+    {
+        if (value.IsBlank)
+        {
+            return CellType.Blank;
+        }
+
+        switch (value.Kind)
+        {
+            case ValueKind.Number:
+                return !decimal.IsInteger(value.Number) ? CellType.Amount : Math.Abs(value.Number) >= 10_000_000 ? CellType.LongNumber : CellType.Whole;
+            case ValueKind.Date:
+                return CellType.Date;
+            case ValueKind.YesNo:
+                return CellType.YesNo;
+            case ValueKind.Error:
+                return CellType.Amount;
+        }
+
+        var text = value.AsText().Trim();
+        if (!text.AsSpan().ContainsAnyInRange('0', '9'))
+        {
+            return CellType.Word;
+        }
+
+        if (text.Length > 64)
+        {
+            return CellType.Code;
+        }
+
+        var bare = NumberReader.WithoutCurrency(text);
+        switch (NumberReader.Evidence(bare))
+        {
+            case NumberEvidence.None:
+                return Unit().IsMatch(text) && NumberReader.Evidence(NumberReader.WithoutUnit(text)) != NumberEvidence.None ? CellType.Measure
+                    : DateReader.Evidence(text) != DateEvidence.None ? CellType.Date
+                    : CellType.Code;
+            case NumberEvidence.Plain when bare.Length == text.Length:
+                return text.Length is >= 8 and <= 14 && text.All(char.IsAsciiDigit) ? CellType.LongNumber : CellType.Whole;
+            case NumberEvidence.Either when bare.Length == text.Length:
+                return CellType.Whole;
+            default:
+                return CellType.Amount;
+        }
+    }
+
+    /// <summary>F-4410 and F-4411 have the same shape, a-0.</summary>
+    public static string Shape(string text)
+    {
+        var shape = new StringBuilder();
+        foreach (var c in text.Trim())
+        {
+            var kind = char.IsAsciiDigit(c) ? '0' : char.IsLetter(c) ? 'a' : char.IsWhiteSpace(c) ? ' ' : c;
+            if (shape.Length == 0 || shape[^1] != kind || kind is not ('0' or 'a' or ' '))
+            {
+                shape.Append(kind);
+            }
+        }
+
+        return shape.ToString();
+    }
+
+    /// <summary>The number comes first: "10 Stk" is an amount, "VK 1" is a name.</summary>
+    [GeneratedRegex(@"^[+\-]?[0-9][0-9.,]*\s*[\p{L}%°]{1,5}\.?$", RegexOptions.CultureInvariant)]
+    private static partial Regex Unit();
+}

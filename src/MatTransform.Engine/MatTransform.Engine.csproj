@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Reads lists in any format, maps their columns to your own fields, cleans and checks the values and writes CSV, JSON or XML. No web, no database.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- 1591, 1573: a member or parameter whose name says everything needs no comment. -->
+    <NoWarn>$(NoWarn);1591;1573</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- MIT: xls, xlsx and xlsb -->
+    <PackageReference Include="ExcelDataReader" Version="3.9.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MatTransform.Engine.Tests" />
+  </ItemGroup>
+
+</Project>

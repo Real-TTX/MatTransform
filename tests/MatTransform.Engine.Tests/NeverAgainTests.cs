@@ -1,0 +1,160 @@
+using System.Text;
+using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Reading;
+using MatTransform.Engine.Rules;
+using MatTransform.Engine.Running;
+using MatTransform.Engine.Values;
+using MatTransform.Engine.Writing;
+
+namespace MatTransform.Engine.Tests;
+
+/// <summary>
+/// Mistakes that tools of this kind make and that cost real money, because nobody sees them: a price that is a hundred times too high, a list that comes out
+/// empty, a column that is not the one it seems to be. Each of them has its test here.
+/// </summary>
+public sealed class NeverAgainTests
+{
+    private static readonly TargetField[] Article = [Make.Field("Nr", required: true), Make.Field("Preis", FieldType.Money), Make.Field("Datum", FieldType.Date)];
+
+    [Fact]
+    public void One_wrong_cell_does_not_stop_the_list()
+    {
+        using var table = Make.Csv("Nr;Preis;Datum\nA1;5,00;01.02.2027\nA2;auf Anfrage;01.02.2027\n;7,00;01.02.2027\nA4;8,00;01.02.2027");
+        var run = Make.Run(table, null, null, Article);
+        var report = run.Check();
+        Assert.Equal((4, 2, 2), (report.Read, report.Good, report.HeldBack));
+
+        using var stream = new MemoryStream();
+        var written = OutputWriter.Write(stream, new Output("x", new CsvFormat()) { AllOtherFields = true }, run.Fields, run.Rows());
+        Assert.Equal(2, written.Rows);
+        Assert.Equal("Nr;Preis;Datum\r\nA1;5,00;2027-02-01\r\nA4;8,00;2027-02-01\r\n", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    [Fact]
+    public void A_date_that_cannot_be_read_is_reported_and_never_written()
+    {
+        using var table = Make.Csv("Nr;Preis;Datum\nA1;5,00;31.02.2027\nA2;5,00;bald\nA3;5,00;01.03.2027");
+        var run = Make.Run(table, null, null, Article);
+        var finding = Assert.Single(run.Check().Findings);
+        Assert.Equal((ProblemCode.NotADate, "Datum", 2, "31.02.2027", true), (finding.Code, finding.FieldId, finding.Rows, finding.Example, finding.Blocks));
+        Assert.Equal([2, 3], finding.FirstRows);
+        Assert.DoesNotContain("bald", Make.Write(new JsonFormat(), table, Article), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_tiers_in_the_file_do_not_fill_five_in_the_target()
+    {
+        string[] columns = ["Preis", "Staffel 1 Menge", "Staffel 1 Preis", "Staffel 2 Menge", "Staffel 2 Preis"];
+        TargetField[] fields = [.. Enumerable.Range(1, 5).SelectMany(i => new[] { Make.Field($"Staffel {i}: Menge"), Make.Field($"Staffel {i}: Preis") })];
+        var suggestions = MappingSuggester.Suggest(columns, fields, [new SameNameEntry()]);
+        Assert.Equal(["Staffel 1: Menge", "Staffel 1: Preis", "Staffel 2: Menge", "Staffel 2: Preis"], suggestions.Select(suggestion => suggestion.FieldId));
+    }
+
+    [Theory]
+    [InlineData("Herstellernummer", "Hersteller")]
+    [InlineData("Hersteller", "Herstellernummer")]
+    [InlineData("Hersteller-Nr.", "Hersteller")]
+    [InlineData("Hersteller", "Hersteller-Nr.")]
+    [InlineData("Hersteller Nummer", "Hersteller")]
+    public void The_maker_is_not_the_number_of_the_maker(string column, string field) => Assert.Empty(MappingSuggester.Suggest([column], [Make.Field(field)], [new SameNameEntry()]));
+
+    [Theory]
+    [InlineData("1,00", "1", null)]
+    [InlineData("12,0", "12", null)]
+    [InlineData("1.234", "1234", ProblemCode.NumberUnsure)] // nothing in the file proves it
+    [InlineData("2,5", "", ProblemCode.NotWhole)]
+    public void One_point_zero_is_one_and_not_a_hundred(string cell, string expected, ProblemCode? problem)
+    {
+        var outcome = Make.One(FieldType.WholeNumber, cell);
+        Assert.Equal((expected, problem), (outcome.Value.AsText(), outcome.Problem?.Code));
+    }
+
+    [Theory]
+    [InlineData(FieldType.Number)]
+    [InlineData(FieldType.Money)]
+    public void A_thousand_is_not_one(FieldType type)
+    {
+        Assert.Equal(1234m, Make.One(type, "1.234").Value.Number);
+        Assert.Equal(1234m, Make.One(type, "1.234", new ReadNumber(NumberStyle.German)).Value.Number);
+    }
+
+    [Fact]
+    public void A_price_in_the_other_style_is_reported_and_not_multiplied()
+    {
+        using var table = Make.Csv("Nr;Preis\nA1;12,50\nA2;13,50\nA3;14.50");
+        var finding = Assert.Single(Make.Run(table, null, null, Article[0], Article[1]).Check().Findings);
+        Assert.Equal((ProblemCode.EnglishNumber, 1, "14.50"), (finding.Code, finding.Rows, finding.Example));
+    }
+
+    [Fact]
+    public void No_rule_swaps_day_and_month()
+    {
+        Step[] steps = [new TidySpaces(), new ReadDate(DateStyle.DayFirst), new TidySpaces(), new WhenEmpty("01.01.2000")];
+        Assert.Equal("2026-04-05", Make.One(FieldType.Date, " 05.04.2026", steps).Value.AsText());
+
+        using var table = Make.Csv("v;w\n05.04.2026;x");
+        var shared = new Profile { SharedForAllFields = true, SharedSteps = [new SharedStep("a", new ReadDate(DateStyle.DayFirst)), new SharedStep("b", new TidySpaces())], Fields = [new("d", "v")] };
+        Assert.Equal(["2026-04-05"], Make.Run(table, shared, null, Make.Field("d", FieldType.Date)).Lines());
+
+        using var excel = Make.File(Make.Excel(("a", false, [["v", "w"], [new DateTime(2026, 4, 5), "x"]])), "list.xlsx");
+        Assert.Equal("2026-04-05", Make.One(Make.Field("d", FieldType.Date), excel, new TidySpaces(), new ReplaceText("0", "0")).Value.AsText());
+    }
+
+    [Fact]
+    public void The_euro_survives()
+    {
+        using var table = Make.Csv("Nr;Preis\nA1;5,00 €", encoding: Make.Windows1252);
+        Assert.Equal("5,00 €", table.Rows().Single().Cells[1].AsText());
+    }
+
+    [Fact]
+    public void A_renamed_field_keeps_its_column()
+    {
+        using var table = Make.Csv("Nummer;x\nA1;y");
+        var profile = new Profile { Fields = [new("f1", "Nummer")] };
+        var before = new Transformation(table, [new("f1", "Bestellnummer", "sku", FieldType.Text)], profile);
+        var after = new Transformation(table, [new("f1", "Artikelnummer", "article_no", FieldType.Text)], profile);
+        Assert.Equal(["A1"], after.Lines());
+        Assert.Equal(before.Lines(), after.Lines());
+    }
+
+    [Fact]
+    public void A_missing_saved_rule_is_named_and_not_skipped()
+    {
+        using var table = Make.Csv("Nr;Preis\nA1;5,00\nA2;6,00");
+        var profile = new Profile { RowRules = [new SavedRowRule("Nur Lagerware")], Fields = [new("Nr", "Nr"), new("Preis", "Preis") { Steps = [new SavedSteps("Aufschlag")] }] };
+        var run = Make.Run(table, profile, null, Article[0], Article[1]);
+        Assert.Equal(["Aufschlag", "Nur Lagerware"], run.MissingRules);
+        var report = run.Check();
+        Assert.Equal((0, 2), (report.Good, report.HeldBack));
+        Assert.Equal(ProblemCode.RuleMissing, Assert.Single(report.Findings).Code);
+    }
+
+    [Fact]
+    public void A_missing_column_is_named_and_leaves_no_row_out()
+    {
+        using var table = Make.Csv("Nr;Text\nA1;a\nA2;b");
+        var profile = new Profile { RowRules = [new DropWhen(new Condition("Bestand", Comparison.IsEmpty)), new KeepWhen(new Condition("Land", Comparison.Is, "DE"))], Fields = [new("Nr", "Nr"), new("Preis", "EK") { Steps = [new WhenEmptyColumn("VK")] }] };
+        var run = Make.Run(table, profile, null, Article[0], Article[1]);
+        Assert.Equal(["Bestand", "EK", "Land", "VK"], run.MissingColumns);
+        Assert.Equal(2, run.Lines().Length);
+    }
+
+    [Fact]
+    public void An_unreadable_price_does_not_make_the_row_vanish()
+    {
+        using var table = Make.Csv("Nr;Preis\nA1;5,00\nA2;zwölf\nA3;");
+        var run = Make.Run(table, new Profile { ResultRules = [new DropWhen(new Condition("Preis", Comparison.IsEmpty)), new KeepWhen(new Condition("Preis", Comparison.IsGreater, "0"))] }, null, Article[0], Article[1]);
+        var report = run.Check();
+        Assert.Equal((3, 1, 1, 1), (report.Read, report.Good, report.Dropped, report.HeldBack));
+        Assert.Equal("zwölf", Assert.Single(report.Findings).Example);
+    }
+
+    [Fact]
+    public void Limits_say_which_one_was_broken()
+    {
+        var tax = Make.Field("Steuer", FieldType.WholeNumber) with { Minimum = 0, Maximum = 100 };
+        Assert.Equal(new Problem(ProblemCode.AboveMaximum, "190", 100), Make.One(tax, "190").Problem);
+        Assert.Equal(new Problem(ProblemCode.BelowMinimum, "-1", 0), Make.One(tax, "-1").Problem);
+    }
+}

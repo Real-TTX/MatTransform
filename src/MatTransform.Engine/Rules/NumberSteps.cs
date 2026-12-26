@@ -1,0 +1,95 @@
+using MatTransform.Engine.Values;
+
+namespace MatTransform.Engine.Rules;
+
+/// <summary>Reads a number that is written in one certain way, whatever the rest of the column looks like.</summary>
+public sealed record ReadNumber(NumberStyle Style) : Step
+{
+    internal override Outcome Apply(Value value, StepContext context) => value.Kind == ValueKind.Text ? NumberReader.Read(value.AsText(), Style) : value;
+}
+
+/// <summary>Takes the first number out of a text: 10 out of "10 Stk.". "10 500 ml" is a problem, because it may be one number or two.</summary>
+public sealed record FirstNumber : Step
+{
+    internal override Outcome Apply(Value value, StepContext context)
+    {
+        if (value.Kind != ValueKind.Text || value.IsBlank)
+        {
+            return value;
+        }
+
+        var text = value.AsText();
+        var number = NumberReader.First(text, out var unclear);
+        return number is null || unclear ? Outcome.Bad(unclear ? ProblemCode.NumberUnclear : ProblemCode.NotANumber, text.Trim()) : context.ReadNumber(number);
+    }
+}
+
+public enum Calculation
+{
+    Times,
+    DividedBy,
+    PlusPercent,
+}
+
+public sealed record Calculate(Calculation Calculation, decimal By) : NumberStep
+{
+    // enough for every weight and price, and a third does not become 28 digits long
+    private const int Places = 10;
+
+    protected override Outcome Change(decimal number)
+    {
+        if (Calculation == Calculation.DividedBy && By == 0)
+        {
+            return Outcome.Bad(ProblemCode.DivideByZero, Decimals.ToText(number));
+        }
+
+        try
+        {
+            return Value.Of(Decimals.Round(
+                Calculation switch
+                {
+                    Calculation.Times => number * By,
+                    Calculation.DividedBy => number / By,
+                    _ => number * (1 + (By / 100)),
+                },
+                Places));
+        }
+        catch (OverflowException)
+        {
+            return Outcome.Bad(ProblemCode.NumberTooBig, Decimals.ToText(number));
+        }
+    }
+}
+
+/// <summary>Rounds; exactly half goes away from zero.</summary>
+public sealed record RoundTo(int Places) : NumberStep
+{
+    protected override Outcome Change(decimal number) => Value.Of(Decimals.Round(number, Math.Clamp(Places, 0, 10)));
+}
+
+/// <summary>A smaller number becomes the minimum, a bigger one the maximum.</summary>
+public sealed record KeepBetween(decimal? Minimum, decimal? Maximum) : NumberStep
+{
+    protected override Outcome Change(decimal number) => Value.Of(number < Minimum ? Minimum.Value : number > Maximum ? Maximum.Value : number);
+}
+
+/// <summary>Reads a date that is written in one certain way. 2026-04-05 and the numbers of Excel are always understood.</summary>
+public sealed record ReadDate(DateStyle Style) : Step
+{
+    internal override Outcome Apply(Value value, StepContext context) => value.IsBlank || value.Kind == ValueKind.Error ? value : context.ReadDate(value, Style);
+}
+
+/// <summary>Ja, wahr, x and numbers above zero are a yes.</summary>
+public sealed record ReadYesNo : Step
+{
+    internal override Outcome Apply(Value value, StepContext context)
+    {
+        if (value.Kind == ValueKind.Error)
+        {
+            return value;
+        }
+
+        context.YesNoWanted = true;
+        return YesNoReader.Read(value, context.Typed ? NumberStyle.German : context.Style.Numbers);
+    }
+}
