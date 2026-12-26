@@ -16,6 +16,12 @@ public sealed record SourceRow(int Number, IReadOnlyList<Value> Cells)
     /// are part of it now.
     /// </summary>
     public bool TooFewCells { get; init; }
+
+    /// <summary>The number of the article came down from a merged cell of Excel, so the row above has the same one.</summary>
+    public bool RepeatedNumber { get; init; }
+
+    /// <summary>A price that is merged across several columns stands only in the first of them.</summary>
+    public bool MergedAcross { get; init; }
 }
 
 /// <summary>
@@ -30,6 +36,10 @@ public sealed class SourceTable : IDisposable
 
     private readonly RawReader _reader;
     private readonly int[] _places;
+
+    /// <summary>The places of the columns with a name, and of those with the number of the article or another code.</summary>
+    private readonly HashSet<int> _named;
+    private readonly HashSet<int> _codes;
 
     /// <summary>Only for CSV, null for all others.</summary>
     private readonly RowLengths? _lengths;
@@ -94,6 +104,7 @@ public sealed class SourceTable : IDisposable
 
             void Take(RawRow row)
             {
+                row = WithoutHeader(row);
                 if (row.Cells.Length > MostColumns)
                 {
                     throw new ReadException(ReadProblem.TooWide, reader.List);
@@ -127,11 +138,19 @@ public sealed class SourceTable : IDisposable
 
         for (var i = 0; i < reader.Names?.Count; i++)
         {
+            // a name that only stands in an empty row
+            if (i == scouts.Count)
+            {
+                scouts.Add(new ColumnScout());
+            }
+
             scouts[i].Header = OneLine(reader.Names[i]);
         }
 
         Start = show;
         UsualNumbers = kind is FileKind.Json or FileKind.Xml ? NumberStyle.English : NumberStyle.German;
+        _named = [.. Enumerable.Range(0, scouts.Count).Where(i => scouts[i].Header.Length > 0)];
+        _codes = [.. _named.Where(i => scouts[i].HoldsCodes)];
         (Columns, _places) = Name(scouts, noHeader: HeaderRow == 0 && reader.Names is null, UsualNumbers);
     }
 
@@ -209,8 +228,9 @@ public sealed class SourceTable : IDisposable
     /// <summary>All rows below the header that are not empty.</summary>
     public IEnumerable<SourceRow> Rows()
     {
-        foreach (var row in _reader.Rows())
+        foreach (var raw in _reader.Rows())
         {
+            var row = WithoutHeader(raw);
             if (row.Number <= HeaderRow || row.IsBlank)
             {
                 continue;
@@ -222,8 +242,28 @@ public sealed class SourceTable : IDisposable
                 cells[i] = _places[i] < row.Cells.Length ? row.Cells[_places[i]] : Value.Empty;
             }
 
-            yield return new SourceRow(row.Number, cells) { TooManyCells = _lengths?.IsTooLong(row) == true, TooFewCells = _lengths?.IsTooShort(row) == true };
+            yield return new SourceRow(row.Number, cells)
+            {
+                TooManyCells = _lengths?.IsTooLong(row) == true,
+                TooFewCells = _lengths?.IsTooShort(row) == true,
+                RepeatedNumber = row.FromAbove is not null && _codes.Where(IsFilled).ToList() is { Count: > 0 } codes && codes.TrueForAll(row.FromAbove.ContainsKey),
+                MergedAcross = row.CoveredByNumber?.Any(i => _named.Contains(i) && !IsFilled(i)) == true,
+            };
+
+            bool IsFilled(int i) => i < row.Cells.Length && !row.Cells[i].IsBlank;
         }
+    }
+
+    /// <summary>Names merged over two rows come down into the lower one, "Nr | € | kg". They are no values there, and with nothing but words beside them the row belongs to the header.</summary>
+    private RawRow WithoutHeader(RawRow row)
+    {
+        if (row.FromAbove?.Values.Any(from => from <= HeaderRow) != true || row.Number <= HeaderRow)
+        {
+            return row;
+        }
+
+        Value[] cells = [.. row.Cells.Select((cell, i) => row.FromAbove.GetValueOrDefault(i, int.MaxValue) <= HeaderRow ? Value.Empty : cell)];
+        return row with { Cells = Array.TrueForAll(cells, cell => CellTypes.Of(cell) is CellType.Blank or CellType.Word) ? [] : cells };
     }
 
     /// <summary>The place of a column by its name; capital and small letters are the same. Minus one when there is none.</summary>

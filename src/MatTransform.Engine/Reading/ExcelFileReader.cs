@@ -9,7 +9,7 @@ internal sealed class ExcelFileReader : RawReader
 {
     private readonly Stream _stream;
     private readonly int _sheet;
-    private readonly IReadOnlyDictionary<(int Row, int Column), string> _notCalculated;
+    private readonly IReadOnlyDictionary<(int Row, int Column), string> _misread;
 
     public ExcelFileReader(Stream stream, ReadOptions options)
     {
@@ -51,7 +51,7 @@ internal sealed class ExcelFileReader : RawReader
         }
 
         List = sheets[_sheet].Name;
-        _notCalculated = FormulaScan.Find(stream, List);
+        _misread = CellScan.Find(stream, List);
     }
 
     public override IEnumerable<RawRow> Rows()
@@ -62,33 +62,47 @@ internal sealed class ExcelFileReader : RawReader
             Guard(reader.NextResult);
         }
 
-        // a cell that reaches over several rows has its value only in the first of them
-        var merged = (reader.MergeCells ?? []).Where(range => range.ToRow > range.FromRow).GroupBy(range => range.FromRow).ToDictionary(group => group.Key, group => group.ToList());
-        var open = new List<(int LastRow, int Column, Value Value)>();
+        var merged = (reader.MergeCells ?? []).GroupBy(range => range.FromRow).ToDictionary(group => group.Key, group => group.ToList());
+        var open = new List<(CellRange Range, Value Value)>();
         while (Guard(reader.Read))
         {
-            var (row, cells) = (reader.Depth, Cells(reader, _notCalculated));
-            open.RemoveAll(cell => cell.LastRow < row);
-            foreach (var (_, column, value) in open)
-            {
-                if (column >= cells.Length)
-                {
-                    Array.Resize(ref cells, column + 1);
-                }
-
-                cells[column] = cells[column].IsBlank ? value : cells[column];
-            }
-
+            var (row, cells) = (reader.Depth, Cells(reader, _misread));
+            open.RemoveAll(cell => cell.Range.ToRow < row);
             foreach (var range in merged.GetValueOrDefault(row, []))
             {
                 if (range.FromColumn < cells.Length && !cells[range.FromColumn].IsBlank)
                 {
-                    open.Add((range.ToRow, range.FromColumn, cells[range.FromColumn]));
+                    open.Add((range, cells[range.FromColumn]));
                 }
             }
 
-            yield return new RawRow(row + 1, cells);
+            // a row with nothing of its own is the second half of the one above, or an empty one
+            yield return open.Count == 0 || Array.TrueForAll(cells, cell => cell.IsBlank) ? new RawRow(row + 1, cells) : Fill(row, cells, open);
         }
+    }
+
+    /// <summary>A cell that reaches over several rows has its value only in the first of them. The columns it covers are only named, because a year above the whole table is no price.</summary>
+    private static RawRow Fill(int row, Value[] cells, List<(CellRange Range, Value Value)> open)
+    {
+        var from = new Dictionary<int, int>();
+        foreach (var (range, value) in open)
+        {
+            if (range.FromColumn >= cells.Length)
+            {
+                Array.Resize(ref cells, range.FromColumn + 1);
+            }
+
+            if (cells[range.FromColumn].IsBlank)
+            {
+                cells[range.FromColumn] = value;
+                from[range.FromColumn] = range.FromRow + 1;
+            }
+        }
+
+        var first = Array.FindIndex(cells, cell => !cell.IsBlank);
+        var across = open.Where(cell => cell.Range.FromColumn > first && (CellTypes.IsNumber(CellTypes.Of(cell.Value)) || CellTypes.IsInsteadOfPrice(cell.Value.AsText())))
+            .SelectMany(cell => Enumerable.Range(cell.Range.FromColumn + 1, cell.Range.ToColumn - cell.Range.FromColumn));
+        return new RawRow(row + 1, cells) { FromAbove = from, CoveredByNumber = [.. across] };
     }
 
     private IExcelDataReader Open()
@@ -97,11 +111,11 @@ internal sealed class ExcelFileReader : RawReader
         return Guard(() => ExcelReaderFactory.CreateReader(_stream, new ExcelReaderConfiguration { FallbackEncoding = TextDecoding.Get(TextEncoding.Windows1252), LeaveOpen = true }));
     }
 
-    private static Value[] Cells(IExcelDataReader reader, IReadOnlyDictionary<(int Row, int Column), string>? notCalculated)
+    private static Value[] Cells(IExcelDataReader reader, IReadOnlyDictionary<(int Row, int Column), string>? misread)
     {
         // a sheet with a coloured column can be 16,384 cells wide and still have only five of them filled
         var width = reader.FieldCount;
-        while (width > 0 && Cell(reader, width - 1, notCalculated).Kind == ValueKind.Empty)
+        while (width > 0 && Cell(reader, width - 1, misread).Kind == ValueKind.Empty)
         {
             width--;
         }
@@ -109,16 +123,16 @@ internal sealed class ExcelFileReader : RawReader
         var cells = new Value[width];
         for (var i = 0; i < width; i++)
         {
-            cells[i] = Cell(reader, i, notCalculated);
+            cells[i] = Cell(reader, i, misread);
         }
 
         return cells;
     }
 
-    private static Value Cell(IExcelDataReader reader, int index, IReadOnlyDictionary<(int Row, int Column), string>? notCalculated) => reader.GetValue(index) switch
+    private static Value Cell(IExcelDataReader reader, int index, IReadOnlyDictionary<(int Row, int Column), string>? misread) => reader.GetValue(index) switch
     {
+        _ when misread is { Count: > 0 } && misread.TryGetValue((reader.Depth, index), out var instead) => Value.OfError(instead),
         null when reader.GetCellError(index) is { } error => Value.OfError(Name(error)),
-        null when notCalculated is { Count: > 0 } && notCalculated.TryGetValue((reader.Depth, index), out var formula) => Value.OfError(formula),
         null => Value.Empty,
         string text => Value.Of(text),
         bool yes => Value.Of(yes),

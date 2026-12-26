@@ -6,58 +6,64 @@ using MatTransform.Engine.Values;
 
 namespace MatTransform.Engine.Reading;
 
-/// <summary>
-/// Finds the elements that repeat and reads one kind of them, row by row. Attributes become columns with an @ in front: <c>@id</c> for the row itself,
-/// <c>price@currency</c> for a value in it. When an attribute tells several elements of the same name apart, it is part of the name: <c>price (net)</c> and <c>price (gross)</c>.
-/// An element with further elements inside keeps them as text.
-/// </summary>
+/// <summary>Finds the elements that repeat and reads one kind of them, row by row. <see cref="XmlColumns"/> gives the values in them their names.</summary>
 internal sealed partial class XmlFileReader : RawReader
 {
-    private const string OwnText = "Value";
     private const int DeepestElement = 256;
-    private const int MostKinds = 200;
-    private const int LongestKind = 60;
-    private const string InstanceNamespace = "http://www.w3.org/2001/XMLSchema-instance";
+    private const int Ascii = 20127;
+    private const int Latin1 = 28591;
 
-    /// <summary>Attributes that say what an element is, even in a file with a single article. An address or a number of a picture does not.</summary>
-    private static readonly HashSet<string> Telling = new(StringComparer.OrdinalIgnoreCase) { "type", "kind", "name", "lang", "currency", "cur", "unit", "usage", "class", "key", "qualifier", "typ", "art", "sprache", "waehrung", "einheit" };
+    /// <summary>The encoding of Windows next to each ISO-8859: the same letters, but the euro sign and quotation marks where the other has control characters, which nobody means.</summary>
+    private static readonly Dictionary<int, int> WindowsPages = new() { [28592] = 1250, [28595] = 1251, [28597] = 1253, [28599] = 1254, [28605] = 1252 };
 
     private readonly Stream _stream;
     private readonly Encoding _encoding;
     private readonly NameList _names = new();
-    private readonly Dictionary<string, Seen> _children;
+    private readonly XmlColumns _columns;
+
+    /// <summary>Line breaks in front of the first element. XML counts from there.</summary>
+    private int _linesInFront;
 
     public XmlFileReader(Stream stream, ReadOptions options)
     {
         _stream = stream;
         TextDecoding.Prepare();
         _encoding = options.Encoding is { } chosen ? TextDecoding.Get(chosen) : FindEncoding(stream);
-        var paths = Look();
+        var prefixes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var all = Look(prefixes).All().ToList();
         if (options.List is null)
         {
-            List = Best(paths).Path;
+            // without articles a list of words, else the only entry there is
+            List = (ListChoice.Best(all[0]) ?? all.Find(node => node.Repeats) ?? all.Find(node => node.IsRecord && node != all[0]) ?? all[0]).Path;
         }
         else
         {
             List = options.List.Trim('/');
-            if (!paths.Exists(path => path.Path == List))
+            if (!all.Exists(node => node.Path == List))
             {
                 throw new ReadException(ReadProblem.ListMissing, options.List);
             }
         }
 
-        Lists = [.. paths.Where(path => path.Repeats || path.Path == List).Select(path => new SourceList(path.Path, path.Path, path.Count))];
-        _children = paths.Where(path => path.Parent?.Path == List).ToDictionary(path => path.Name, StringComparer.Ordinal);
+        Lists = [.. all.Where(node => node.IsList || node.IsArticle || node.Path == List).Select(node => new SourceList(node.Path, node.Path, node.Rows))];
+        _columns = new XmlColumns(prefixes);
+        foreach (var row in Elements())
+        {
+            _columns.Learn(row);
+        }
+
+        _columns.Decide();
     }
 
     public override IReadOnlyList<string> Names => _names.Names;
 
-    public override IEnumerable<RawRow> Rows()
+    public override IEnumerable<RawRow> Rows() => Elements().Select((element, i) => new RawRow(i + 1, _names.ToCells(NameList.Number(_columns.Values(element)))));
+
+    private IEnumerable<XElement> Elements()
     {
         var target = List!.Split('/');
         using var reader = Open();
         var path = new List<string>();
-        var number = 0;
         Guard(reader.Read);
         while (!reader.EOF)
         {
@@ -68,8 +74,7 @@ internal sealed partial class XmlFileReader : RawReader
                 if (path.Count == target.Length && path.SequenceEqual(target, StringComparer.Ordinal))
                 {
                     // leaves the reader on the node behind the element
-                    var element = Guard(() => (XElement)XNode.ReadFrom(reader));
-                    yield return new RawRow(++number, _names.ToCells(NameList.Number(Pairs(element))));
+                    yield return Guard(() => (XElement)XNode.ReadFrom(reader));
                     continue;
                 }
             }
@@ -78,36 +83,24 @@ internal sealed partial class XmlFileReader : RawReader
         }
     }
 
-    /// <summary>The list with the articles, else a list of words, else the only entry there is.</summary>
-    private static Seen Best(List<Seen> paths)
-    {
-        var records = paths.Where(path => path.Record && (path.Repeats || path.IsAlone)).ToList();
-        var candidates = records.ConvertAll(path => new ListCandidate(path.Path, path.Count, path.Attributes.Count + paths.Count(child => child.Parent == path && !child.HasElements), Outer(path)?.Path));
-        return ListChoice.Best(candidates) is { } best
-            ? paths.Find(path => path.Path == best.Path)!
-            : paths.Find(path => path.Repeats) ?? paths.Find(path => path is { Record: true, Parent: not null }) ?? paths[0];
-
-        Seen? Outer(Seen path)
-        {
-            var outer = path.Parent;
-            while (outer is not null && !records.Contains(outer))
-            {
-                outer = outer.Parent;
-            }
-
-            return outer;
-        }
-    }
-
-    /// <summary>Every path in the file in the order in which it turns up, the outer before the inner ones.</summary>
-    private List<Seen> Look()
+    /// <summary>Every path in the file, as a tree.</summary>
+    /// <param name="prefixes">Takes the prefix of every namespace.</param>
+    private ListNode Look(Dictionary<string, string> prefixes)
     {
         using var reader = Open();
-        var found = new Dictionary<string, Seen>(StringComparer.Ordinal);
-        var order = new List<Seen>();
-        var open = new List<Level>();
+        ListNode? root = null;
+        var open = new List<(ListNode Node, HashSet<(string Name, string Namespace)> Children)>();
         while (Guard(reader.Read))
         {
+            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            {
+                var around = open[reader.Depth - 1].Node;
+                if (around.WantsText && Guard(() => reader.Value) is var text && !string.IsNullOrWhiteSpace(text))
+                {
+                    around.Note(text);
+                }
+            }
+
             if (reader.NodeType != XmlNodeType.Element)
             {
                 continue;
@@ -119,135 +112,28 @@ internal sealed partial class XmlFileReader : RawReader
             }
 
             open.RemoveRange(reader.Depth, open.Count - reader.Depth);
-            var parent = open.Count == 0 ? null : open[^1];
-            var path = parent is null ? reader.LocalName : $"{parent.Element.Path}/{reader.LocalName}";
-            if (!found.TryGetValue(path, out var seen))
+            prefixes.TryAdd(reader.NamespaceURI, reader.Prefix);
+            var node = open.Count == 0 ? root = new ListNode(reader.LocalName, null) : open[^1].Node.Child(reader.LocalName);
+            node.Rows++;
+
+            // a link and an atom:link are two things
+            node.Repeats |= open.Count > 0 && !open[^1].Children.Add((reader.LocalName, reader.NamespaceURI));
+            open.Add((node, []));
+            while (reader.MoveToNextAttribute())
             {
-                found.Add(path, seen = new Seen(path, reader.LocalName, parent?.Element));
-                order.Add(seen);
-            }
-
-            seen.Count++;
-            seen.Prefixes.TryAdd(reader.NamespaceURI, reader.Prefix);
-            if (parent is not null)
-            {
-                parent.Element.HasElements = parent.Element.Record = true;
-
-                // a link and an atom:link are two things
-                seen.Repeats |= !(parent.Children ??= []).Add((reader.LocalName, reader.NamespaceURI));
-            }
-
-            LookAtAttributes(reader, seen, parent);
-            open.Add(new Level(seen));
-        }
-
-        return order;
-    }
-
-    /// <summary>Finds out whether one attribute, or all of them together, tells the elements of the same name inside of one row apart.</summary>
-    private static void LookAtAttributes(XmlReader reader, Seen seen, Level? parent)
-    {
-        if (!reader.HasAttributes)
-        {
-            return;
-        }
-
-        var all = new StringBuilder();
-        while (reader.MoveToNextAttribute())
-        {
-            if (reader.Prefix == "xmlns" || reader.Name == "xmlns" || reader.NamespaceURI == InstanceNamespace)
-            {
-                continue;
-            }
-
-            seen.Record = true;
-            Note(reader.LocalName, reader.Value);
-            all.Append(all.Length == 0 ? string.Empty : ", ").Append(reader.Value.Trim());
-        }
-
-        reader.MoveToElement();
-        if (all.Length > 0 && parent is not null)
-        {
-            Note(Kinds.All, all.ToString());
-        }
-
-        void Note(string attribute, string value)
-        {
-            if (!seen.Attributes.TryGetValue(attribute, out var kinds) && attribute != Kinds.All)
-            {
-                seen.Attributes.Add(attribute, kinds = new Kinds());
-            }
-
-            kinds ??= seen.Together;
-            if (parent is null || kinds.Useless)
-            {
-                return;
-            }
-
-            kinds.Count++;
-            kinds.Values.Add(value.Trim());
-            kinds.Useless = kinds.Values.Count > MostKinds || value.Length > LongestKind || string.IsNullOrWhiteSpace(value) || !(parent.Values ??= []).Add((seen.Name, attribute, value.Trim()));
-        }
-    }
-
-    private IEnumerable<KeyValuePair<string, Value>> Pairs(XElement element)
-    {
-        foreach (var pair in Attributes(element, "@", without: null))
-        {
-            yield return pair;
-        }
-
-        var count = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var child in element.Elements())
-        {
-            var known = _children[child.Name.LocalName];
-            var prefix = known.Prefixes.Count > 1 ? known.Prefixes[child.Name.NamespaceName] : string.Empty;
-            var name = prefix.Length == 0 ? known.Name : $"{prefix}:{known.Name}";
-            var kind = known.Repeats ? known.Kind : null;
-            if (kind is not null && Kind(child, kind) is { Length: > 0 } text)
-            {
-                name = $"{name} ({text})";
-            }
-            else
-            {
-                kind = null;
-            }
-
-            // the second picture is image_2, and its attribute image_2@size
-            var number = count[name] = count.GetValueOrDefault(name) + 1;
-            name = number == 1 ? name : $"{name}_{number}";
-            yield return KeyValuePair.Create(name, Value.Of(child.HasElements ? Markup(child) : child.Value));
-            foreach (var pair in Attributes(child, name + "@", without: kind))
-            {
-                yield return pair;
+                if (XmlColumns.IsAttribute(reader.LocalName, reader.NamespaceURI))
+                {
+                    var attribute = node.Child($"@{reader.LocalName}");
+                    attribute.Rows++;
+                    if (attribute.WantsText && !string.IsNullOrWhiteSpace(reader.Value))
+                    {
+                        attribute.Note(reader.Value);
+                    }
+                }
             }
         }
 
-        var own = string.Concat(element.Nodes().OfType<XText>().Select(text => text.Value));
-        if (!string.IsNullOrWhiteSpace(own))
-        {
-            yield return KeyValuePair.Create(OwnText, Value.Of(own));
-        }
-    }
-
-    private static string? Kind(XElement element, string attribute) => attribute == Kinds.All
-        ? string.Join(", ", Visible(element).Select(each => each.Value.Trim()))
-        : Visible(element).FirstOrDefault(each => each.Name.LocalName == attribute)?.Value.Trim();
-
-    private static IEnumerable<KeyValuePair<string, Value>> Attributes(XElement element, string prefix, string? without) => without == Kinds.All
-        ? []
-        : Visible(element).Where(attribute => attribute.Name.LocalName != without).Select(attribute => KeyValuePair.Create(prefix + attribute.Name.LocalName, Value.Of(attribute.Value)));
-
-    private static IEnumerable<XAttribute> Visible(XElement element) => element.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration && attribute.Name.NamespaceName != InstanceNamespace);
-
-    /// <summary>What stands in the element with its tags. Line breaks between them belong to the file and not to the text, but the blank in "&lt;b>rot&lt;/b> &lt;i>matt&lt;/i>" counts.</summary>
-    private static string Markup(XElement element)
-    {
-        var hasText = element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
-        return string.Concat(element.Nodes().Select(node => node is XText text && string.IsNullOrWhiteSpace(text.Value)
-            ? hasText || !text.Value.Contains('\n', StringComparison.Ordinal) ? " " : string.Empty
-            : node is XElement { HasElements: true } inner && !inner.HasAttributes ? $"<{inner.Name.LocalName}>{Markup(inner)}</{inner.Name.LocalName}>"
-            : node.ToString(SaveOptions.DisableFormatting)));
+        return root!;
     }
 
     private XmlReader Open()
@@ -260,7 +146,17 @@ internal sealed partial class XmlFileReader : RawReader
             IgnoreComments = true,
             IgnoreProcessingInstructions = true,
         };
-        return Guard(() => XmlReader.Create(TextDecoding.Open(_stream, _encoding), settings));
+        var text = TextDecoding.Open(_stream, _encoding);
+        var lines = 0;
+
+        // the scripts of a shop may send empty lines or a second byte order mark first
+        while (text.Peek() is '\uFEFF' or ' ' or '\t' or '\r' or '\n')
+        {
+            lines += text.Read() == '\n' ? 1 : 0;
+        }
+
+        _linesInFront = lines;
+        return Guard(() => XmlReader.Create(text, settings));
     }
 
     /// <summary>
@@ -279,16 +175,20 @@ internal sealed partial class XmlFileReader : RawReader
         var start = new byte[200];
         var read = stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
         var declared = Declaration().Match(Encoding.ASCII.GetString(start, 0, read)).Groups[1].Value.ToLowerInvariant();
-
-        // what is written as Latin 1 is Windows-1252 in truth, else the euro sign would be a control character
-        if (declared is "" or "iso-8859-1" or "latin1" or "us-ascii" or "ascii" or "ansi" || declared.StartsWith("utf", StringComparison.Ordinal) || declared.StartsWith("ucs", StringComparison.Ordinal))
+        if (declared.Length == 0 || declared.StartsWith("utf", StringComparison.Ordinal) || declared.StartsWith("ucs", StringComparison.Ordinal))
         {
             return TextDecoding.Get(facts.Encoding);
         }
 
         try
         {
-            return Encoding.GetEncoding(declared);
+            var encoding = Encoding.GetEncoding(declared);
+            if (encoding.CodePage is Ascii or Latin1)
+            {
+                return TextDecoding.Get(facts.Encoding);
+            }
+
+            return WindowsPages.TryGetValue(encoding.CodePage, out var windows) && HasControlCharacters(stream) ? Encoding.GetEncoding(windows) : encoding;
         }
         catch (ArgumentException)
         {
@@ -296,7 +196,23 @@ internal sealed partial class XmlFileReader : RawReader
         }
     }
 
-    private static T Guard<T>(Func<T> read)
+    /// <summary>The bytes 80 to 9F, as ISO-8859 reads them.</summary>
+    private static bool HasControlCharacters(Stream stream)
+    {
+        stream.Position = 0;
+        var buffer = new byte[64 * 1024];
+        while (stream.Read(buffer) is var read and > 0)
+        {
+            if (buffer.AsSpan(0, read).ContainsAnyInRange((byte)0x80, (byte)0x9F))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private T Guard<T>(Func<T> read)
     {
         try
         {
@@ -304,70 +220,10 @@ internal sealed partial class XmlFileReader : RawReader
         }
         catch (XmlException e)
         {
-            throw new ReadException(ReadProblem.Damaged, e.LineNumber > 0 ? $"line {e.LineNumber}" : e.Message, e);
+            throw new ReadException(ReadProblem.Damaged, e.LineNumber > 0 ? $"line {e.LineNumber + _linesInFront}" : e.Message, e);
         }
     }
 
     [GeneratedRegex("""^\s*<\?xml[^>]*\bencoding\s*=\s*["']([^"']+)["']""", RegexOptions.CultureInvariant)]
     private static partial Regex Declaration();
-
-    /// <summary>An element that is open at the moment.</summary>
-    private sealed class Level(Seen element)
-    {
-        public Seen Element { get; } = element;
-
-        public HashSet<(string Name, string Namespace)>? Children { get; set; }
-
-        /// <summary>The attributes of the children.</summary>
-        public HashSet<(string Name, string Attribute, string Value)>? Values { get; set; }
-    }
-
-    /// <summary>The values of an attribute in all elements of the same path.</summary>
-    private sealed class Kinds
-    {
-        /// <summary>All attributes of an element together. No attribute can have this name.</summary>
-        public const string All = "*";
-
-        public HashSet<string> Values { get; } = new(StringComparer.Ordinal);
-
-        public int Count { get; set; }
-
-        /// <summary>Two elements inside of one row have the same value, or there are too many of them.</summary>
-        public bool Useless { get; set; }
-
-        /// <summary>The same few values come again and again, so they are kinds and not addresses of pictures.</summary>
-        public bool TellsApart(string attribute) => !Useless && Values.Count > 1 && (Values.Count * 3 <= Count * 2 || Telling.Contains(attribute));
-    }
-
-    private sealed class Seen(string path, string name, Seen? parent)
-    {
-        public string Path { get; } = path;
-
-        public string Name { get; } = name;
-
-        public Seen? Parent { get; } = parent;
-
-        public int Count { get; set; }
-
-        /// <summary>At least twice inside the same parent.</summary>
-        public bool Repeats { get; set; }
-
-        /// <summary>Has elements or attributes and not just a word.</summary>
-        public bool Record { get; set; }
-
-        public bool HasElements { get; set; }
-
-        /// <summary>The prefix of every namespace the name occurs in.</summary>
-        public Dictionary<string, string> Prefixes { get; } = new(StringComparer.Ordinal);
-
-        public Dictionary<string, Kinds> Attributes { get; } = new(StringComparer.Ordinal);
-
-        public Kinds Together { get; } = new();
-
-        /// <summary>The only article in a list: articles/article.</summary>
-        public bool IsAlone => !Repeats && Parent is not null && Parent.Name.Length > Name.Length && Parent.Name.StartsWith(Name, StringComparison.OrdinalIgnoreCase);
-
-        /// <summary>The attribute that tells the elements inside of one row apart, null when none does.</summary>
-        public string? Kind => Attributes.FirstOrDefault(attribute => attribute.Value.TellsApart(attribute.Key)).Key ?? (Together.TellsApart(Kinds.All) ? Kinds.All : null);
-    }
 }

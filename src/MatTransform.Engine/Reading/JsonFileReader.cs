@@ -22,30 +22,19 @@ internal sealed class JsonFileReader : RawReader, IDisposable
     public JsonFileReader(Stream stream, ReadOptions options)
     {
         _document = Parse(stream, options.Encoding);
-        var found = new Dictionary<string, Found>(StringComparer.Ordinal);
-        var order = new List<string>();
-        Look(_document.RootElement, string.Empty, null, found, order);
-        var lists = order.ConvertAll(path => (Path: path, List: found[path]));
+        var root = new ListNode(string.Empty, null);
+        Look(_document.RootElement, root);
+        var lists = root.All().Where(node => node.Rows > 0 || node.Repeats).ToList();
 
-        Lists = [.. lists.Where(list => list.List.Rows > 0).Select(list => new SourceList(list.Path, list.Path, list.List.Rows))];
-        if (options.List is null)
-        {
-            var candidates = lists.Where(list => list.List.Records).Select(list => new ListCandidate(list.Path, list.List.Rows, list.List.Fields.Count, list.List.Outer)).ToList();
-
-            // a single article without any list is one row
-            List = ListChoice.Best(candidates)?.Path ?? lists.Find(list => list.List.Rows > 0).Path ?? string.Empty;
-        }
-        else
-        {
-            List = options.List.Trim('/');
-        }
-
+        // without articles a list of words, else the whole file is one entry
+        List = options.List?.Trim('/') ?? (ListChoice.Best(root) ?? lists.Find(node => node is { Repeats: true, Rows: > 0 }) ?? root).Path;
+        Lists = [.. lists.Where(node => node.Rows > 0 && (node.IsList || node.IsArticle || node.Path == List)).DistinctBy(node => node.Path).Select(node => new SourceList(node.Path, node.Path, node.Rows))];
         using var rows = Items(_document.RootElement, List, isRoot: true).GetEnumerator();
         if (rows.MoveNext())
         {
             _rowsAreLists = rows.Current.ValueKind == JsonValueKind.Array;
         }
-        else if (options.List is not null && !found.ContainsKey(List))
+        else if (options.List is not null && !lists.Exists(node => node.Repeats && node.Path == List))
         {
             throw new ReadException(ReadProblem.ListMissing, options.List);
         }
@@ -86,49 +75,37 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         }
     }
 
-    /// <summary>All lists in the order of the file, the outer before the inner ones.</summary>
-    /// <param name="outer">The path of the list around the element.</param>
-    private static void Look(JsonElement element, string path, string? outer, Dictionary<string, Found> found, List<string> order)
+    /// <summary>Notes everything inside the element, for the choice of the list.</summary>
+    private static void Look(JsonElement element, ListNode node)
     {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            node.Repeats = true;
+            foreach (var item in element.EnumerateArray())
+            {
+                node.HoldsRecords |= item.ValueKind is JsonValueKind.Object or JsonValueKind.Array;
+                LookAtOne(item, node);
+            }
+        }
+        else if (element.ValueKind != JsonValueKind.Null)
+        {
+            LookAtOne(element, node);
+        }
+    }
+
+    private static void LookAtOne(JsonElement element, ListNode node)
+    {
+        node.Rows++;
         if (element.ValueKind == JsonValueKind.Object)
         {
             foreach (var property in element.EnumerateObject())
             {
-                var name = Name(property);
-                if (property.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array) && outer == path)
-                {
-                    found[path].Fields.Add(name);
-                }
-
-                Look(property.Value, path.Length == 0 ? name : $"{path}/{name}", outer, found, order);
+                Look(property.Value, node.Child(Name(property)));
             }
-
-            return;
         }
-
-        if (element.ValueKind != JsonValueKind.Array)
+        else if (node.WantsText && element.ValueKind is JsonValueKind.String or JsonValueKind.Number)
         {
-            return;
-        }
-
-        if (!found.TryGetValue(path, out var list))
-        {
-            found.Add(path, list = new Found(outer));
-            order.Add(path);
-        }
-
-        foreach (var item in element.EnumerateArray())
-        {
-            list.Rows++;
-            if (item.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
-            {
-                list.Records = true;
-            }
-
-            if (item.ValueKind == JsonValueKind.Object)
-            {
-                Look(item, path, path, found, order);
-            }
+            node.Note(element.ValueKind == JsonValueKind.String ? Text(element) : element.GetRawText());
         }
     }
 
@@ -261,19 +238,5 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         }
 
         return text.ToString();
-    }
-
-    /// <param name="outer">The path of the list around this one.</param>
-    private sealed class Found(string? outer)
-    {
-        public string? Outer { get; } = outer;
-
-        /// <summary>The names of the simple values in the entries.</summary>
-        public HashSet<string> Fields { get; } = new(StringComparer.Ordinal);
-
-        public int Rows { get; set; }
-
-        /// <summary>The entries are objects or lists and not just words.</summary>
-        public bool Records { get; set; }
     }
 }

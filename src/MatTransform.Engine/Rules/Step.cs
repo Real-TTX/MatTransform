@@ -152,6 +152,12 @@ public abstract record TextStep : Step
             return value;
         }
 
+        // 15,5% without its sign is the number of the cell, whatever way the column writes numbers
+        if (value.NumberBehind is { } number && changed.Trim() == text.TrimEnd('%'))
+        {
+            return Value.Of(number);
+        }
+
         Changed(context);
         return Value.Of(changed);
     }

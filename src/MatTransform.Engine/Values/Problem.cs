@@ -70,6 +70,12 @@ public enum ProblemCode
     /// <summary>The line ends too early, so a price may be missing or stand in the wrong place. Only a hint.</summary>
     TooFewCells,
 
+    /// <summary>A merged cell of Excel gives several rows the same article number. They may be variants, or one article in two lines. Only a hint.</summary>
+    RepeatedNumber,
+
+    /// <summary>A price of the row is merged across several columns with a name, and only the first of them has it. Only a hint.</summary>
+    MergedAcross,
+
     /// <summary>The empty cell takes the value above it, and the line there has too many cells, so nobody knows the value.</summary>
     UnknownAbove,
 }
@@ -81,7 +87,7 @@ public sealed record Problem(ProblemCode Code, string? Found = null, decimal? Li
 {
     /// <summary>The row is held back. A hint lets it go out.</summary>
     public bool Blocks => Code is not (ProblemCode.GtinCheckDigit or ProblemCode.Reported or ProblemCode.NotComparable
-        or ProblemCode.TooFewCells or ProblemCode.NumberUnsure or ProblemCode.DateUnsure or ProblemCode.Rounded or ProblemCode.TimeZoneIgnored);
+        or ProblemCode.TooFewCells or ProblemCode.RepeatedNumber or ProblemCode.MergedAcross or ProblemCode.NumberUnsure or ProblemCode.DateUnsure or ProblemCode.Rounded or ProblemCode.TimeZoneIgnored);
 }
 
 /// <summary>A value, and what is wrong with it. A value with a blocking problem is empty.</summary>

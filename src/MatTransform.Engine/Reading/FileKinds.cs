@@ -43,19 +43,40 @@ public static partial class FileKinds
             throw new ReadException(ReadProblem.UnknownKind, "HTML");
         }
 
+        // a table with cells that leave out the empty ones; read as XML the prices would stand in the wrong columns
+        if (OldXmlSheet().IsMatch(text))
+        {
+            throw new ReadException(ReadProblem.UnknownKind, "Excel 2003 XML");
+        }
+
+        FileKind? byStart = text.Length == 0 ? null : text[0] switch
+        {
+            '{' or '[' => FileKind.Json,
+            '<' => FileKind.Xml,
+            _ => null,
+        };
         return ending switch
         {
-            ".json" => FileKind.Json,
-            ".xml" => FileKind.Xml,
+            ".json" => byStart ?? FileKind.Json,
+            ".xml" => byStart ?? FileKind.Xml,
             _ when text.StartsWith("<?xml", StringComparison.Ordinal) => FileKind.Xml,
-            ".csv" or ".txt" or ".tsv" or ".tab" => Json().IsMatch(text) ? FileKind.Json : FileKind.Delimited,
-            _ => text.Length == 0 ? FileKind.Delimited : text[0] switch
-            {
-                '{' or '[' => FileKind.Json,
-                '<' => FileKind.Xml,
-                _ => FileKind.Delimited,
-            },
+            ".csv" or ".txt" or ".tsv" or ".tab" => Json().IsMatch(text) ? FileKind.Json : IsOneElement(stream, text, encoding) ? FileKind.Xml : FileKind.Delimited,
+            _ => byStart ?? FileKind.Delimited,
         };
+    }
+
+    /// <summary>XML without its first line. A header may have tags too, but nothing closes them at the end of the file: &lt;b>Nr&lt;/b>;Preis.</summary>
+    private static bool IsOneElement(Stream stream, string start, TextEncoding encoding)
+    {
+        if (FirstElement().Match(start) is not { Success: true } first)
+        {
+            return false;
+        }
+
+        stream.Position = Math.Max(0, (stream.Length - 200) & ~1);
+        var buffer = new byte[202];
+        var end = TextDecoding.Get(encoding).GetString(buffer, 0, stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false));
+        return end.TrimEnd().EndsWith($"</{first.Groups[1].Value}>", StringComparison.Ordinal);
     }
 
     /// <summary>A workbook of Excel is a ZIP file, but so is one of LibreOffice, and a zipped CSV too.</summary>
@@ -76,6 +97,12 @@ public static partial class FileKinds
 
     [GeneratedRegex(@"^(?:<\?xml[^>]*>|<!--.*?-->|<!doctype\s+(?!html)[^>]*>|\s+)*<(?:!doctype\s+html|html)\b", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex WebPage();
+
+    [GeneratedRegex(@"^(?:<\?.*?\?>|<!--.*?-->|\s+)*<(?:\w+:)?Workbook\s[^>]*urn:schemas-microsoft-com:office:spreadsheet", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex OldXmlSheet();
+
+    [GeneratedRegex(@"^(?:<!--.*?-->|\s+)*<([\w:.-]+)[\s>]", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex FirstElement();
 
     /// <summary>A line of a list may well start with a bracket, but not with two of them or with a name in quotes behind one.</summary>
     [GeneratedRegex(@"^(?:\[\s*[\[{]|\{\s*"")", RegexOptions.CultureInvariant)]

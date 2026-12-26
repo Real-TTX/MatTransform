@@ -5,7 +5,8 @@ namespace MatTransform.Engine.Rules;
 /// <summary>Reads a number that is written in one certain way, whatever the rest of the column looks like.</summary>
 public sealed record ReadNumber(NumberStyle Style) : Step
 {
-    internal override Outcome Apply(Value value, StepContext context) => value.Kind == ValueKind.Text ? NumberReader.Read(value.AsText(), Style) : value;
+    internal override Outcome Apply(Value value, StepContext context) =>
+        value.NumberBehind is { } number ? Value.Of(number) : value.Kind == ValueKind.Text ? NumberReader.Read(value.AsText(), Style) : value;
 }
 
 /// <summary>Takes the first number out of a text: 10 out of "10 Stk.". "10 500 ml" is a problem, because it may be one number or two.</summary>
@@ -16,6 +17,11 @@ public sealed record FirstNumber : Step
         if (value.Kind != ValueKind.Text || value.IsBlank)
         {
             return value;
+        }
+
+        if (value.NumberBehind is { } behind)
+        {
+            return Value.Of(behind);
         }
 
         var text = value.AsText();

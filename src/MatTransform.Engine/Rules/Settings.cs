@@ -20,6 +20,6 @@ internal static class Settings
         ValueKind.Date or ValueKind.YesNo => Outcome.Bad(ProblemCode.NotANumber, value.AsText()),
         ValueKind.Error when value == FillFromAbove.Unknown => Outcome.Bad(ProblemCode.UnknownAbove),
         ValueKind.Error => Outcome.Bad(value.AsText().StartsWith('=') ? ProblemCode.NotCalculated : ProblemCode.CellError, value.AsText()),
-        _ => context.ReadNumber(value.AsText()),
+        _ => value.NumberBehind is { } number ? Value.Of(number) : context.ReadNumber(value.AsText()),
     };
 }

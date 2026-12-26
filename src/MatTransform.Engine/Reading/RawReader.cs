@@ -10,6 +10,12 @@ internal readonly record struct RawRow(int Number, Value[] Cells)
 
     /// <summary>A break without quotes had cut the row of a CSV into several lines.</summary>
     public bool IsJoined { get; init; }
+
+    /// <summary>The columns whose value came down from a merged cell of Excel, with the number of the row it stands in. Null when there are none.</summary>
+    public IReadOnlyDictionary<int, int>? FromAbove { get; init; }
+
+    /// <summary>The columns a merged cell with a number reaches into from the left.</summary>
+    public IReadOnlyList<int>? CoveredByNumber { get; init; }
 }
 
 /// <summary>A sheet or a list inside the file.</summary>

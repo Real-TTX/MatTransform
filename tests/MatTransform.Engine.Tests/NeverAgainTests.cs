@@ -150,6 +150,22 @@ public sealed class NeverAgainTests
         Assert.Equal("zwölf", Assert.Single(report.Findings).Example);
     }
 
+    /// <summary>An update with a single article once gave its tiers as articles: 10 and 50 pieces were the numbers, and both rows looked good.</summary>
+    [Fact]
+    public void The_quantity_of_a_tier_is_no_article_number()
+    {
+        using var table = Make.Xml("<export><artikel><Nr>4711</Nr><Preis>12.50</Preis><staffel><Nr>10</Nr><Preis>11.00</Preis></staffel><staffel><Nr>50</Nr><Preis>9.90</Preis></staffel></artikel></export>");
+        Assert.Equal(["4711|12.5"], Make.Run(table, null, null, Make.Field("Nr", required: true), Make.Field("Preis", FieldType.Money)).Lines());
+    }
+
+    /// <summary>One article with two net prices once put all prices of the file into numbered columns, net and gross as they came.</summary>
+    [Fact]
+    public void Gross_never_stands_among_the_net_prices()
+    {
+        using var table = Make.Xml("""<l><a><price type="net">10</price><price type="gross">12</price></a><a><price type="gross">24</price></a><a><price type="net">7</price><price type="net">6</price></a></l>""");
+        Assert.Equal(["10", "", "7"], Make.Run(table, null, null, Make.Field("price (net)", FieldType.Money)).Lines());
+    }
+
     /// <summary>In "Muffe; matt" the price stands where the group belongs. No row below may take it over, and the group before it is just as wrong.</summary>
     [Fact]
     public void A_line_with_too_many_cells_gives_nothing_to_the_rows_below()

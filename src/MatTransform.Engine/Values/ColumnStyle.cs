@@ -17,7 +17,7 @@ public sealed record ColumnStyle(NumberStyle Numbers, DateStyle Dates, bool Numb
     /// <summary>The ways to read a text: this one, and the other one too when the text has two meanings and nothing says which is right.</summary>
     internal IReadOnlyList<ColumnStyle> Readings(Value value)
     {
-        if (value.Kind != ValueKind.Text || !(NumbersUnsure || DatesUnsure))
+        if (value.Kind != ValueKind.Text || value.NumberBehind is not null || !(NumbersUnsure || DatesUnsure))
         {
             return [this];
         }
@@ -100,7 +100,7 @@ internal sealed class StyleScout
 
     public void Look(Value value)
     {
-        if (value.Kind != ValueKind.Text)
+        if (value.Kind != ValueKind.Text || value.NumberBehind is not null)
         {
             return;
         }

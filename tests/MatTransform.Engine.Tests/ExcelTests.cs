@@ -68,6 +68,60 @@ public sealed class ExcelTests
         Assert.Equal(["15", "15", "15"], run.Lines());
     }
 
+    [Theory]
+    [InlineData(42, "[$-407]00000", "00042")]
+    [InlineData(42, "[Red]00000", "00042")]
+    [InlineData(42, "00000_-", "00042")]
+    [InlineData(42, "00000_ ;[Red]\\-00000\\ ", "00042")]
+    [InlineData(42, "[$-407]\\D\\-00000", "D-00042")]
+    [InlineData(42, "[>=1000]0000;000", "042")]
+    [InlineData(1042, "[>=1000]0000;000", "1042")]
+    [InlineData(42, "[>=1000]0000", "42")]
+    [InlineData(0.19, "[=0]\"-\";0%", "19%")]
+    [InlineData(15.5, "0.00[$%]", "15.5")]
+    [InlineData(-0.19, "0%;[Red]-0%", "-19%")]
+    public void Colours_languages_and_conditions_do_not_change_what_a_format_says(double number, string format, string expected) =>
+        Assert.Equal(expected, Make.Sheet([["Nr", "x"], [new Make.Coded(number, format), "a"]]).Rows().Single().Cells[0].AsText());
+
+    /// <summary>The comma in 15,5% comes from the engine. It says nothing about the prices beside it, and it is no mistake in a column with English numbers.</summary>
+    [Fact]
+    public void Percent_is_a_number_whatever_way_the_file_writes_them()
+    {
+        var fields = new[] { Make.Field("Rabatt", FieldType.Number), Make.Field("Preis", FieldType.Money), Make.Field("UVP", FieldType.Money) };
+        using var table = Make.Sheet([["Nr", "Rabatt", "Preis", "UVP"], ["A1", new Make.Coded(0.155, "0.0%"), "1,250", "1,499.50"], ["A2", "7.5%", "2,300", "2,499.50"]]);
+        foreach (var numbers in new NumberStyle?[] { null, NumberStyle.English })
+        {
+            var profile = new Profile { Numbers = numbers, Fields = [new("Rabatt", "Rabatt") { Steps = [new RemoveText("%")] }, new("Preis", "Preis"), new("UVP", "UVP")] };
+            var run = Make.Run(table, profile, null, fields);
+            Assert.Equal(["15.5|1250|1499.5", "7.5|2300|2499.5"], run.Lines());
+            Assert.Empty(run.Codes());
+        }
+
+        // also without a step, with others, and in a condition; a text field shows what the sheet shows
+        Assert.Equal("15.5", Percent(FieldType.Number));
+        Assert.Equal("15.5", Percent(FieldType.Number, new FirstNumber()));
+        Assert.Equal("15.5", Percent(FieldType.Number, new ReadNumber(NumberStyle.English)));
+        Assert.Equal("31", Percent(FieldType.Number, new Calculate(Calculation.Times, 2)));
+        Assert.Equal("15,5%", Percent(FieldType.Text));
+        Assert.Equal("ab 15,5%", Percent(FieldType.Text, new PutInFront("ab ")));
+
+        static string Percent(FieldType type, params Step[] steps) => Make.One(Make.Field("f", type), Make.Sheet([["v", "w"], [new Make.Coded(0.155, "0.0%"), "1,499.50 €"]]), steps).Value.AsText();
+    }
+
+    [Theory]
+    [InlineData("t=\"e\"", "<f>X()</f><v>Err:502</v>", "Err:502")]
+    [InlineData("t=\"e\"", "<v>#ERROR!</v>", "#ERROR!")]
+    [InlineData("t=\"e\"", "<v></v>", "#ERROR")]
+    [InlineData("", "<v>12,50</v>", "12,50")]
+    [InlineData("t=\"n\"", "<v>1,250</v>", "1,250")]
+    public void No_error_becomes_an_empty_price_or_another_one(string attributes, string inside, string found)
+    {
+        using var table = Make.Sheet([["Nr", "Preis"], ["A1", 5], ["A2", new Make.Raw(attributes, inside)]]);
+        var run = Make.Run(table, new Profile { RowRules = [new FillFromAbove("Preis")], Fields = [new("Preis", "Preis")] }, null, Make.Field("Preis", FieldType.Money));
+        var finding = Assert.Single(run.Check().Findings);
+        Assert.Equal((ProblemCode.CellError, found, 1), (finding.Code, finding.Example, finding.Rows));
+    }
+
     [Fact]
     public void An_error_in_a_cell_is_no_empty_price()
     {
@@ -91,6 +145,22 @@ public sealed class ExcelTests
     }
 
     [Fact]
+    public void A_formula_with_nothing_as_its_result_is_an_empty_cell()
+    {
+        const string formula = "<f>IF(D2=\"\",\"\",D2)</f>";
+        using var table = Make.Sheet(
+        [
+            ["Nr", "Preis", "Text"],
+            ["A1", 5, new Make.Raw("t=\"str\"", formula + "<v></v>")],
+            ["A2", 6, new Make.Raw("t=\"str\"", formula + "<v/>")],
+            ["A3", 7, new Make.Raw("t=\"str\"", formula)],
+            [new Make.Raw("t=\"str\"", formula + "<v></v>"), new Make.Raw("t=\"str\"", formula + "<v></v>")],
+        ]);
+        Assert.Equal(["A1|5|", "A2|6|", "A3|7|=IF(D2=\"\",\"\",D2)"], table.Lines());
+        Assert.Equal([ProblemCode.NotCalculated], Make.Run(table).Codes());
+    }
+
+    [Fact]
     public void Dates_of_the_strict_format_keep_day_and_month()
     {
         using var table = Make.Sheet([["Nr", "ab"], ["A1", new Make.Raw("t=\"d\" s=\"1\"", "<v>2027-01-02T00:00:00</v>")], ["A2", new Make.Raw("t=\"d\" s=\"1\"", "<v>2027-04-05T08:30:00</v>")]]);
@@ -111,6 +181,45 @@ public sealed class ExcelTests
         const string merged = "<mergeCells count=\"2\"><mergeCell ref=\"C2:C4\"/><mergeCell ref=\"A5:B5\"/></mergeCells>";
         using var table = Make.Sheet([["Nr", "Farbe", "Preis"], ["A1", "rot", 12.5], ["A2", "blau"], ["A3", "grün"], ["Zubehör"], ["A4", "rot", 7]], merged);
         Assert.Equal(["A1|rot|12.5", "A2|blau|12.5", "A3|grün|12.5", "Zubehör||", "A4|rot|7"], table.Lines());
+    }
+
+    [Fact]
+    public void An_article_in_two_merged_lines_is_no_second_one_without_a_word()
+    {
+        using var table = Make.Sheet([["Nr", "Preis", "Text"], ["A1", 12.5, "Pumpe"], [null, null, "aus Messing"], ["A2", 7, "Rohr"], [], ["Alle Preise netto"], []], Merged("A2:A3", "B2:B3", "A4:A5", "B4:B5", "C4:C5", "A6:C7"));
+        var run = Make.Run(table);
+        Assert.Equal(["A1|12.5|Pumpe", "A1|12.5|aus Messing", "A2|7|Rohr", "Alle Preise netto||"], run.Lines());
+        var finding = Assert.Single(run.Check().Findings);
+        Assert.Equal((ProblemCode.RepeatedNumber, false, 3), (finding.Code, finding.Blocks, finding.FirstRows.Single()));
+
+        // a merged group says nothing about the article
+        using var groups = Make.Sheet([["Gruppe", "Nr", "Preis"], ["Pumpen", "A1", 5], [null, "A2", 6]], Merged("A2:A3"));
+        Assert.Empty(Make.Run(groups).Codes());
+    }
+
+    [Fact]
+    public void A_price_merged_across_columns_is_named()
+    {
+        using var table = Make.Sheet([["Nr", "Preis S", "Preis M", "Preis L"], ["A1", 12.5], ["A2"], ["A3", 7, 8, 9], ["Zubehör"], [2027]], Merged("B2:D3", "A5:D5", "A6:D6"));
+        var run = Make.Run(table);
+        Assert.Equal(["A1|12.5||", "A2|12.5||", "A3|7|8|9", "Zubehör|||", "2027|||"], run.Lines());
+        var finding = Assert.Single(run.Check().Findings);
+        Assert.Equal((ProblemCode.MergedAcross, false, 2), (finding.Code, finding.Blocks, finding.Rows));
+
+        // when the name covers the same columns nothing is missing
+        using var wide = Make.Sheet([["Nr", "Preis", null, "Text"], ["A1", 12.5, null, "Pumpe"], ["A2", 7, null, "Rohr"]], Merged("B1:C1", "B2:C2", "B3:C3"));
+        Assert.Empty(Make.Run(wide).Codes());
+    }
+
+    [Theory]
+    [InlineData("€", "kg", new[] { "A1|Pumpe|10|1.5" })]
+    [InlineData("5", "kg", new[] { "||5|kg", "A1|Pumpe|10|1.5" })]
+    public void A_row_with_units_below_merged_names_is_no_article(string price, string weight, string[] lines)
+    {
+        using var table = Make.Sheet([["Nr", "Text", "Preis", "Gewicht"], [null, null, price, weight], ["A1", "Pumpe", 10, 1.5]], Merged("A1:A2", "B1:B2"));
+        Assert.Equal(1, table.HeaderRow);
+        Assert.Equal(lines, table.Lines());
+        Assert.Equal(lines.Length, table.RowCount);
     }
 
     [Fact]
@@ -158,11 +267,16 @@ public sealed class ExcelTests
         Assert.Equal(ReadProblem.Empty, Make.Fails(Make.Excel(("Leer", false, [])), "list.xlsx"));
     }
 
+    private static string Merged(params string[] ranges) => $"<mergeCells>{string.Concat(ranges.Select(range => $"<mergeCell ref=\"{range}\"/>"))}</mergeCells>";
+
     [Fact]
     public void Other_kinds_are_refused()
     {
         Assert.Equal(ReadProblem.UnknownKind, Make.Fails("%PDF-1.7 ..."u8.ToArray(), "list.pdf"));
         Assert.Equal(ReadProblem.UnknownKind, Make.Fails([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 1, 2, 3], "list.png"));
         Assert.Equal(ReadProblem.UnknownKind, Make.Fails("<html><table><tr><td>1</td></tr></table></html>"u8.ToArray(), "list.xls"));
+
+        var old = """<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet/></Workbook>"""u8.ToArray();
+        Assert.Equal("Excel 2003 XML", Assert.Throws<ReadException>(() => Make.File(old, "list.xls")).Detail);
     }
 }

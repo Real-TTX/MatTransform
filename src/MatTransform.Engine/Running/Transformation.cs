@@ -317,10 +317,9 @@ public sealed class Transformation
             Array.Fill(memory.Above, FillFromAbove.Unknown);
         }
 
-        if (row.TooFewCells)
-        {
-            problems.Add(new RowProblem(Stage.Rows, null, null, new Problem(ProblemCode.TooFewCells)));
-        }
+        Hint(row.TooFewCells, ProblemCode.TooFewCells);
+        Hint(row.RepeatedNumber, ProblemCode.RepeatedNumber);
+        Hint(row.MergedAcross, ProblemCode.MergedAcross);
 
         var cells = row.Cells.ToArray();
         if (!Pass(_rowRules, cells, _styles))
@@ -341,6 +340,14 @@ public sealed class Transformation
         }
 
         return Pass(_resultRules, values, styles) ? new ResultRow(row with { Cells = cells }, values, problems) : null;
+
+        void Hint(bool applies, ProblemCode code)
+        {
+            if (applies)
+            {
+                problems.Add(new RowProblem(Stage.Rows, null, null, new Problem(code)));
+            }
+        }
 
         bool Pass(List<RulePlan> rules, Value[] from, ColumnStyle[] written) =>
             row.TooManyCells || rules.TrueForAll(rule => Apply(rule, row.Number, from, written, problems, memory, report, stopAt));

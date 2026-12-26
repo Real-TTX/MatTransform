@@ -20,7 +20,8 @@ dotnet test MatTransform.slnx      # under a second, no database, no network
 - `Values/`: `Value` (text, number, date, yes or no, error), `Outcome` (value + problem), the strict readers for numbers, dates, yes or no and EAN, `NumberInText` (the one place
   that finds a number in a text), `ColumnStyle`.
 - `Reading/`: `SourceTable` is the way in. One `RawReader` per kind; `DelimitedParser` is the CSV parser, `RowShape` tells it a row from a line in a text, `RowLengths` finds lines with
-  too many or too few cells, `HeaderFinder` looks for the names (`KnownNames` has the words), `ListChoice` for the list in JSON and XML.
+  too many or too few cells, `HeaderFinder` looks for the names (`KnownNames` has the words), `ListChoice` for the list in JSON and XML (in the tree of `ListNode`),
+  `XmlColumns` names the values of an XML row. `CellScan` finds the cells ExcelDataReader misreads.
   Everything can be read more than once and row by row.
 - `Mapping/`: `TargetField`, `Profile` (stored as JSON through `Profile.Json`), `MappingSuggester`, `ColumnName` (names cut into words).
 - `Rules/`: `Step` and its kinds, `RowRule` and its kinds, `Condition`, `Comparer` (when two values are the same). A new kind needs a line in the `JsonDerivedType` list and never changes the name of an old one: profiles are stored.

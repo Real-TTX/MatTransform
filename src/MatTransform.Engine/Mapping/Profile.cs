@@ -31,6 +31,7 @@ public sealed record Profile
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
+    /// <summary>For JSON and XML the list the profile was made with belongs in here. Else a file with fewer articles may give another list.</summary>
     public ReadOptions Reading { get; init; } = ReadOptions.Automatic;
 
     /// <summary>How numbers are written in all columns, null to find out for each column.</summary>

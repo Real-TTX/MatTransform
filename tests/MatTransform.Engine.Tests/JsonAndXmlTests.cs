@@ -112,6 +112,14 @@ public sealed class JsonAndXmlTests
     }
 
     [Fact]
+    public void A_name_that_only_an_empty_row_has_is_a_column_too()
+    {
+        using var table = Make.Json("""[{"nr":"A1"},{"text":null}]""");
+        Assert.Equal(["nr", "text"], table.Names());
+        Assert.Equal(["A1|"], table.Lines());
+    }
+
+    [Fact]
     public void The_same_name_twice_keeps_both_values()
     {
         using var table = Make.Json("""[{"nr":"A1","price":10,"price":12},{"nr":"A2","price":2}]""");
@@ -124,13 +132,60 @@ public sealed class JsonAndXmlTests
     [InlineData("""{"products":[{"sku":"P1","price":20,"tiers":[{"from":1,"price":18},{"from":5,"price":17},{"from":9,"price":16}]},{"sku":"P2","price":20,"tiers":[{"from":1,"price":18}]}]}""", "products")]
     [InlineData("""{"categories":[{"name":"A","items":[{"sku":"1","price":2},{"sku":"2","price":3}]},{"name":"B","items":[{"sku":"3","price":4}]}]}""", "categories/items")]
     [InlineData("""{"units":[{"id":1,"name":"Stk"},{"id":2,"name":"Pack"}],"items":[{"sku":"1","price":2,"text":"a"},{"sku":"2","price":3,"text":"b"},{"sku":"3","price":3,"text":"c"}]}""", "items")]
+    [InlineData("""{"products":[{"sku":"A1","price":20,"prices":[{"sku":"A1","from":1,"price":18,"currency":"EUR"},{"sku":"A1","from":10,"price":17,"currency":"EUR"}]},{"sku":"A2","price":30,"prices":[{"sku":"A2","from":1,"price":28,"currency":"EUR"}]}]}""", "products")]
+    [InlineData("""{"products":[{"sku":"A1","price":5,"images":[{"url":"a.jpg","alt":"x","sort":1},{"url":"b.jpg","alt":"y","sort":2}]},{"sku":"A2","price":6,"images":[{"url":"c.jpg","alt":"z","sort":1}]}]}""", "products")]
+    [InlineData("""{"products":[{"sku":"A1","price":{"net":5,"gross":6},"attributes":[{"name":"Farbe","value":"rot"},{"name":"Mass","value":"10"}]},{"sku":"A2","price":{"net":7,"gross":8},"attributes":[{"name":"Farbe","value":"blau"}]}]}""", "products")]
+    [InlineData("""{"products":[{"sku":"A1","name":"Hemd","tiers":[{"from":1,"to":9,"price":5},{"from":10,"to":99,"price":4}]},{"sku":"A2","name":"Hose","tiers":[{"from":1,"to":9,"price":6}]}]}""", "products")]
+    [InlineData("""{"products":[{"id":1,"title":"Hemd","variants":[{"sku":"H-S","price":5},{"sku":"H-L","price":6}],"images":[{"id":7,"src":"a","width":1,"height":2,"alt":"b"}]}]}""", "products/variants")]
+    [InlineData("""{"categories":[{"id":1,"name":"Pumpen","text":"Alle","image":"a.jpg","items":[{"sku":"P1","price":1},{"sku":"P2","price":2},{"sku":"P3","price":3}]},{"id":2,"name":"Rohre","text":"Alle","image":"b.jpg","items":[{"sku":"R1","price":1}]}]}""", "categories/items")]
+    [InlineData("""{"groups":[{"nr":"G1","name":"Pumpen","seo":{"title":"x","text":"y"},"items":[{"nr":"1","price":1},{"nr":"2","price":2}]},{"nr":"G2","name":"Rohre","seo":{"title":"x","text":"y"},"items":[{"nr":"3","price":1}]}]}""", "groups/items")]
+    [InlineData("""{"products":[{"id":"A1","name":"Pumpe","price":5}],"categories":[{"id":1,"name":"a"},{"id":2,"name":"b"},{"id":3,"name":"c"},{"id":4,"name":"d"}]}""", "products")]
+    [InlineData("""{"data":{"products":{"edges":[{"node":{"sku":"A1","price":5}},{"node":{"sku":"A2","price":6}}]}}}""", "data/products/edges/node")]
     public void The_articles_are_the_list_and_not_their_tiers(string json, string expected) => Assert.Equal(expected, Make.Json(json).List);
 
     [Theory]
     [InlineData("<articles><article><nr>1</nr><price>5</price><tier><nr>10</nr><price>4</price></tier><tier><nr>20</nr><price>3</price></tier></article></articles>", "articles/article")]
     [InlineData("""<shop><category name="A"><item><nr>1</nr><price>2</price></item><item><nr>2</nr><price>2</price></item></category><category name="B"><item><nr>3</nr><price>2</price></item></category></shop>""", "shop/category/item")]
     [InlineData("""<rss xmlns:atom="urn:atom"><channel><title>Shop</title><link>https://example.com</link><atom:link href="https://example.com/feed" rel="self"/><item><id>1</id></item><item><id>2</id></item></channel></rss>""", "rss/channel/item")]
+    [InlineData("""<shop><category id="1" name="A" url="a" sort="1"><item nr="1" price="5"/><item nr="2" price="6"/></category><category id="2" name="B" url="b" sort="2"><item nr="3" price="5"/></category></shop>""", "shop/category/item")]
+    [InlineData("<l><a><nr>1</nr><price>5</price><tier><nr>10</nr><price>4</price><cur>EUR</cur></tier><tier><nr>20</nr><price>3</price><cur>EUR</cur></tier></a><a><nr>2</nr><price>6</price></a></l>", "l/a")]
+    [InlineData("<feed><entry><id>1</id><price>5.00 EUR</price><shipping><country>DE</country><service>Std</service><price>4.95 EUR</price></shipping><shipping><country>AT</country><service>Std</service><price>9.95 EUR</price></shipping></entry><entry><id>2</id><price>6.00 EUR</price></entry></feed>", "feed/entry")]
+    [InlineData("""<BMECAT><T_NEW_CATALOG><ARTICLE><SUPPLIER_AID>A1</SUPPLIER_AID><ARTICLE_DETAILS><DESCRIPTION_SHORT>Pumpe</DESCRIPTION_SHORT></ARTICLE_DETAILS><ARTICLE_PRICE_DETAILS><ARTICLE_PRICE price_type="net_list"><PRICE_AMOUNT>5</PRICE_AMOUNT><PRICE_CURRENCY>EUR</PRICE_CURRENCY><TAX>0.19</TAX></ARTICLE_PRICE><ARTICLE_PRICE price_type="nrp"><PRICE_AMOUNT>10</PRICE_AMOUNT><PRICE_CURRENCY>EUR</PRICE_CURRENCY><TAX>0.19</TAX></ARTICLE_PRICE></ARTICLE_PRICE_DETAILS></ARTICLE></T_NEW_CATALOG></BMECAT>""", "BMECAT/T_NEW_CATALOG/ARTICLE")]
     public void The_articles_are_the_element_and_not_their_tiers(string xml, string expected) => Assert.Equal(expected, Make.Xml(xml).List);
+
+    [Fact]
+    public void Sixty_fitting_devices_do_not_make_a_list_of_devices()
+    {
+        var fits = string.Join(',', Enumerable.Range(1, 60).Select(i => $$"""{"brand":"Falkner","model":"X{{i}}"}"""));
+        Assert.Equal("", Make.Json($$"""[{"nr":"T1","price":10,"fits":[{{fits}}]},{"nr":"T2","price":20,"fits":[{{fits}}]}]""").List);
+    }
+
+    [Theory]
+    [InlineData("""{"product":{"sku":"P1","price":20,"variants":[{"sku":"P1-S","price":18},{"sku":"P1-L","price":22}]}}""", "product", "product/variants")]
+    [InlineData("""{"sku":"P1","price":20,"images":["a.jpg","b.jpg"]}""", "", "images")]
+    [InlineData("<export><date>2027-01-01</date><artikel><nr>4711</nr><price>12.50</price><staffel><nr>10</nr><price>11.00</price></staffel><staffel><nr>50</nr><price>9.90</price></staffel></artikel></export>", "export/artikel", "export/artikel/staffel")]
+    [InlineData("<rss><channel><title>Shop</title><item><id>1</id><price>5</price><picture>a</picture><picture>b</picture></item></channel></rss>", "rss/channel/item", "rss/channel/item/picture")]
+    public void A_file_with_one_article_is_one_row(string text, string article, string inside)
+    {
+        using var table = text[0] == '<' ? Make.Xml(text) : Make.Json(text);
+        Assert.Equal((article, 1), (table.List, table.RowCount));
+        Assert.Equal([article, inside], table.Lists.Select(list => list.Id));
+    }
+
+    /// <summary>An order with two articles, or an article with two tiers: only a person knows.</summary>
+    [Fact]
+    public void What_may_be_the_article_can_be_chosen()
+    {
+        const string json = """{"nr":"A1","name":"Pumpe","rows":[{"nr":"10","price":11},{"nr":"50","price":9.9}]}""";
+        Assert.Equal(["", "rows"], Make.Json(json).Lists.Select(list => list.Id));
+        Assert.Equal(1, Make.Json(json, new ReadOptions { List = "" }).RowCount);
+    }
+
+    [Theory]
+    [InlineData("""{"page":1,"total":1,"currency":"EUR","products":[{"sku":"A1","price":5}]}""", "products")]
+    [InlineData("""{"id":7,"name":"Falkner","products":[{"name":"Pumpe","price":5},{"name":"Rohr","price":6}]}""", "products")]
+    [InlineData("""{"code":200,"message":"ok","data":[{"name":"Pumpe","text":"x"},{"name":"Rohr","text":"y"}]}""", "data")]
+    public void What_stands_around_the_list_is_no_article(string json, string expected) => Assert.Equal(expected, Make.Json(json).List);
 
     [Fact]
     public void Thousands_of_articles_in_one_category_are_no_columns()
@@ -159,6 +214,76 @@ public sealed class JsonAndXmlTests
         // which picture it is says nothing about the picture
         using var pictures = Make.Xml("""<l><a><img id="1">a</img><img id="2">b</img></a><a><img id="3">c</img><img id="4">d</img></a></l>""");
         Assert.Equal(["img", "img@id", "img_2", "img_2@id"], pictures.Names());
+    }
+
+    /// <summary>The usual price, a special one, the same kind twice, a kind with a capital letter: a column holds one kind of price all the same.</summary>
+    [Theory]
+    [InlineData("""<price type="net">10</price><price type="gross">12</price>""", """<price type="gross">24</price>""", """<price type="net">5</price><price type="net">4</price>""", "price (net), price (gross), price (net)_2", "10|12|;|24|;5||4")]
+    [InlineData("""<price>10</price><price type="special">8</price>""", """<price type="special">16</price><price>20</price>""", "<price>5</price>", "price, price (special)", "10|8;20|16;5|")]
+    [InlineData("""<price type="">10</price><price type="gross">12</price>""", """<price type="gross">24</price>""", """<price type="Gross">6</price>""", "price, price (gross)", "10|12;|24;|6")]
+    [InlineData("""<price type="net" qty="1">10</price><price type="net" qty="10">9</price>""", """<price type="gross" qty="1">24</price><price type="gross" qty="10">22</price>""", """<price type="net" qty="1">5</price>""", "price (net, 1), price (net, 10), price (gross, 1), price (gross, 10)", "10|9||;||24|22;5|||")]
+    [InlineData("""<price qty="1" unit="Stk">5</price><price qty="10" unit="Stk">4</price>""", """<price qty="1" unit="m">6</price><price qty="10" unit="m">5</price>""", """<price qty="1" unit="m">7</price>""", "price (1), price (1)@unit, price (10), price (10)@unit", "5|Stk|4|Stk;6|m|5|m;7|m||")]
+    [InlineData("""<tier price="4" qty="1"/><tier price="3" qty="10"/>""", """<tier price="4" qty="1"/><tier price="3" qty="10"/>""", """<tier price="5" qty="1"/>""", "tier (1), tier (1)@price, tier (10), tier (10)@price", "|4||3;|4||3;|5||")]
+    [InlineData("""<stock qty="5" loc="Nord"/><stock qty="0" loc="Sued"/>""", """<stock qty="0" loc="Nord"/><stock qty="5" loc="Sued"/>""", """<stock qty="5" loc="Nord"/>""", "stock (Nord), stock (Nord)@qty, stock (Sued), stock (Sued)@qty", "|5||0;|0||5;|5||")]
+    [InlineData("""<param name="Farbe">rot</param><param name="Farbe">blau</param><param name="Mass">10</param>""", """<param name="Mass">20</param><param name="Farbe">rot</param>""", """<param name="Farbe">rot</param>""", "param (Farbe), param (Farbe)_2, param (Mass)", "rot|blau|10;rot||20;rot||")]
+    [InlineData("""<image>a</image><image>b</image><image type="main">c</image>""", """<image type="main">d</image><image>e</image>""", "<image>f</image>", "image, image_2, image (main)", "a|b|c;e||d;f||")]
+    [InlineData("""<image name="a1-front.jpg">1</image><image name="a1-back.jpg">2</image>""", """<image name="a2-front.jpg">3</image>""", """<image name="a3-front.jpg">4</image>""", "image, image@name, image_2, image_2@name", "1|a1-front.jpg|2|a1-back.jpg;3|a2-front.jpg||;4|a3-front.jpg||")]
+    [InlineData("""<flag type="new"/><flag type="sale"/>""", """<flag type="sale"/>""", "<fits/>", "flag (new), flag (sale), fits", "new|sale|;|sale|")]
+    public void Every_kind_has_its_own_column(string first, string second, string third, string names, string lines)
+    {
+        using var table = Make.Xml($"<l><a>{first}</a><a>{second}</a><a>{third}</a></l>", new ReadOptions { List = "l/a" });
+        Assert.Equal(names, string.Join(", ", table.Names()));
+        Assert.Equal(lines, string.Join(';', table.Lines()));
+    }
+
+    [Fact]
+    public void A_long_name_or_too_many_of_them_do_not_spoil_the_others()
+    {
+        var longName = new string('x', 61);
+        using var few = Make.Xml($"""<l><a><p name="Farbe">rot</p><p name="Mass">10</p></a><a><p name="{longName}">80</p><p name="Mass">20</p></a></l>""");
+        Assert.Equal(["p (Farbe)", "p (Mass)", "p", "p@name"], few.Names());
+
+        var rows = Enumerable.Range(1, 300).Select(i => $"""<a><p name="Kennwert {i}">x</p><p name="Farbe">rot</p></a>""");
+        using var many = Make.Xml($"<l>{string.Concat(rows)}</l>");
+        Assert.Equal(300, many.Columns[many.IndexOf("p (Farbe)")].Filled);
+        Assert.Equal(300 - 199, many.Columns[many.IndexOf("p@name")].Filled);
+    }
+
+    [Theory]
+    [InlineData("ISO8859-1", 1252, "12,50 €")]
+    [InlineData("iso_8859-1", 1252, "12,50 €")]
+    [InlineData("ISO-8859-15", 1252, "„12,50 €“")]
+    [InlineData("ISO-8859-15", 28605, "12,50 €")]
+    [InlineData("ISO-8859-2", 1250, "Łódź 5 €")]
+    public void The_euro_sign_shows_which_encoding_it_really_is(string declared, int real, string text)
+    {
+        _ = Make.Windows1252;
+        Assert.Equal([text, "x"], Make.File(Encoding.GetEncoding(real).GetBytes($"<?xml version=\"1.0\" encoding=\"{declared}\"?><l><a><t>{text}</t></a><a><t>x</t></a></l>"), "list.xml").Lines());
+    }
+
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\uFEFF\n\n")]
+    [InlineData("\n\uFEFF")]
+    [InlineData("\uFEFF\uFEFF")]
+    public void Nothing_in_front_of_xml_does_harm(string front)
+    {
+        const string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<l>\n<e>1</e>";
+        Assert.Equal(["1", "2"], Make.Xml(front + xml + "<e>2</e></l>").Lines());
+        Assert.Equal($"line {3 + front.Count(c => c == '\n')}", Assert.Throws<ReadException>(() => Make.Xml(front + xml + "</f>")).Detail);
+    }
+
+    [Theory]
+    [InlineData("list.xml", """[{"nr":"1"},{"nr":"2"}]""", FileKind.Json)]
+    [InlineData("list.json", "<l><a><nr>1</nr></a><a><nr>2</nr></a></l>", FileKind.Xml)]
+    [InlineData("list.csv", "<!-- a --><l><a><nr>1</nr></a><a><nr>2</nr></a></l>\n", FileKind.Xml)]
+    [InlineData("list.csv", "<b>nr</b>\n1\n2", FileKind.Delimited)]
+    public void Json_and_xml_are_known_by_their_first_character(string name, string text, FileKind kind)
+    {
+        using var table = Make.File(Encoding.UTF8.GetBytes(text), name);
+        Assert.Equal(kind, table.Kind);
+        Assert.Equal(["1", "2"], table.Lines());
+        Assert.Equal(ReadProblem.Damaged, Make.Fails("Unauthorized"u8.ToArray(), "list.json"));
     }
 
     [Theory]
@@ -191,6 +316,13 @@ public sealed class JsonAndXmlTests
     {
         Assert.Equal("Farbe <b>rot</b> <i>matt</i>", Make.Xml("<l><a><t>Farbe <b>rot</b> <i>matt</i></t></a><a><t>x</t></a></l>").Rows().First().Cells[0].AsText());
         Assert.Equal("<w>10</w><h>20</h>", Make.Xml("<l><a><t>\n  <w>10</w>\n  <h>20</h>\n</t></a><a><t>x</t></a></l>").Rows().First().Cells[0].AsText());
+    }
+
+    [Fact]
+    public void The_namespace_of_the_file_does_not_get_into_a_text()
+    {
+        using var table = Make.Xml("""<l xmlns="urn:l" xmlns:g="urn:g"><a><t>Farbe <b g:x="1 &amp; 2">rot</b></t><size><w>10</w><h/></size><g:ship><g:country>DE</g:country></g:ship></a><a><t>x</t></a></l>""");
+        Assert.Equal(["""Farbe <b x="1 &amp; 2">rot</b>|<w>10</w><h />|<country>DE</country>""", "x||"], table.Lines());
     }
 
     [Fact]

@@ -20,13 +20,15 @@ public readonly struct Value : IEquatable<Value>
     private readonly string? _text;
     private readonly decimal _number;
     private readonly DateTime _date;
+    private readonly bool _isShown;
 
-    private Value(ValueKind kind, string? text = null, decimal number = 0, DateTime date = default)
+    private Value(ValueKind kind, string? text = null, decimal number = 0, DateTime date = default, bool isShown = false)
     {
         Kind = kind;
         _text = text;
         _number = number;
         _date = date;
+        _isShown = isShown;
     }
 
     public static Value Empty => default;
@@ -40,6 +42,9 @@ public readonly struct Value : IEquatable<Value>
 
     public DateTime Date => Kind == ValueKind.Date ? _date : throw new InvalidOperationException($"The value is {Kind}, not a date.");
 
+    /// <summary>The number behind a text the sheet shows, 15.5 behind 15,5%. The text says nothing about how the file writes numbers then. Null for all other values.</summary>
+    internal decimal? NumberBehind => _isShown ? _number : null;
+
     public bool YesNo => Kind == ValueKind.YesNo ? _number != 0 : throw new InvalidOperationException($"The value is {Kind}, not yes or no.");
 
     public static Value Of(string? text) => string.IsNullOrEmpty(text) ? default : new Value(ValueKind.Text, text);
@@ -47,6 +52,9 @@ public readonly struct Value : IEquatable<Value>
     public static Value Of(decimal number) => new(ValueKind.Number, number: number);
 
     public static Value Of(DateTime date) => new(ValueKind.Date, date: DateTime.SpecifyKind(date, DateTimeKind.Unspecified));
+
+    /// <summary>A number that the sheet shows in a way that changes its meaning.</summary>
+    internal static Value OfShown(string shown, decimal number) => new(ValueKind.Text, shown, number, isShown: true);
 
     /// <param name="shown">What the sheet shows, or the formula with its equals sign.</param>
     public static Value OfError(string shown) => new(ValueKind.Error, shown);
@@ -63,12 +71,13 @@ public readonly struct Value : IEquatable<Value>
         _ => string.Empty,
     };
 
+    /// <summary>What the sheet shows is the same as the same text typed by hand.</summary>
     public bool Equals(Value other) =>
-        Kind == other.Kind && _number == other._number && _date == other._date && string.Equals(_text, other._text, StringComparison.Ordinal);
+        Kind == other.Kind && (_number == other._number || Kind == ValueKind.Text) && _date == other._date && string.Equals(_text, other._text, StringComparison.Ordinal);
 
     public override bool Equals(object? obj) => obj is Value other && Equals(other);
 
-    public override int GetHashCode() => HashCode.Combine(Kind, _text, _number, _date);
+    public override int GetHashCode() => HashCode.Combine(Kind, _text, Kind == ValueKind.Text ? 0 : _number, _date);
 
     public static bool operator ==(Value left, Value right) => left.Equals(right);
 
