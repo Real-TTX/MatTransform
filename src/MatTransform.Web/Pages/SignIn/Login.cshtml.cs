@@ -8,7 +8,7 @@ namespace MatTransform.Web.Pages.SignIn;
 /// <summary>Signing in with address and password. While nobody is there yet, it leads to the first registration.</summary>
 [OpenToAll]
 [EnableRateLimiting(RateLimits.SignIn)]
-public sealed class LoginModel(AccountService accounts, SignInService signIn) : OpenPage
+public sealed class LoginModel(AccountService accounts, SignInService signIn, SessionCookie cookie) : PortalPage
 {
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
@@ -33,7 +33,7 @@ public sealed class LoginModel(AccountService accounts, SignInService signIn) : 
         var pace = Pace.Start();
         if (await signIn.SignInAsync(Email, Password, Persistent, Client, Ct) is { } token)
         {
-            await EnterAsync(token, Persistent);
+            cookie.Write(Response, token, Persistent);
             return Back(ReturnUrl, "/");
         }
 

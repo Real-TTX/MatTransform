@@ -31,6 +31,7 @@ public sealed partial class TextTests
     private static readonly Dictionary<string, Func<IEnumerable<string>>> Families = new()
     {
         ["Role.*"] = Enum.GetNames<AppRole>,
+        ["RoleName.*"] = Enum.GetNames<AppRole>,
         ["Theme.*"] = () => ["system", Themes.Light, Themes.Dark],
         ["Error.*"] = Statuses,
         ["Error.*.Text"] = Statuses,

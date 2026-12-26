@@ -18,8 +18,17 @@
 .tf-link-btn[aria-current] { font-weight: 600; color: var(--mat-text); }
 @media (pointer: coarse) { .tf-link-btn { padding: 12px 8px; margin: -12px -8px; } } /* 44 px for the finger, the look stays */
 
+/* ---- the menu ---- */
+/* somebody's own name: up to two lines in the foot, all of it in the menu */
+.mat-user { gap: var(--mat-space-2); padding-inline: var(--mat-space-2); }
+.mat-user__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.mat-user__chev { flex: none; font-size: .875rem; }
+.mat-menu__head > div { min-width: 0; }
+.mat-menu__head :is(strong, small) { white-space: normal; overflow-wrap: anywhere; }
+
 /* ---- logo and name on top of the own account ---- */
-.tf-apphead { display: flex; align-items: center; gap: var(--mat-space-4); margin-bottom: var(--mat-space-4); }
+.tf-apphead { display: flex; align-items: center; gap: var(--mat-space-4); }
+.tf-apphead__logo { margin-left: -3px; } /* the tile has a clear edge of its own */
 .tf-apphead__logo svg { display: block; width: 52px; height: 52px; }
 .tf-apphead strong { display: block; font-size: var(--mat-fs-lg); }
 .tf-apphead small { color: var(--mat-text-muted); }
@@ -28,13 +37,25 @@
 .tf-sub { display: block; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); font-weight: 400; }
 .tf-kind { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--mat-radius); background: var(--mat-accent-soft); color: var(--mat-accent-text); }
 .tf-seg { align-self: flex-start; } /* as wide as its choices, not as the form */
+.tf-seg [aria-pressed="true"] { background: var(--mat-accent-soft-strong); }
+.tf-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--mat-space-2); }
+
+/* The bar of the tabs scrolls sideways and would cut a ring around them, so it lies inside. */
+.mat-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--mat-accent); }
+
+/* ---- forms ---- */
+.mat-error:empty { display: none; } /* no gap for a message that is not there */
+.mat-field.is-invalid .mat-hint { display: none; } /* the message says it */
 
 /* a value among the fields of a form that is changed on a page of its own */
 .tf-line { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-4); }
 .tf-line > div { display: grid; gap: var(--mat-space-1); min-width: 0; overflow-wrap: anywhere; }
 
-/* the button inside of a field: 44 px for the finger, the look stays */
-@media (pointer: coarse) { .mat-input-icon__btn::before { content: ""; position: absolute; inset: -4px; } }
+/* small buttons: 44 px for the finger, the look stays */
+@media (pointer: coarse) {
+  .mat-table__actions .mat-btn--sm { position: relative; }
+  :is(.mat-input-icon__btn, .mat-table__actions .mat-btn--sm)::before { content: ""; position: absolute; inset: -4px; }
+}
 
 /* a message on the tinted page stands on a surface, otherwise its tint looks dirty */
 .mat-alert--danger { background: linear-gradient(var(--mat-danger-bg), var(--mat-danger-bg)), var(--mat-surface); }

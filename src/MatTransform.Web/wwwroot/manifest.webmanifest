@@ -2,7 +2,7 @@
   "id": "/",
   "name": "MatTransform",
   "short_name": "MatTransform",
-  "description": "Macht aus Preislisten deine eigenen Felder. Turns price lists into your own fields.",
+  "description": "Bringt Preislisten von Lieferanten in deine eigenen Felder. Turns supplier price lists into your own format.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

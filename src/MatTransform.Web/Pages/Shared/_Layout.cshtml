@@ -30,12 +30,12 @@
 
     <div class="mat-nav__foot">
       <div class="mat-nav__account">
-        <button type="button" class="mat-user" data-menu-toggle="user-menu" data-menu-place="top" aria-haspopup="menu" aria-expanded="false">
-          <span class="mat-avatar" aria-hidden="true">@UiHtml.Initials(person.Name)</span>
-          <span class="mat-user__text"><span class="mat-user__name">@person.Name</span><span class="mat-user__role">@T["Role." + person.Role]</span></span>
+        <button type="button" class="mat-user" title="@person.Name" data-menu-toggle="user-menu" data-menu-place="top" aria-haspopup="menu" aria-expanded="false">
+          <span class="mat-avatar" aria-hidden="true">@UiHtml.Initials(PersonName.Plain(person.Name))</span>
+          <span class="mat-user__text"><span class="mat-user__name">@person.Name</span><span class="mat-user__role">@T["RoleName." + person.Role]</span></span>
           @UiHtml.Icon("chevron-up", "mat-user__chev")
         </button>
-        <button type="button" class="mat-theme" data-theme-toggle data-theme-state="@(person.Theme ?? "system")" data-theme-save-url="/account/theme" aria-label="@T["Shell.Theme"]" title="@T["Shell.Theme"]">
+        <button type="button" class="mat-theme" data-theme-toggle data-theme-state="@(person.Theme ?? "system")" data-theme-save-url="/account/theme" aria-label="@T["Theme.Label"]">
           <svg class="mat-icon" data-theme-icon="system" aria-hidden="true" focusable="false"><use href="#mat-i-monitor"></use></svg>
           <svg class="mat-icon" data-theme-icon="light" aria-hidden="true" focusable="false"><use href="#mat-i-sun"></use></svg>
           <svg class="mat-icon" data-theme-icon="dark" aria-hidden="true" focusable="false"><use href="#mat-i-moon"></use></svg>
@@ -82,7 +82,7 @@
 
 <div class="mat-menu" id="user-menu" role="menu" aria-label="@person.Name" hidden>
   <div class="mat-menu__head">
-    <span class="mat-avatar" aria-hidden="true">@UiHtml.Initials(person.Name)</span>
+    <span class="mat-avatar" aria-hidden="true">@UiHtml.Initials(PersonName.Plain(person.Name))</span>
     <div><strong>@person.Name</strong><small>@person.Email</small></div>
   </div>
   <a class="mat-menu__item" role="menuitem" href="/account">@UiHtml.Icon("user")<span>@T["Nav.Account"]</span></a>

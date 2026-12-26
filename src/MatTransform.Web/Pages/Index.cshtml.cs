@@ -1,3 +1,4 @@
+using MatTransform.Core.Accounts;
 using MatTransform.Web.Infrastructure;
 
 namespace MatTransform.Web.Pages;
@@ -9,9 +10,8 @@ public sealed class IndexModel(TimeProvider clock) : PersonPage
     /// <summary>The time where the people are.</summary>
     public DateTime Now { get; } = UiDates.Local(clock.GetUtcNow().UtcDateTime);
 
-    public string Greeting => GreetingAt(Now.Hour);
+    public string Greeting => PersonName.First(Person.Name) is { } name ? $"{T(GreetingAt(Now.Hour))}, {name}" : T(GreetingAt(Now.Hour));
 
-    public string FirstName => Person.Name.Split(' ')[0];
 
     internal static string GreetingAt(int hour) => hour switch
     {

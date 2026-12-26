@@ -11,6 +11,9 @@ public abstract class PortalPage : UiPageModel
 
     protected static string T(string key, params object?[] values) => PageTexts.Get(key, values);
 
+    /// <summary>The field in which the cursor starts: the one with the mistake, else <paramref name="first"/>.</summary>
+    public string? FocusOn(string? first = null) => ModelState.FirstOrDefault(field => field.Key.Length > 0 && field.Value?.Errors.Count > 0).Key ?? first;
+
     /// <summary>Runs a change. False when a rule was broken or somebody else was faster; then the message stands at the form and the page is shown again.</summary>
     protected async Task<bool> TryAsync(Func<Task> change)
     {

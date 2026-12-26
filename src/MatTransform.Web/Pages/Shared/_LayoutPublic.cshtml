@@ -1,12 +1,12 @@
 @{
-  // A page without a menu: one card in the middle. The page sets Title and, if it helps, Sub, and draws what stands below them.
+  // A page without a menu: one card in the middle. The page sets Title and, if it helps, Heading (another h1 than the title) and Sub, and draws what stands below them.
   Layout = "_Document";
 }
 <main class="mat-auth" id="main" tabindex="-1">
   <div class="mat-auth__card">
     <div class="mat-auth__brand">
       <span class="mat-logo"><svg viewBox="0 0 256 256" aria-hidden="true"><use href="#tf-logo" /></svg></span>
-      <h1>@ViewData["Title"]</h1>
+      <h1>@(ViewData["Heading"] ?? ViewData["Title"])</h1>
       @if (ViewData["Sub"] is string sub)
       {
         <p>@sub</p>

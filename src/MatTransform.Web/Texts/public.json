@@ -1,5 +1,6 @@
 {
   "Login.Title": { "de": "Anmelden", "en": "Sign in" },
+  "Login.Sub": { "de": "Melde dich an.", "en": "Sign in to continue." },
   "Login.Persistent": { "de": "Angemeldet bleiben", "en": "Stay signed in" },
   "Login.Submit": { "de": "Anmelden", "en": "Sign in" },
   "Login.Failed": { "de": "E-Mail oder Passwort falsch.", "en": "E-mail or password wrong." },

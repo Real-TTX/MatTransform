@@ -14,7 +14,7 @@
         <a class="mat-btn mat-btn--secondary" href="/account/email" aria-label="@T["Email.Title"]">@T["Email.Change"]</a>
       </div>
       <div class="tf-line"><div><span class="mat-label">@T["Account.Role"]</span><span>@T["Role." + Model.Person.Role]</span></div></div>
-      <mat-field name="Name" label="@T["Account.Name"]" required value="@Model.Name" maxlength="@Limits.PersonName" autocomplete="name" msg-required="@T["Rule.Name"]" />
+      <mat-field name="Name" label="@T["Account.Name"]" required value="@Model.Name" autofocus="@(Model.FocusOn() == "Name")" maxlength="@Limits.PersonName" autocomplete="name" msg-required="@T["Rule.Name"]" />
       <mat-field name="Language" kind="select" label="@T["Shell.Language"]" options="@Model.LanguageChoices" value="@Model.Language" />
       <div class="mat-field">
         <span class="mat-label" id="theme-label">@T["Theme.Label"]</span>

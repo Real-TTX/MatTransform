@@ -1,0 +1,10 @@
+@model EmailField
+@{
+  var error = ViewData.ModelState.TryGetValue("Email", out var state) ? state.Errors.FirstOrDefault()?.ErrorMessage : null;
+}
+<div class="mat-field @(error is null ? "" : "is-invalid")">
+  <label class="mat-label" for="Email">@(Model.Label ?? T["Email.Label"]) <span class="mat-req" aria-hidden="true">*</span></label>
+  <input class="mat-input" type="email" id="Email" name="Email" value="@Model.Value" required maxlength="@Limits.Email" autocomplete="@Model.Autocomplete" autofocus="@Model.Focus"
+      data-msg-required="@T["Email.Required"]" data-msg-type="@T["Rule.Email"]" aria-invalid="@(error is null ? null : "true")" aria-describedby="Email-error" />
+  <span class="mat-error" id="Email-error" aria-live="polite">@error</span>
+</div>

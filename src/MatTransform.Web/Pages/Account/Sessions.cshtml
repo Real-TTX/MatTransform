@@ -5,15 +5,15 @@
   ViewData["Narrow"] = true;
 }
 <partial name="_AccountTabs" />
-<mat-table caption="@T["Sessions.Title"]">
+<mat-table caption="@T["Sessions.Title"]" tabindex="-1" autofocus="@Model.Changed">
   <thead><tr><th scope="col">@T["Sessions.Device"]</th><th scope="col">@T["Sessions.LastUsed"]</th><th scope="col"><span class="mat-sr-only">@T["Page.Actions"]</span></th></tr></thead>
   <tbody>
     @foreach (var line in Model.Lines)
     {
       var device = Device.Of(line.UserAgent);
       <tr>
-        <td data-label="@T["Sessions.Device"]" class="mat-table__primary"><div class="mat-table__name"><span class="tf-kind" aria-hidden="true">@UiHtml.Icon(device.Icon)</span><span>@device.Name<small class="tf-sub">@line.IpAddress</small></span></div></td>
-        <td data-label="@T["Sessions.LastUsed"]" class="mat-table__keep-label">@if (line.Current) { <span class="mat-pill mat-pill--ok">@T["Sessions.This"]</span> } else { @T.Ago(line.LastSeenAt) }</td>
+        <td data-label="@T["Sessions.Device"]" class="mat-table__primary"><div class="mat-table__name"><span class="tf-kind" aria-hidden="true">@UiHtml.Icon(device.Icon)</span><div><span class="tf-name">@device.Name @if (line.Current) { <span class="mat-pill mat-pill--ok">@T["Sessions.This"]</span> }</span><small class="tf-sub">@line.IpAddress</small></div></div></td>
+        <td data-label="@T["Sessions.LastUsed"]" class="mat-table__keep-label">@(line.Current ? T["Sessions.Now"] : T.Ago(line.LastSeenAt))</td>
         <td data-label="@T["Page.Actions"]" class="mat-table__cell-actions">@if (!line.Current) { <form class="mat-table__actions" method="post" action="/account/sessions?handler=End" asp-antiforgery="true"><input type="hidden" name="id" value="@line.Id" /><button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" aria-label="@T["Sessions.End", device.Name]">@UiHtml.Icon("logout")<span>@T["Shell.SignOut"]</span></button></form> }</td>
       </tr>
     }
@@ -21,5 +21,5 @@
 </mat-table>
 @if (Model.Lines.Count > 1)
 {
-  <form class="mat-actions" method="post" action="/account/sessions?handler=EndOthers" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--secondary">@UiHtml.Icon("logout")<span>@T["Sessions.EndOthers"]</span></button></form>
+  <form class="mat-actions" method="post" action="/account/sessions?handler=EndOthers" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--secondary" data-confirm-title="@T["Sessions.EndOthers.Ask"]" data-confirm="@T["Sessions.EndOthers.Then"]" data-confirm-ok="@T["Shell.SignOut"]">@UiHtml.Icon("logout")<span>@T["Sessions.EndOthers"]</span></button></form>
 }

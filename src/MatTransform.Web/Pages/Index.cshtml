@@ -2,11 +2,11 @@
 @model IndexModel
 @{
   ViewData["Title"] = T["Nav.Home"];
-  ViewData["Heading"] = T[Model.Greeting, Model.FirstName];
+  ViewData["Heading"] = Model.Greeting;
   ViewData["Sub"] = T.Day(Model.Now);
   ViewData["Narrow"] = true;
 }
-<div class="mat-listgroup">
-  <a class="mat-listgroup__item" href="/account">@UiHtml.Icon("user")<span class="mat-listgroup__text">@T["Nav.Account"]<small>@T["Home.Account"]</small></span>@UiHtml.Icon("chevron-right")</a>
-  <a class="mat-listgroup__item" href="/about">@UiHtml.Icon("info")<span class="mat-listgroup__text">@T["Nav.About"]<small>@T["Home.About"]</small></span>@UiHtml.Icon("chevron-right")</a>
+<div class="mat-empty mat-empty--framed">
+  <span class="mat-empty__icon">@UiHtml.Icon("table")</span>
+  <div class="mat-empty__title">@T["Home.Empty"]</div>
 </div>
