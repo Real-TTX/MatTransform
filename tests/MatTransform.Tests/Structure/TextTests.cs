@@ -33,13 +33,14 @@ public sealed partial class TextTests
     private static readonly Dictionary<string, Func<IEnumerable<string>>> Families = new()
     {
         ["Role.*"] = Enum.GetNames<AppRole>,
-        ["RoleName.*"] = Enum.GetNames<AppRole>,
+        ["RoleText.*"] = Enum.GetNames<AppRole>,
         ["Log.*"] = Enum.GetNames<LogAction>,
         ["LogPage.*"] = Enum.GetNames<LogFilter>,
         ["LogLevel.*"] = Enum.GetNames<Severity>,
         ["Mail.*.Subject"] = Enum.GetNames<MailKind>,
         ["Mail.*.Text"] = Enum.GetNames<MailKind>,
         ["Mail.*.Button"] = () => [nameof(MailKind.Invitation), nameof(MailKind.PasswordLink)],
+        ["Mail.*.After"] = () => [nameof(MailKind.Invitation), nameof(MailKind.PasswordLink)],
         ["MailTrouble.*"] = Enum.GetNames<MailTrouble>,
         ["Theme.*"] = () => ["system", Themes.Light, Themes.Dark],
         ["Error.*"] = Statuses,

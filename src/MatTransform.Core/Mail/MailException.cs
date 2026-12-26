@@ -23,11 +23,20 @@ public enum MailTrouble
 
     /// <summary>It has answered no, for another reason.</summary>
     Refused,
+
+    /// <summary>The mail has waited for so long that its link no longer works.</summary>
+    Late,
+
+    /// <summary>Mail was disconnected before it got out.</summary>
+    Off,
+
+    /// <summary>The key in the data folder with which it was closed is gone.</summary>
+    Unreadable,
 }
 
-/// <summary>A mail did not get out.</summary>
-/// <param name="answer">What the server said, for the log of the program.</param>
-public sealed class MailException(MailTrouble trouble, string answer, Exception? inner = null) : Exception($"{trouble}: {answer}", inner)
+/// <summary>A mail did not get out. The message is for the log of the program and leaves out what the server said: servers like to repeat the address.</summary>
+/// <param name="status">The number in the answer of the server.</param>
+public sealed class MailException(MailTrouble trouble, int? status = null, Exception? inner = null) : Exception(status is null ? trouble.ToString() : $"{trouble} {status}", inner)
 {
     public MailTrouble Trouble { get; } = trouble;
 }

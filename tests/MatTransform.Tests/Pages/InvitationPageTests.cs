@@ -15,11 +15,12 @@ public sealed class InvitationPageTests(TestApp app) : IClassFixture<TestApp>
     public async Task Without_a_mail_server_the_link_is_copied_and_with_one_it_is_mailed()
     {
         using var admin = await app.BrowserAsync(await app.AddPersonAsync("Admin", AppRole.Administrator));
-        Assert.Equal("/settings/people", (await InviteAsync(admin, "Berta Beispiel", "berta@example.com")).Location);
+        var made = await InviteAsync(admin, "Berta Beispiel", "berta@example.com");
+        var path = LinkIn(made, "http://localhost/invitation/");
+        Assert.Contains("Schick Berta Beispiel diesen Link.", made.Text, StringComparison.Ordinal);
         var people = await admin.GetAsync("/settings/people");
-        var path = LinkIn(people, "http://localhost/invitation/");
         Assert.Contains("berta@example.com", people.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("/invitation/", (await admin.GetAsync("/settings/people")).Html, StringComparison.Ordinal); // it stands there once
+        Assert.DoesNotContain("/invitation/", people.Html, StringComparison.Ordinal); // it stands there once
         Assert.Empty(app.Mail.To("berta@example.com"));
 
         using var berta = app.Browser();
@@ -53,14 +54,12 @@ public sealed class InvitationPageTests(TestApp app) : IClassFixture<TestApp>
     public async Task An_invitation_is_sent_again_or_withdrawn()
     {
         using var admin = await app.BrowserAsync(await app.AddPersonAsync("Again", AppRole.Administrator));
-        await InviteAsync(admin, "Dora Beispiel", "dora@example.com", "Viewer");
-        var first = LinkIn(await admin.GetAsync("/settings/people"), "http://localhost/invitation/");
+        var first = LinkIn(await InviteAsync(admin, "Dora Beispiel", "dora@example.com", "Viewer"), "http://localhost/invitation/");
         var id = await app.WithDbAsync(db => db.Invitations.Where(x => x.EmailKey == EmailAddress.Normalize("dora@example.com")).Select(x => x.Id).SingleAsync());
 
         var form = await admin.GetAsync("/settings/people/invite?again=" + id);
         Assert.Contains("value=\"Dora Beispiel\"", form.Html, StringComparison.Ordinal);
-        await admin.FillAsync("/settings/people/invite?again=" + id, ("Name", "Dora Beispiel"));
-        var second = LinkIn(await admin.GetAsync("/settings/people"), "http://localhost/invitation/");
+        var second = LinkIn(await admin.FillAsync("/settings/people/invite?again=" + id, ("Name", "Dora Beispiel")), "http://localhost/invitation/");
         using var dora = app.Browser();
         Assert.Contains("gilt nicht mehr", (await dora.GetAsync(first)).Text, StringComparison.Ordinal);
         Assert.Contains("Leg dein Konto an.", (await dora.GetAsync(second)).Text, StringComparison.Ordinal);
@@ -80,8 +79,7 @@ public sealed class InvitationPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("value=\"Emil Beispiel\"", answer.Html, StringComparison.Ordinal);
         Assert.Matches("value=\"Editor\"[^>]* checked", answer.Html);
 
-        await InviteAsync(admin, "Emil Beispiel", "emil@example.com");
-        var path = LinkIn(await admin.GetAsync("/settings/people"), "http://localhost/invitation/");
+        var path = LinkIn(await InviteAsync(admin, "Emil Beispiel", "emil@example.com"), "http://localhost/invitation/");
         using var emil = app.Browser();
         Assert.Contains("Mindestens 10 Zeichen.", (await emil.FillAsync(path, ("Password", "short"))).Text, StringComparison.Ordinal);
     }
@@ -94,7 +92,7 @@ public sealed class InvitationPageTests(TestApp app) : IClassFixture<TestApp>
     {
         var start = page.Html.IndexOf(begin, StringComparison.Ordinal);
         Assert.True(start >= 0, $"There is no link that begins with {begin}.");
-        return new Uri(page.Html[start..page.Html.IndexOf('"', start)]).PathAndQuery;
+        return new Uri(page.Html[start..page.Html.IndexOf('<', start)]).PathAndQuery;
     }
 
     private Task<AppRole> RoleAsync(string email) => app.WithDbAsync(db => db.Accounts.Where(x => x.EmailKey == EmailAddress.Normalize(email)).Select(x => x.Role).SingleAsync());

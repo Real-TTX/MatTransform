@@ -1,3 +1,4 @@
+using System.Net;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
 using MatTransform.Tests.Support;
@@ -21,7 +22,9 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await ada.FillAsync("/settings/connections/mail", ("Host", "smtp.example.com"), ("Port", "587"), ("From", "prices@example.com"));
 
         await ada.FillAsync("/settings/people/invite", ("Name", "Nobody"), ("Email", "nobody@example.com"), ("Role", "Viewer"));
-        await HandleAsync(ada, "/settings/people", "Withdraw", ("id", await app.WithDbAsync(db => db.Invitations.Select(x => x.Id.ToString()).SingleAsync())));
+        var invitation = await app.WithDbAsync(db => db.Invitations.Select(x => x.Id.ToString()).SingleAsync());
+        await HandleAsync(ada, "/settings/people", "Link", ("id", invitation));
+        await HandleAsync(ada, "/settings/people", "Withdraw", ("id", invitation));
         await ada.FillAsync("/settings/people/invite", ("Name", "Berta"), ("Email", "berta@example.com"), ("Role", "Viewer"));
         await app.WorkAsync();
         using var berta = app.Browser();
@@ -29,8 +32,7 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await berta.FillAsync("/account/password", ("Old", TestApp.Password), ("Password", New));
 
         await SecondFactor.TurnOnAsync(app, berta);
-        await HandleAsync(berta, SecondFactor.Page, "NewCodes");
-        var codes = SecondFactor.CodesOn(await berta.GetAsync(SecondFactor.Page));
+        var codes = SecondFactor.CodesOn(await HandleAsync(berta, SecondFactor.Page, "NewCodes"));
         using var second = app.Browser();
         await second.FillAsync("/login", ("Email", "berta@example.com"), ("Password", New));
         await second.FillAsync("/login/code?recovery=true", ("Code", codes[0]));
@@ -47,7 +49,7 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         }
 
         var page = "/settings/people/" + await app.WithDbAsync(db => db.Accounts.Where(x => x.Name == "Berta").Select(x => x.Id).SingleAsync());
-        await HandleAsync(ada, page, "RemoveTwoFactor");
+        await HandleAsync(ada, page, "TurnOffTwoFactor");
         await HandleAsync(ada, page, "NewPassword");
         await ada.FillAsync(page, ("Name", "Berta Neu"), ("Role", "Editor"), ("Disabled", "true"));
         await ada.FillAsync(page, ("Disabled", "false"));
@@ -62,6 +64,10 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         Assert.Empty(Enum.GetValues<LogAction>().Except((await app.LogAsync()).Select(line => line.Action)));
     }
 
-    private static async Task HandleAsync(Browser browser, string page, string handler, params (string Name, string Value)[] fields) =>
-        Assert.NotNull((await browser.PostAsync($"{page}?handler={handler}", [await browser.TokenAsync(page), .. fields])).Location);
+    private static async Task<Answer> HandleAsync(Browser browser, string page, string handler, params (string Name, string Value)[] fields)
+    {
+        var answer = await browser.PostAsync($"{page}?handler={handler}", [await browser.TokenAsync(page), .. fields]);
+        Assert.True(answer.Status is HttpStatusCode.OK or HttpStatusCode.Redirect, $"{page} {handler}: {answer.Status}");
+        return answer;
+    }
 }

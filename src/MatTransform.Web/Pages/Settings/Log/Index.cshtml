@@ -29,7 +29,7 @@ else
       <li class="mat-item mat-item--wrap">
         <div class="mat-item__main">
           <span class="mat-item__lead"><span class="mat-item__tile @tile" role="img" aria-label="@T["LogLevel." + line.Level]">@UiHtml.Icon(icon)</span></span>
-          <span class="mat-item__body"><span class="mat-item__title">@line.Text</span><span class="mat-item__text">@T.At(line.At) · @(line.Who ?? "MatTransform")</span></span>
+          <span class="mat-item__body"><span class="mat-item__title">@line.Text</span><span class="mat-item__text">@T.At(line.At) · @(line.Who ?? "MatTransform")@(line.Email is null ? "" : $" ({line.Email})")</span></span>
         </div>
       </li>
     }

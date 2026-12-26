@@ -10,6 +10,12 @@ public abstract class PortalPage : UiPageModel
 
     protected ClientInfo Client => new(ClientAddress.Of(HttpContext)?.ToString(), Request.Headers.UserAgent);
 
+    /// <summary>Where the browser has found the app. Good enough for whoever is looking at the page, never for a link in a mail.</summary>
+    protected string Origin => $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
+
+    /// <summary>Somebody else was faster: the fields have to show what holds now, not what was typed.</summary>
+    protected bool Overtaken { get; private set; }
+
     protected static string T(string key, params object?[] values) => PageTexts.Get(key, values);
 
     /// <summary>The field in which the cursor starts: the one with the mistake, else <paramref name="first"/>.</summary>
@@ -35,6 +41,8 @@ public abstract class PortalPage : UiPageModel
         }
         catch (ConflictException)
         {
+            Overtaken = true;
+            ModelState.Clear(); // the fields would prefer what was typed
             AddError(null, T("Page.Conflict"));
         }
 
@@ -49,6 +57,7 @@ public abstract class SignInPage(SessionService sessions, SessionCookie cookie) 
     protected async Task EnterAsync(string token, bool persistent = false)
     {
         await EndAsync(); // its cookie is about to go, and nobody could sign out of it any more
+        TempData.Clear(); // a note for the next page was meant for whoever was here before
         cookie.Write(Response, token, persistent);
     }
 
@@ -56,6 +65,7 @@ public abstract class SignInPage(SessionService sessions, SessionCookie cookie) 
     protected async Task LeaveAsync()
     {
         await EndAsync();
+        TempData.Clear();
         cookie.Delete(Response);
     }
 

@@ -118,7 +118,7 @@ public sealed class TwoFactorTests(TestApp app) : IClassFixture<TestApp>
         Assert.Null(await WithAsync(service => service.SetupAsync(there)));
         app.Clock.Move(TimeSpan.FromMinutes(16));
         Assert.Null(await WithAsync(service => service.SetupAsync(here)));
-        await Assert.ThrowsAsync<NotFoundException>(() => WithAsync(service => service.FinishAsync(here, "123456")));
+        Assert.Equal("Rule.KeyOver", (await Assert.ThrowsAsync<RuleException>(() => WithAsync(service => service.FinishAsync(here, "123456")))).Key);
     }
 
     [DbFact]
@@ -156,7 +156,7 @@ public sealed class TwoFactorTests(TestApp app) : IClassFixture<TestApp>
         var (admin, person) = (await app.AddPersonAsync("Helper", AppRole.Administrator), await app.AddPersonAsync("Lost"));
         await TurnOnAsync(person);
         var half = await HalfAsync(person);
-        await app.WithAsync(sp => sp.GetRequiredService<PeopleService>().RemoveTwoFactorAsync(admin, person.Id));
+        await app.WithAsync(sp => sp.GetRequiredService<PeopleService>().TurnOffTwoFactorAsync(admin, person.Id, 1));
         Assert.Null(await SignInAsync(half, "123456")); // from the beginning, without a code
         Assert.False((await ViewAsync(await SessionAsync(person))).On);
         Assert.Equal(0, await app.WithDbAsync(db => db.RecoveryCodes.CountAsync(x => x.AccountId == person.Id)));

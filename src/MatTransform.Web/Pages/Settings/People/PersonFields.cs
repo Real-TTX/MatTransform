@@ -8,5 +8,5 @@ namespace MatTransform.Web.Pages.Settings.People;
 public sealed record PersonFields(string? Name, string? Email, AppRole? Role, string? Focus)
 {
     /// <summary>From the smallest role to the largest.</summary>
-    public static IReadOnlyList<Choice> Roles => [.. Enum.GetValues<AppRole>().Select(role => new Choice(role.ToString(), PageTexts.Get("Role." + role)))];
+    public static IReadOnlyList<Choice> Roles => [.. Enum.GetValues<AppRole>().Select(role => new Choice(role.ToString(), PageTexts.Get("Role." + role), PageTexts.Get("RoleText." + role)))];
 }

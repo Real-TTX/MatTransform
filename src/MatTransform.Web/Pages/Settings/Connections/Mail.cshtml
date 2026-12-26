@@ -6,14 +6,27 @@
   ViewData["Narrow"] = true;
   var focus = Model.FocusOn(Model.View.Server is null ? "Host" : null);
 }
-@if (Model.View.Waiting > 0)
+@if (Model.View is { Waiting: > 0, Reason: { } reason })
 {
-  <div class="mat-alert mat-alert--warning" role="status">@UiHtml.Icon("alert")<div class="mat-alert__body">@T.Count(Model.View.Waiting, "Mail.Waiting")</div></div>
+  <div class="mat-alert mat-alert--warning" role="status">@UiHtml.Icon("alert")<div class="mat-alert__body">@T.Count(Model.View.Waiting, "Mail.Waiting") @T["MailTrouble." + reason]</div></div>
+}
+@if (Model.Refused is { } refused)
+{
+  <div class="mat-alert mat-alert--danger" role="alert">
+    @UiHtml.Icon("x-circle")
+    <div class="mat-alert__body">
+      @refused
+      <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/account/email" target="_blank">@UiHtml.Icon("external")<span>@T["Email.Title"]</span></a></div>
+    </div>
+  </div>
+}
+else
+{
+  <partial name="_MatFormSummary" model="ViewData.ModelState" />
 }
 @if (Model.View is { Fixed: true, Server: { } fixedServer })
 {
   <form class="mat-form" method="post" action="/settings/connections/mail?handler=Try" novalidate asp-antiforgery="true">
-    <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">
       <div class="mat-card__body">
         <dl class="mat-kv">
@@ -30,7 +43,6 @@
 else
 {
   <form class="mat-form" method="post" action="/settings/connections/mail?handler=Save" novalidate asp-antiforgery="true">
-    <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">
       <div class="mat-card__body mat-form">
         <div class="tf-host">
@@ -39,14 +51,18 @@ else
         </div>
         <mat-field name="UserName" label="@T["Mail.User"]" optional value="@Model.UserName" maxlength="@Limits.MailUser" autocomplete="off" />
         <mat-field name="Password" kind="password" label="@T["Password.Label"]" optional autofocus="@(focus == "Password")" maxlength="@Limits.Password" autocomplete="new-password" hint="@(Model.View.HasPassword ? T["Mail.Password.Keep"] : null)" />
-        <mat-field name="From" kind="email" label="@T["Mail.From"]" required value="@Model.From" autofocus="@(focus == "From")" placeholder="preise@example.com" maxlength="@Limits.Email" autocomplete="off" msg-required="@T["Rule.Email"]" />
+        <mat-field name="From" kind="email" label="@T["Mail.From"]" required value="@Model.From" autofocus="@(focus == "From")" placeholder="@T["Mail.From.Example"]" maxlength="@Limits.Email" autocomplete="off" msg-required="@T["Rule.Email"]" />
+        @if (Model.NeedsAddress)
+        {
+          <mat-field name="Address" inputmode="url" label="@T["System.Address"]" required value="@Model.Address" autofocus="@(focus == "Address")" placeholder="@T["System.Address.Example"]" maxlength="@Limits.Url" autocomplete="off" hint="@T["System.Address.Hint"]" msg-required="@T["Rule.Url"]" />
+        }
       </div>
     </div>
     <mat-buttons save="@T[Model.View.Server is null ? "Mail.Connect" : "Mail.Save"]" save-icon="mail" back="/settings/connections">
       @if (Model.View.Server is not null)
       {
         <span class="mat-btn-row__spacer"></span>
-        <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="/settings/connections/mail?handler=Disconnect" aria-label="@T["Mail.Disconnect"]" data-tip="@T["Mail.Disconnect"]" data-confirm-title="@T["Mail.Disconnect.Ask"]" data-confirm="@T["Mail.Disconnect.Then"]" data-confirm-ok="@T["Mail.Disconnect"]">@UiHtml.Icon("plug")<span>@T["Mail.Disconnect"]</span></button>
+        <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="/settings/connections/mail?handler=Disconnect" aria-label="@T["Mail.Disconnect"]" data-tip="@T["Mail.Disconnect"]" data-confirm-title="@T["Mail.Disconnect.Ask"]" data-confirm="@(Model.View.Open > 0 ? T.Count(Model.View.Open, "Mail.Disconnect.Lost") + " " : "")@T["Mail.Disconnect.Then"]" data-confirm-ok="@T["Mail.Disconnect"]">@UiHtml.Icon("plug")<span>@T["Mail.Disconnect"]</span></button>
       }
     </mat-buttons>
   </form>

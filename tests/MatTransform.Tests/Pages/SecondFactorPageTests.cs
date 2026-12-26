@@ -24,9 +24,11 @@ public sealed class SecondFactorPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("Noch 10 Wiederherstellungscodes", page.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("data:image", (await browser.GetAsync(Page + "?setup=true")).Html, StringComparison.Ordinal); // the key is never shown again
 
-        await browser.PressAsync(Page, "Neue Codes erstellen");
-        var renewed = SecondFactor.CodesOn(await browser.GetAsync(Page));
-        Assert.Empty(renewed.Intersect(codes));
+        page = await browser.PressAsync(Page, "Neue Codes erstellen");
+        var renewed = SecondFactor.CodesOn(page);
+        Assert.Equal(10, renewed.Except(codes).Count());
+        Assert.Contains(string.Join("%0D%0A", renewed), page.Html, StringComparison.Ordinal); // the file has the same
+        Assert.DoesNotContain(renewed[0], (await browser.GetAsync(Page)).Html, StringComparison.Ordinal);
 
         Assert.Equal(Page, (await browser.PostAsync(Page + "?handler=TurnOff", await browser.TokenAsync(Page))).Location);
         page = await browser.GetAsync(Page);
@@ -42,6 +44,28 @@ public sealed class SecondFactorPageTests(TestApp app) : IClassFixture<TestApp>
         app.Clock.Move(TimeSpan.FromMinutes(16));
         Assert.Contains("Das Passwort stimmt nicht.", (await browser.FillAsync(Page, ("Password", "wrong"))).Text, StringComparison.Ordinal);
         Assert.Equal(Page + "?setup=true", (await browser.FillAsync(Page, ("Password", TestApp.Password))).Location);
+    }
+
+    [DbFact]
+    public async Task Whoever_takes_too_long_or_begins_on_another_device_is_told_to_begin_again()
+    {
+        const string setup = Page + "?setup=true";
+        const string told = "Der Schlüssel gilt nicht mehr. Richte es noch einmal ein.";
+        var person = await app.AddPersonAsync("Slow");
+        using var here = await app.BrowserAsync(person);
+        using var there = await app.BrowserAsync(person);
+        await here.PressAsync(Page, "Einrichten");
+        var open = await here.GetAsync(setup);
+        app.Clock.Move(TimeSpan.FromMinutes(16));
+        var late = await here.SendAsync(open, ("Code", "123456"));
+        Assert.Equal(HttpStatusCode.OK, late.Status);
+        Assert.Contains(told, late.Text, StringComparison.Ordinal);
+        Assert.Contains("Einrichten", late.Text, StringComparison.Ordinal);
+
+        await here.FillAsync(Page, ("Password", TestApp.Password));
+        open = await here.GetAsync(setup);
+        await there.FillAsync(Page, ("Password", TestApp.Password));
+        Assert.Contains(told, (await here.SendAsync(open, ("Code", "123456"))).Text, StringComparison.Ordinal);
     }
 
     [DbFact]
@@ -64,7 +88,7 @@ public sealed class SecondFactorPageTests(TestApp app) : IClassFixture<TestApp>
         app.Clock.Move(TimeSpan.FromSeconds(30));
         var answer = await browser.FillAsync(page, ("Code", SecondFactor.CodeOf(app, key)));
         Assert.Equal("/about", answer.Location);
-        Assert.Contains("max-age", answer.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith(SessionCookie.Name, StringComparison.Ordinal)), StringComparison.OrdinalIgnoreCase); // still what was ticked before
+        Assert.Contains("max-age", answer.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith(SessionCookie.Name + "=", StringComparison.Ordinal)), StringComparison.OrdinalIgnoreCase); // still what was ticked before
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/about")).Status);
         Assert.NotEqual(half, browser.Cookie(SessionCookie.Name));
         using var copy = app.Browser();

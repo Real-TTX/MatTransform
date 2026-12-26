@@ -12,7 +12,7 @@ public sealed class PageTexts
     public static string Get(string key, params object?[] values) => TextCatalog.Get(Language, key, values);
 
     /// <summary>Like "Samstag, 26. Dezember 2026".</summary>
-    public string Day(DateTime local) => local.ToString(Language == Languages.German ? "dddd, d. MMMM yyyy" : "dddd, d MMMM yyyy", CultureInfo.CurrentUICulture);
+    public string Day(DateTime local) => local.ToString(Language == Languages.German ? "dddd, d. MMMM yyyy" : "dddd, MMMM d, yyyy", CultureInfo.CurrentUICulture);
 
     /// <summary>A number with its word: the key ends in <c>.One</c> for a single one.</summary>
     public string Count(int number, string key) => Get(number == 1 ? key + ".One" : key, UiHtml.Number(number));

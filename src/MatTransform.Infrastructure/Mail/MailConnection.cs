@@ -17,14 +17,19 @@ namespace MatTransform.Infrastructure.Mail;
 /// <summary>The mail server: from the variables of the installation, else the one an administrator has connected. Only one that has taken a mail is saved.</summary>
 public sealed class MailConnection(AppDbContext db, FixedSettings variables, IMailTransport transport, Vault vault, JobQueue jobs, LogWriter log)
 {
-    /// <summary>Mails that were tried and could not leave. What only one address was to blame for is not among them.</summary>
-    private IQueryable<Job> Stuck => db.Jobs.Where(x => x.Kind == MailHandler.Name && x.State != JobState.Running && x.Error != null && x.Error != nameof(MailTrouble.Recipient));
+    /// <summary>Mails that were tried and could not leave because of the connection.</summary>
+    private IQueryable<Job> Stuck => db.Jobs.Where(x => x.Kind == MailHandler.Name && x.State != JobState.Running && MailHandler.Curable.Contains(x.Error!));
+
+    /// <summary>All that can still get out: the ones that are stuck, and new ones.</summary>
+    private IQueryable<Job> Open => db.Jobs.Where(x => x.Kind == MailHandler.Name && (x.State == JobState.Waiting || (x.State == JobState.Failed && MailHandler.Curable.Contains(x.Error!))));
 
     public async Task<MailView> GetAsync(Person actor, CancellationToken cancel = default)
     {
         Check(actor);
         var server = await FindAsync(cancel);
-        return new MailView(server is null ? null : server with { Password = null }, !string.IsNullOrEmpty(server?.Password), variables.Mail is not null, await Stuck.CountAsync(cancel));
+        var reason = await Stuck.OrderByDescending(x => x.RunAt).Select(x => x.Error).FirstOrDefaultAsync(cancel);
+        return new MailView(server is null ? null : server with { Password = null }, !string.IsNullOrEmpty(server?.Password), variables.Mail is not null,
+            await Stuck.CountAsync(cancel), reason is null ? null : Enum.Parse<MailTrouble>(reason), await Open.CountAsync(cancel));
     }
 
     /// <summary>Connects the server, or another one: a mail to the own address goes out first, and only then it is saved.</summary>
@@ -39,10 +44,18 @@ public sealed class MailConnection(AppDbContext db, FixedSettings variables, IMa
         }
 
         var server = Read(input, await FindAsync(cancel));
+        var address = input.Address is null || variables.PublicUrl is not null ? null : PublicAddress.Read(input.Address);
         await SendTestAsync(actor, server, cancel);
+        await StillAllowed.DemandAsync(db, actor, Right.Manage, cancel); // a slow server takes its time
         var setting = await db.Settings.SingleAsync(cancel);
         setting.Mail = JsonSerializer.Serialize(server with { Password = server.Password is null ? null : vault.Close(server.Password, Vault.Mail) });
         log.Add(LogAction.MailConnected, Severity.Info, actor, server.Host);
+        if (address is not null && setting.PublicUrl != address)
+        {
+            setting.PublicUrl = address;
+            log.Add(LogAction.AddressChanged, Severity.Info, actor, address);
+        }
+
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         await db.SaveAsync(cancel);
         await FreeStuckAsync(cancel);
@@ -58,20 +71,27 @@ public sealed class MailConnection(AppDbContext db, FixedSettings variables, IMa
         await FreeStuckAsync(cancel);
     }
 
-    /// <summary>From now on there is no mail. What still waits is dropped.</summary>
+    /// <summary>From now on there is no mail. What still waits does not get out any more, and the log says so.</summary>
     public async Task DisconnectAsync(Person actor, CancellationToken cancel = default)
     {
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var setting = await db.Settings.SingleAsync(cancel);
-        if (setting.Mail is not null)
+        if (setting.Mail is null)
         {
-            setting.Mail = null;
-            log.Add(LogAction.MailDisconnected, Severity.Info, actor);
-            await db.SaveAsync(cancel);
-            await db.Jobs.Where(x => x.Kind == MailHandler.Name && x.State != JobState.Running).ExecuteDeleteAsync(cancel);
-            await work.CommitAsync(CancellationToken.None);
+            return;
         }
+
+        setting.Mail = null;
+        log.Add(LogAction.MailDisconnected, Severity.Info, actor);
+        foreach (var job in await db.Jobs.FromSql($"""select * from "Job" where "Kind" = {MailHandler.Name} and "State" = {JobState.Waiting} for update""").AsNoTracking().ToListAsync(cancel))
+        {
+            log.Add(LogAction.MailFailed, Severity.Error, null, MailNote.RecipientOf(vault, job.Payload), nameof(MailTrouble.Off));
+        }
+
+        await db.SaveAsync(cancel);
+        await Open.ExecuteUpdateAsync(set => set.SetProperty(x => x.State, JobState.Failed).SetProperty(x => x.Error, nameof(MailTrouble.Off)), cancel);
+        await work.CommitAsync(CancellationToken.None);
     }
 
     internal async Task<MailServer?> FindAsync(CancellationToken cancel)
@@ -116,6 +136,10 @@ public sealed class MailConnection(AppDbContext db, FixedSettings variables, IMa
         {
             var note = new MailNote(MailKind.Test, actor.Email, actor.Name, actor.Language, null, null, []);
             await transport.SendAsync(server, LetterWriter.Write("test-" + Guid.NewGuid().ToString("N"), note), cancel);
+        }
+        catch (MailException ex) when (ex.Trouble == MailTrouble.Recipient)
+        {
+            throw new RuleException("Rule.OwnAddress", "Recipient", actor.Email); // the server may be fine: a new installation begins with an address that does not exist
         }
         catch (MailException ex)
         {

@@ -85,7 +85,7 @@ public sealed class InvitationTests(TestApp app) : IClassFixture<TestApp>
         app.Clock.Move(TimeSpan.FromMinutes(2));
         Assert.Null(await FindAsync(old));
         await Assert.ThrowsAsync<NotFoundException>(() => AcceptAsync(old));
-        Assert.True(Assert.Single(await app.WithAsync(sp => sp.GetRequiredService<InvitationService>().ListAsync(admin)), line => line.Email == "old@example.com").Expired);
+        Assert.True(Assert.Single(await app.WithAsync(sp => sp.GetRequiredService<InvitationService>().ListAsync(admin, "old@")), line => line.Email == "old@example.com").Expired);
     }
 
     [DbFact]
@@ -107,7 +107,8 @@ public sealed class InvitationTests(TestApp app) : IClassFixture<TestApp>
     {
         var editor = await app.AddPersonAsync("Eager", AppRole.Editor);
         await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<InvitationService>().InviteAsync(editor, "X", "x@example.com", AppRole.Viewer)));
-        await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<InvitationService>().ListAsync(editor)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<InvitationService>().ListAsync(editor, null)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<InvitationService>().MakeLinkAsync(editor, 1)));
         await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<InvitationService>().WithdrawAsync(editor, 1)));
         var admin = await AdminAsync();
         Assert.Equal("Role", (await Assert.ThrowsAsync<RuleException>(() => app.WithAsync(sp => sp.GetRequiredService<InvitationService>().InviteAsync(admin, "X", "x@example.com", (AppRole)9)))).Field);

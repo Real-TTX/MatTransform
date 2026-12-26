@@ -1,9 +1,10 @@
 {
   "Log.FirstAccount": { "de": "MatTransform eingerichtet: {0} ist Verwalter", "en": "MatTransform set up: {0} is the administrator" },
   "Log.Invited": { "de": "{0} eingeladen: {1}", "en": "Invited {0}: {1}" },
+  "Log.InvitationLinkMade": { "de": "Link für die Einladung an {0} erstellt", "en": "Made a link for the invitation to {0}" },
   "Log.InvitationWithdrawn": { "de": "Einladung an {0} zurückgezogen", "en": "Withdrew the invitation to {0}" },
   "Log.Joined": { "de": "Einladung angenommen", "en": "Accepted the invitation" },
-  "Log.PersonChanged": { "de": "{0} bearbeitet", "en": "Edited {0}" },
+  "Log.PersonChanged": { "de": "Name geändert von {0} zu {1}", "en": "Changed the name from {0} to {1}" },
   "Log.RoleChanged": { "de": "Neue Rolle für {0}: {1}", "en": "New role for {0}: {1}" },
   "Log.PersonDisabled": { "de": "{0} gesperrt", "en": "Blocked {0}" },
   "Log.PersonEnabled": { "de": "{0} entsperrt", "en": "Unblocked {0}" },
@@ -16,13 +17,13 @@
   "Log.EmailChanged": { "de": "E-Mail geändert von {0} zu {1}", "en": "Changed the e-mail from {0} to {1}" },
   "Log.TwoFactorOn": { "de": "Zweiten Faktor eingeschaltet", "en": "Turned the second factor on" },
   "Log.TwoFactorOff": { "de": "Zweiten Faktor ausgeschaltet", "en": "Turned the second factor off" },
-  "Log.TwoFactorRemoved": { "de": "Zweiten Faktor entfernt: {0}", "en": "Removed the second factor: {0}" },
+  "Log.TwoFactorRemoved": { "de": "Zweiten Faktor ausgeschaltet: {0}", "en": "Turned the second factor off: {0}" },
   "Log.RecoveryCodesMade": { "de": "Neue Wiederherstellungscodes erstellt", "en": "Made new recovery codes" },
   "Log.RecoveryCodeUsed": { "de": "Mit einem Wiederherstellungscode angemeldet", "en": "Signed in with a recovery code" },
   "Log.CodesLocked": { "de": "Zu viele falsche Codes: {0}", "en": "Too many wrong codes: {0}" },
   "Log.MailConnected": { "de": "Mail verbunden: {0}", "en": "Connected mail: {0}" },
   "Log.MailDisconnected": { "de": "Mail getrennt", "en": "Disconnected mail" },
-  "Log.MailFailed": { "de": "Mail an {0} ging nicht raus. {1}", "en": "The mail to {0} did not get out. {1}" },
+  "Log.MailFailed": { "de": "Mail an {0} ging nicht raus. {1}", "en": "The mail to {0} could not be sent. {1}" },
   "Log.AddressChanged": { "de": "Adresse geändert: {0}", "en": "Changed the address: {0}" },
   "LogLevel.Info": { "de": "Info", "en": "Info" },
   "LogLevel.Warning": { "de": "Warnung", "en": "Warning" },
@@ -30,5 +31,6 @@
   "LogFile.Date": { "de": "Zeit", "en": "Time" },
   "LogFile.Level": { "de": "Art", "en": "Kind" },
   "LogFile.What": { "de": "Was", "en": "What" },
-  "LogFile.Who": { "de": "Wer", "en": "Who" }
+  "LogFile.Who": { "de": "Wer", "en": "Who" },
+  "LogFile.Email": { "de": "E-Mail", "en": "E-mail" }
 }

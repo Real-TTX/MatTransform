@@ -34,8 +34,18 @@ public sealed class SettingsPageTests(TestApp app) : IClassFixture<TestApp>
         var page = await admin.GetAsync("/settings/connections");
         Assert.Contains($"data-toast=\"Mail ist verbunden. Eine Probe ging an {person.Email}.\"", page.Html, StringComparison.Ordinal);
         Assert.Contains("Mail smtp.example.com Verbunden", page.Text, StringComparison.Ordinal);
-        Assert.Contains("Trag die Adresse von MatTransform ein.", page.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("secret of the post", (await admin.GetAsync(Mail)).Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trag die Adresse von MatTransform ein.", page.Text, StringComparison.Ordinal); // it went along with the server
+        Assert.Contains("value=\"http://localhost\"", (await admin.GetAsync("/settings/system")).Html, StringComparison.Ordinal);
+        page = await admin.GetAsync(Mail);
+        Assert.DoesNotContain("name=\"Address\"", page.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret of the post", page.Html, StringComparison.Ordinal);
+        await admin.FillAsync("/settings/system", ("Address", ""));
+        Assert.Contains("Trag die Adresse von MatTransform ein.", (await admin.GetAsync("/settings/connections")).Text, StringComparison.Ordinal);
+
+        app.Mail.Trouble = MailTrouble.Recipient;
+        page = await admin.FillAsync(Mail, fields);
+        Assert.Contains($"Der Mailserver nimmt {person.Email} nicht an. Ändere zuerst deine E-Mail-Adresse. E-Mail ändern", page.Text, StringComparison.Ordinal);
+        app.Mail.Trouble = null;
 
         Assert.Contains("Gib eine Zahl von 1 bis 65535 ein.", (await admin.FillAsync(Mail, ("Port", "many"))).Text, StringComparison.Ordinal);
         Assert.Equal("/settings/connections", (await admin.PostAsync(Mail + "?handler=Disconnect", await admin.TokenAsync(Mail))).Location);
@@ -48,6 +58,8 @@ public sealed class SettingsPageTests(TestApp app) : IClassFixture<TestApp>
         using var admin = await app.BrowserAsync(await app.AddPersonAsync("System", AppRole.Administrator));
         var page = await admin.GetAsync("/settings/system");
         Assert.Contains("PostgreSQL 17", page.Text, StringComparison.Ordinal);
+        Assert.Contains("value=\"http://localhost\"", page.Html, StringComparison.Ordinal); // the one in use needs only a look
+        Assert.Contains("Noch nicht gespeichert.", page.Text, StringComparison.Ordinal);
         Assert.Contains(AppVersion.Current, page.Text, StringComparison.Ordinal);
         Assert.Contains("Gib eine Adresse wie", (await admin.FillAsync("/settings/system", ("Address", "prices"))).Text, StringComparison.Ordinal);
         Assert.Equal("/settings/system", (await admin.FillAsync("/settings/system", ("Address", " https://Prices.example.com/ "))).Location);
@@ -63,7 +75,7 @@ public sealed class SettingsPageTests(TestApp app) : IClassFixture<TestApp>
         await admin.FillAsync("/settings/people/" + other.Id, ("Disabled", "true"));
         var all = await admin.GetAsync("/settings/log");
         Assert.Contains("Heute, ", all.Text, StringComparison.Ordinal);
-        Assert.Contains("· Reader", all.Text, StringComparison.Ordinal);
+        Assert.Contains("· Reader (Reader@example.com)", all.Text, StringComparison.Ordinal);
         Assert.Contains("Blocked", (await admin.GetAsync("/settings/log?show=People")).Text, StringComparison.Ordinal);
         Assert.Contains("Hier ist nichts.", (await admin.GetAsync("/settings/log?show=Problems")).Text, StringComparison.Ordinal);
 

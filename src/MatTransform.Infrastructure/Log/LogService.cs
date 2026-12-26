@@ -9,8 +9,9 @@ using Microsoft.EntityFrameworkCore;
 namespace MatTransform.Infrastructure.Log;
 
 /// <summary>A line as it is read.</summary>
-/// <param name="Who">Nobody means MatTransform itself.</param>
-public sealed record LogLine(DateTime At, Severity Level, string Text, string? Who);
+/// <param name="Who">The name; nobody means MatTransform itself.</param>
+/// <param name="Email">It tells apart two people with the same name, or somebody who has taken the name of somebody else.</param>
+public sealed record LogLine(DateTime At, Severity Level, string Text, string? Who, string? Email);
 
 /// <summary>Reads the log, newest first.</summary>
 public sealed class LogService(AppDbContext db)
@@ -51,5 +52,5 @@ public sealed class LogService(AppDbContext db)
         return lines.AsNoTracking().OrderByDescending(x => x.CreateDate).ThenByDescending(x => x.Id);
     }
 
-    private static LogLine Read(LogEntry entry, string language) => new(entry.CreateDate, entry.Level, LogSentence.Of(entry.Action, entry.Values, language), entry.ActorName);
+    private static LogLine Read(LogEntry entry, string language) => new(entry.CreateDate, entry.Level, LogSentence.Of(entry.Action, entry.Values, language), entry.ActorName, entry.ActorEmail);
 }

@@ -19,6 +19,7 @@ public sealed class SettingTests(TestApp app) : IClassFixture<TestApp>
         await SaveAsync(admin, " https://Prices.example.com/ ");
         Assert.Equal(new AddressView("https://prices.example.com", false), await AddressAsync(admin));
         await SaveAsync(admin, "https://prices.example.com"); // the same one is no change
+        await SaveAsync(admin, "prices.example.com"); // neither is it without the beginning
         Assert.False(await app.WithAsync(sp => sp.GetRequiredService<MailQueue>().CanLinkAsync())); // an address alone sends no mail
         await SaveAsync(admin, "");
         Assert.Null((await AddressAsync(admin)).Url);
@@ -26,8 +27,10 @@ public sealed class SettingTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [DbTheory]
-    [InlineData("prices.example.com")]
+    [InlineData("prices")]
+    [InlineData("prices example.com")]
     [InlineData("javascript:alert(1)")]
+    [InlineData("javascript:alert(document.cookie)")]
     [InlineData("https://user:secret@prices.example.com")]
     [InlineData("https://prices.example.com/?next=1")]
     [InlineData("https://prices.example.com/#top")]

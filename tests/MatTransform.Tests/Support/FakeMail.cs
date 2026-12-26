@@ -21,7 +21,7 @@ internal sealed partial class FakeMail : IMailTransport
         Last = server;
         if (Trouble is { } trouble)
         {
-            throw new MailException(trouble, "550 not now");
+            throw new MailException(trouble);
         }
 
         _sent.Enqueue(letter);

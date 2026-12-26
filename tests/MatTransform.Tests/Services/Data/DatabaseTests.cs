@@ -157,7 +157,7 @@ public sealed class RowTests(TestApp app) : IClassFixture<TestApp>
     [DbFact]
     public async Task The_settings_are_there_from_the_start_and_only_once()
     {
-        var setting = await app.WithAsync(sp => sp.GetRequiredService<SettingService>().GetAsync());
+        var setting = await app.WithDbAsync(db => db.Settings.SingleAsync());
         Assert.Equal((50, false, null), (setting.KeepDeliveries, setting.Seeded, setting.PublicUrl));
         await Assert.ThrowsAsync<DbUpdateException>(() => app.WithDbAsync(async db =>
         {

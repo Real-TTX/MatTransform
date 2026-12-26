@@ -57,7 +57,7 @@ public sealed class TwoFactorService(AppDbContext db, PasswordGate gate, Session
 
     /// <summary>Turns the second factor on with the first code and signs out everywhere else.</summary>
     /// <returns>The recovery codes. Nobody can read them again later.</returns>
-    /// <exception cref="RuleException">The code is wrong.</exception>
+    /// <exception cref="RuleException">The code is wrong, or the key no longer waits: it took too long, or another device has begun anew.</exception>
     public async Task<IReadOnlyList<string>> FinishAsync(Session session, string? code, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -65,7 +65,7 @@ public sealed class TwoFactorService(AppDbContext db, PasswordGate gate, Session
         var tries = await gate.HoldTriesAsync(session.Person.Id, cancel);
         var account = await gate.HoldAsync(session.Person.Id, cancel) ?? throw new NotFoundException();
         Demand(account.TwoFactorAt is null);
-        var key = WaitingKey(session, account.TwoFactorSecret) ?? throw new NotFoundException();
+        var key = WaitingKey(session, account.TwoFactorSecret) ?? throw new RuleException("Rule.KeyOver", null);
         tries!.TwoFactorStep = Totp.Check(key, Digits(code), 0, Now) ?? throw new RuleException("Rule.CodeWrong", "Code");
         (account.TwoFactorSecret, account.TwoFactorAt) = (vault.Close(key, Vault.TwoFactor), Now);
         var codes = await NewCodesAsync(account.Id, cancel);

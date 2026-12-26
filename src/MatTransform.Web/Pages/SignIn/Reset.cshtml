@@ -4,11 +4,11 @@
   Layout = "_LayoutPublic";
   ViewData["Title"] = T["Reset.Title"];
   ViewData["Sub"] = Model.Works ? T["Reset.Sub"] : null;
+  ViewData["LanguageBack"] = "/reset" + QueryString.Create("token", Model.Token ?? ""); // after a mistake the address no longer has it
 }
 @if (Model.Works)
 {
   <form class="mat-form" method="post" action="/reset" novalidate asp-antiforgery="true">
-    <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <input type="hidden" name="Token" value="@Model.Token" />
     <partial name="_Password" model="@(new PasswordField(New: true, true, Label: T["Password.New"], Required: T["Password.New.Required"]))" />
     <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("key")<span>@T["Password.Save"]</span></button>

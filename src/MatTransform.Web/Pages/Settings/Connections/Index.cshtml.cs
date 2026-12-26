@@ -10,7 +10,7 @@ namespace MatTransform.Web.Pages.Settings.Connections;
 [Needs(Right.Manage)]
 public sealed class IndexModel(MailConnection mail, SettingService settings) : PersonPage
 {
-    public MailView Mail { get; private set; } = new(null, false, false, 0);
+    public MailView Mail { get; private set; } = new(null, false, false, 0, null, 0);
 
     /// <summary>Mails go out, but none with a link: nobody has said where it should lead.</summary>
     public bool NeedsAddress { get; private set; }

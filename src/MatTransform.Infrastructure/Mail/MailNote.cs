@@ -11,5 +11,8 @@ internal sealed record MailNote(MailKind Kind, string To, string Name, string La
 {
     public string Close(Vault vault) => vault.Close(JsonSerializer.Serialize(this), Vault.Mail);
 
+    /// <summary>To whom a waiting mail goes, for the log.</summary>
+    public static string RecipientOf(Vault vault, string? payload) => Open(vault, payload)?.To ?? "–";
+
     public static MailNote? Open(Vault vault, string? payload) => vault.Open(payload, Vault.Mail) is { } text ? JsonSerializer.Deserialize<MailNote>(text) : null;
 }

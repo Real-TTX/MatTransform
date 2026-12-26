@@ -22,7 +22,7 @@ public sealed class PeopleTests(TestApp app) : IClassFixture<TestApp>
             var (one, two) = (await app.AddPersonAsync("One", AppRole.Administrator), await app.AddPersonAsync("Two", AppRole.Administrator));
             var results = await Task.WhenAll(LowerAsync(one, two), LowerAsync(two, one));
             Assert.Equal(1, await app.WithDbAsync(db => db.Accounts.CountAsync(x => x.Role == AppRole.Administrator)));
-            Assert.Equal("Rule.LastAdministrator", Assert.Single(results.OfType<RuleException>()).Key);
+            Assert.Single(results.OfType<ForbiddenException>()); // the second one no longer is one
         }
     }
 
@@ -32,8 +32,8 @@ public sealed class PeopleTests(TestApp app) : IClassFixture<TestApp>
         await app.WithDbAsync(db => db.Accounts.ExecuteDeleteAsync());
         var (keeper, blocked) = (await app.AddPersonAsync("Keeper", AppRole.Administrator), await app.AddPersonAsync("Gone", AppRole.Administrator));
         await SaveAsync(keeper, blocked, disabled: true);
-        Assert.IsType<RuleException>(await Record.ExceptionAsync(() => SaveAsync(blocked, keeper, disabled: true)));
-        Assert.IsType<RuleException>(await Record.ExceptionAsync(() => PeopleAsync(people => people.DeleteAsync(blocked, keeper.Id))));
+        await Assert.ThrowsAsync<ForbiddenException>(() => SaveAsync(blocked, keeper, disabled: true));
+        await Assert.ThrowsAsync<ForbiddenException>(() => PeopleAsync(people => people.DeleteAsync(blocked, keeper.Id)));
         await SaveAsync(keeper, blocked, disabled: false);
         await SaveAsync(keeper, blocked, disabled: true); // the other one may go again and again
     }
@@ -47,7 +47,7 @@ public sealed class PeopleTests(TestApp app) : IClassFixture<TestApp>
             await Assert.ThrowsAsync<ForbiddenException>(() => SaveAsync(actor, admin, AppRole.Viewer));
             await Assert.ThrowsAsync<ForbiddenException>(() => PeopleAsync(people => people.DeleteAsync(actor, admin.Id)));
             await Assert.ThrowsAsync<ForbiddenException>(() => PeopleAsync(people => people.NewPasswordAsync(actor, admin.Id)));
-            await Assert.ThrowsAsync<ForbiddenException>(() => PeopleAsync(people => people.RemoveTwoFactorAsync(actor, admin.Id)));
+            await Assert.ThrowsAsync<ForbiddenException>(() => PeopleAsync(people => people.TurnOffTwoFactorAsync(actor, admin.Id, 1)));
         }
 
         await Assert.ThrowsAsync<ForbiddenException>(() => PeopleAsync(people => people.ListAsync(editor, null, 1)));
@@ -136,10 +136,72 @@ public sealed class PeopleTests(TestApp app) : IClassFixture<TestApp>
         await PeopleAsync(people => people.DeleteAsync(admin, person.Id));
         Assert.Equal(
             [
-                "PersonChanged: Renamed", "EmailChanged: Subject@example.com, renamed@example.com", "RoleChanged: Renamed, Checker", "PersonDisabled: Renamed", "PersonEnabled: Renamed",
+                "PersonChanged: Subject, Renamed", "EmailChanged: Subject@example.com, renamed@example.com", "RoleChanged: Renamed, Checker", "PersonDisabled: Renamed", "PersonEnabled: Renamed",
                 "PasswordLinkMade: Renamed", "PersonDeleted: Renamed",
             ],
             (await app.LogAsync()).Where(line => line.AccountId == admin.Id).Select(line => $"{line.Action}: {string.Join(", ", line.Values)}"));
+    }
+
+    [DbFact]
+    public async Task Somebody_is_removed_while_passwords_and_codes_are_being_tried()
+    {
+        var admin = await app.AddPersonAsync("Remover", AppRole.Administrator);
+        for (var round = 0; round < 8; round++)
+        {
+            var person = await app.AddPersonAsync("Tried" + round);
+            await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.TwoFactorAt, DateTime.UtcNow)));
+            var half = await app.WithAsync(async sp => await sp.GetRequiredService<SessionService>().FindHalfAsync(await SignInAsync(person, TestApp.Password)));
+            if (round % 2 == 0)
+            {
+                await app.WithDbAsync(db => db.Tries.Where(x => x.AccountId == person.Id).ExecuteDeleteAsync()); // nobody has tried anything yet
+            }
+
+            var tries = Enumerable.Range(0, 8).Select(i => i % 2 == 0 ? SignInAsync(person, i == 0 ? TestApp.Password : "wrong") : CodeAsync(half!)).ToList();
+            await PeopleAsync(people => people.DeleteAsync(admin, person.Id));
+            await Task.WhenAll(tries); // a try is right or wrong, and never an error
+        }
+
+        Assert.Equal(0, await app.WithDbAsync(db => db.Accounts.CountAsync(x => x.Name.StartsWith("Tried"))));
+
+        async Task<string?> CodeAsync(HalfSession half)
+        {
+            try
+            {
+                return await app.WithAsync(sp => sp.GetRequiredService<TwoFactorService>().SignInAsync(half, "000000"));
+            }
+            catch (RuleException)
+            {
+                return null;
+            }
+        }
+    }
+
+    [DbFact]
+    public async Task Whoever_is_blocked_in_the_middle_of_a_change_does_not_finish_it()
+    {
+        var (admin, person) = (await app.AddPersonAsync("Late", AppRole.Administrator), await app.AddPersonAsync("Safe"));
+        await InviteAsync("waits@example.com");
+        var invitation = await app.WithDbAsync(db => db.Invitations.Where(x => x.Email == "waits@example.com").Select(x => x.Id).SingleAsync());
+        List<Task> changes = [];
+        await app.WithDbAsync(async db =>
+        {
+            await using var work = await db.Database.BeginTransactionAsync();
+            await PeopleLock.HoldAsync(db, CancellationToken.None);
+            changes = [SaveAsync(admin, person, AppRole.Administrator), PeopleAsync(people => people.DeleteAsync(admin, person.Id)), InviteAsync("accomplice@example.com"),
+                app.WithAsync(sp => sp.GetRequiredService<InvitationService>().WithdrawAsync(admin, invitation))];
+            await db.Accounts.Where(x => x.Id == admin.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Disabled, true));
+            await work.CommitAsync();
+            return 0;
+        });
+        foreach (var change in changes)
+        {
+            await Assert.ThrowsAsync<ForbiddenException>(() => change);
+        }
+
+        Assert.Equal(AppRole.Viewer, await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == person.Id).Select(x => x.Role).SingleAsync()));
+        Assert.Equal(["waits@example.com"], await app.WithDbAsync(db => db.Invitations.Select(x => x.Email).ToListAsync()));
+
+        Task InviteAsync(string email) => app.WithAsync(sp => sp.GetRequiredService<InvitationService>().InviteAsync(admin, "Somebody", email, AppRole.Administrator));
     }
 
     [DbFact]
@@ -160,6 +222,9 @@ public sealed class PeopleTests(TestApp app) : IClassFixture<TestApp>
         var version = await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == person.Id).Select(x => x.Version).SingleAsync());
         await PeopleAsync(people => people.SaveAsync(actor, person.Id, new PersonInput(name ?? person.Name, email ?? person.Email, role ?? person.Role, disabled, version)));
     }
+
+    private Task<string?> SignInAsync(Person person, string password) =>
+        app.WithAsync(sp => sp.GetRequiredService<SignInService>().SignInAsync(person.Email, password, false, new ClientInfo(null, null)));
 
     private Task<PersonView> PersonAsync(Person actor, Person person) => app.WithAsync(sp => sp.GetRequiredService<PeopleService>().GetAsync(actor, person.Id));
 

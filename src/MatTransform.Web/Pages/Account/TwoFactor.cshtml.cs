@@ -9,7 +9,6 @@ namespace MatTransform.Web.Pages.Account;
 [SignedIn]
 public sealed class TwoFactorModel(TwoFactorService twoFactor) : PersonPage
 {
-    private const string CodesKey = "RecoveryCodes";
     private const int Few = 3;
 
     [BindProperty]
@@ -23,8 +22,11 @@ public sealed class TwoFactorModel(TwoFactorService twoFactor) : PersonPage
     /// <summary>The key that waits for its first code.</summary>
     public TwoFactorSetup? Setup { get; private set; }
 
-    /// <summary>New recovery codes. They are shown this once.</summary>
-    public string[]? Codes { get; private set; }
+    /// <summary>New recovery codes. They stand only in the answer that makes them, never in a cookie for the next page: several people may share a browser.</summary>
+    public IReadOnlyList<string>? Codes { get; private set; }
+
+    /// <summary>The codes as a small file. The address says whose they are.</summary>
+    public string CodesFile => "data:text/plain;charset=utf-8," + Uri.EscapeDataString(string.Join("\r\n", ["MatTransform", Person.Email, "", .. Codes!]));
 
     public bool FewCodes => State.CodesLeft <= Few;
 
@@ -41,11 +43,7 @@ public sealed class TwoFactorModel(TwoFactorService twoFactor) : PersonPage
         }
     }
 
-    public async Task OnGetAsync(bool setup)
-    {
-        Codes = TempData[CodesKey] as string[];
-        await LoadAsync(setup);
-    }
+    public Task OnGetAsync(bool setup) => LoadAsync(setup);
 
     public async Task<IActionResult> OnPostBeginAsync()
     {
@@ -60,24 +58,21 @@ public sealed class TwoFactorModel(TwoFactorService twoFactor) : PersonPage
 
     public async Task<IActionResult> OnPostFinishAsync()
     {
-        if (await TryAsync(async () => Keep(await twoFactor.FinishAsync(Session, Code, Ct))))
+        if (!await TryAsync(async () => Codes = await twoFactor.FinishAsync(Session, Code, Ct)))
         {
-            Flash(T("TwoFactor.IsOn"));
-            return Redirect("/account/two-factor");
+            await LoadAsync(true);
         }
 
-        await LoadAsync(true);
         return Page();
     }
 
     public async Task<IActionResult> OnPostNewCodesAsync()
     {
-        if (await TryAsync(async () => Keep(await twoFactor.RenewCodesAsync(Session, Password, Ct))))
+        if (!await TryAsync(async () => Codes = await twoFactor.RenewCodesAsync(Session, Password, Ct)))
         {
-            return Redirect("/account/two-factor");
+            await LoadAsync(false);
         }
 
-        await LoadAsync(false);
         return Page();
     }
 
@@ -92,8 +87,6 @@ public sealed class TwoFactorModel(TwoFactorService twoFactor) : PersonPage
         await LoadAsync(false);
         return Page();
     }
-
-    private void Keep(IReadOnlyList<string> codes) => TempData[CodesKey] = codes.ToArray();
 
     private async Task LoadAsync(bool setup)
     {

@@ -34,9 +34,9 @@ public sealed class LogTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifeti
         await WriteAsync(log => log.Add(LogAction.RoleChanged, Severity.Info, _admin, "Ada", "Checker"));
         await WriteAsync(log => log.Add(LogAction.MailFailed, Severity.Error, null, "ada@example.com", "SignIn"));
         Assert.Equal(
-            ["Mail an ada@example.com ging nicht raus. Benutzer oder Passwort stimmen nicht.", "Neue Rolle für Ada: Prüfen und ausgeben"], (await ListAsync()).Rows.Select(line => line.Text));
+            ["Mail an ada@example.com ging nicht raus. Benutzer oder Passwort stimmen nicht.", "Neue Rolle für Ada: Prüfer"], (await ListAsync()).Rows.Select(line => line.Text));
         var english = await app.WithAsync(sp => sp.GetRequiredService<LogService>().ListAsync(_admin with { Language = Languages.English }, LogFilter.People, 1));
-        Assert.Equal(("New role for Ada: Check and export", _admin.Name), Assert.Single(english.Rows) is var line ? (line.Text, line.Who) : default);
+        Assert.Equal(("New role for Ada: Checker", _admin.Name, _admin.Email), Assert.Single(english.Rows) is var line ? (line.Text, line.Who, line.Email) : default);
     }
 
     [DbFact]
@@ -57,11 +57,11 @@ public sealed class LogTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifeti
         {
             for (var i = 1; i <= 205; i++)
             {
-                log.Add(LogAction.PersonChanged, Severity.Info, _admin, "Person " + i);
+                log.Add(LogAction.PersonDeleted, Severity.Info, _admin, "Person " + i);
             }
         });
-        Assert.Equal((100, 205, "Person 205 bearbeitet"), await ListAsync() is var first ? (first.Rows.Count, first.Total, first.Rows[0].Text) : default);
-        Assert.Equal((5, 3, "Person 1 bearbeitet"), await ListAsync(page: 99) is var last ? (last.Rows.Count, last.Page, last.Rows[^1].Text) : default);
+        Assert.Equal((100, 205, "Person 205 entfernt"), await ListAsync() is var first ? (first.Rows.Count, first.Total, first.Rows[0].Text) : default);
+        Assert.Equal((5, 3, "Person 1 entfernt"), await ListAsync(page: 99) is var last ? (last.Rows.Count, last.Page, last.Rows[^1].Text) : default);
         Assert.Equal(1, (await ListAsync(page: -3)).Page);
     }
 
@@ -82,20 +82,20 @@ public sealed class LogTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifeti
     [DbFact]
     public async Task The_file_holds_the_filtered_lines_for_a_spreadsheet_and_runs_no_formula()
     {
-        await WriteAsync(log => log.Add(LogAction.PersonChanged, Severity.Info, _admin, "Ada; \"die Erste\""));
+        await WriteAsync(log => log.Add(LogAction.PersonEnabled, Severity.Info, _admin, "Ada; \"die Erste\""));
         await WriteAsync(log => log.Add(LogAction.PersonDeleted, Severity.Info, _admin with { Name = "=1+1" }, "=cmd|'/c calc'!A1"));
         await WriteAsync(log => log.Add(LogAction.PasswordLocked, Severity.Warning, null, "ada@example.com"));
 
         var bytes = await FileAsync(_admin, LogFilter.All);
         Assert.Equal(Encoding.UTF8.GetPreamble(), bytes[..3]);
         var lines = Encoding.UTF8.GetString(bytes[3..]).Split("\r\n");
-        Assert.Equal(("Zeit;Art;Was;Wer", 5, ""), (lines[0], lines.Length, lines[^1]));
-        Assert.EndsWith(";Warnung;Zu viele falsche Passwörter: ada@example.com;MatTransform", lines[1], StringComparison.Ordinal);
-        Assert.EndsWith(";Info;'=cmd|'/c calc'!A1 entfernt;'=1+1", lines[2], StringComparison.Ordinal);
-        Assert.EndsWith($";Info;\"Ada; \"\"die Erste\"\" bearbeitet\";{_admin.Name}", lines[3], StringComparison.Ordinal);
+        Assert.Equal(("Zeit;Art;Was;Wer;E-Mail", 5, ""), (lines[0], lines.Length, lines[^1]));
+        Assert.EndsWith(";Warnung;Zu viele falsche Passwörter: ada@example.com;MatTransform;", lines[1], StringComparison.Ordinal);
+        Assert.EndsWith($";Info;'=cmd|'/c calc'!A1 entfernt;'=1+1;{_admin.Email}", lines[2], StringComparison.Ordinal);
+        Assert.EndsWith($";Info;\"Ada; \"\"die Erste\"\" entsperrt\";{_admin.Name};{_admin.Email}", lines[3], StringComparison.Ordinal);
 
         var english = Encoding.UTF8.GetString(await FileAsync(_admin with { Language = Languages.English }, LogFilter.Problems));
-        Assert.Contains("Time,Kind,What,Who", english, StringComparison.Ordinal);
+        Assert.Contains("Time,Kind,What,Who,E-mail", english, StringComparison.Ordinal);
         Assert.Equal(3, english.Split("\r\n").Length);
     }
 

@@ -21,6 +21,9 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     /// <summary>The name of the server that every request claims. Anybody can write there what he likes.</summary>
     public string? Host { get; set; }
 
+    /// <summary>What a proxy in front says the browser speaks with it: "https".</summary>
+    public string? Scheme { get; set; }
+
     public string? Cookie(string name) => cookies.GetCookies(Home)[name]?.Value;
 
     public void SetCookie(string name, string value) => cookies.Add(Home, new Cookie(name, value));
@@ -28,7 +31,7 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     public async Task<Answer> GetAsync(string path, params (string Name, string Value)[] headers)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
-        request.Headers.Host = Host;
+        Claim(request);
         foreach (var (name, value) in headers)
         {
             request.Headers.Add(name, value);
@@ -45,7 +48,7 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     public async Task<Answer> PostFromAsync(string? address, string path, params (string Name, string Value)[] fields)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = new FormUrlEncodedContent(fields.Select(field => KeyValuePair.Create(field.Name, field.Value))) };
-        request.Headers.Host = Host;
+        Claim(request);
         if (address is not null)
         {
             request.Headers.Add("X-Forwarded-For", address);
@@ -62,6 +65,12 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
             ?? throw new InvalidOperationException($"{path} has no form with {string.Join(", ", fields.Select(field => field.Name))}.");
         return await SendAsync(form, fields);
     }
+
+    /// <summary>Fills in the first form of the content on a page that is open already, and sends it.</summary>
+    public Task<Answer> SendAsync(Answer page, params (string Name, string Value)[] fields) => SendAsync(MainForm(page), fields);
+
+    /// <summary>Sends that form with another of its buttons, one that leads to this address.</summary>
+    public Task<Answer> SendToAsync(string path, Answer page, params (string Name, string Value)[] fields) => PostAsync(path, With(fields, MainForm(page)));
 
     /// <summary>Opens the page and presses the first button with these words.</summary>
     public async Task<Answer> PressAsync(string path, string words)
@@ -87,8 +96,22 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     private Task<Answer> SendAsync(string form, params (string Name, string Value)[] fields)
     {
         var action = Attributes(form[..(form.IndexOf('>', StringComparison.Ordinal) + 1)])["action"];
-        return PostAsync(action, [.. fields, .. Fields(form).Where(there => fields.All(field => field.Name != there.Name))]);
+        return PostAsync(action, With(fields, form));
     }
+
+    /// <summary>The fields of the form, some of them filled in anew.</summary>
+    private static (string Name, string Value)[] With((string Name, string Value)[] fields, string form) => [.. fields, .. Fields(form).Where(there => fields.All(field => field.Name != there.Name))];
+
+    private void Claim(HttpRequestMessage request)
+    {
+        request.Headers.Host = Host;
+        if (Scheme is not null)
+        {
+            request.Headers.Add("X-Forwarded-Proto", Scheme);
+        }
+    }
+
+    private static string MainForm(Answer page) => Form().Match(page.Html, page.Html.IndexOf("<main", StringComparison.Ordinal)).Value;
 
     private static IEnumerable<string> Forms(Answer page) => Form().Matches(page.Html).Select(match => match.Value);
 

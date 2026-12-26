@@ -15,10 +15,10 @@ internal sealed class LogFile(TextWriter target, string language, TimeZoneInfo z
     /// <summary>With a mark in front, by which the spreadsheet knows how the letters are written.</summary>
     public static StreamWriter Open(Stream target) => new(target, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
 
-    public Task WriteHeadAsync() => WriteAsync([T("LogFile.Date"), T("LogFile.Level"), T("LogFile.What"), T("LogFile.Who")]);
+    public Task WriteHeadAsync() => WriteAsync([T("LogFile.Date"), T("LogFile.Level"), T("LogFile.What"), T("LogFile.Who"), T("LogFile.Email")]);
 
     public Task WriteAsync(LogLine line) => WriteAsync(
-        [TimeZoneInfo.ConvertTimeFromUtc(line.At, zone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), T("LogLevel." + line.Level), line.Text, line.Who ?? "MatTransform"]);
+        [TimeZoneInfo.ConvertTimeFromUtc(line.At, zone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), T("LogLevel." + line.Level), line.Text, line.Who ?? "MatTransform", line.Email ?? ""]);
 
     /// <summary>Puts a sign in front of what a spreadsheet would run as a formula: names come from people. A number like -12,50 stays one.</summary>
     internal static string Cell(string text, char separator)

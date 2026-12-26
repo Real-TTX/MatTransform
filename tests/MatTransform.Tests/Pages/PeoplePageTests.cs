@@ -31,7 +31,7 @@ public sealed class PeoplePageTests(TestApp app) : IClassFixture<TestApp>
 
         var page = "/settings/people/" + person.Id;
         Assert.Equal("/settings/people", (await admin.FillAsync(page, ("Name", "Findus Neu"), ("Role", "Editor"))).Location);
-        Assert.Contains("Prüfen, ausgeben und Profile ändern", (await theirs.GetAsync("/account")).Text, StringComparison.Ordinal); // at once
+        Assert.Contains("Bearbeiter Prüfen, ausgeben und Profile ändern", (await theirs.GetAsync("/account")).Text, StringComparison.Ordinal); // at once
         await admin.FillAsync(page, ("Disabled", "true"));
         Assert.Contains("Gesperrt", (await admin.GetAsync("/settings/people?q=findus")).Text, StringComparison.Ordinal);
         Assert.Equal("/login", (await theirs.GetAsync("/")).Location);
@@ -53,16 +53,112 @@ public sealed class PeoplePageTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [DbFact]
+    public async Task Whoever_presses_save_once_more_overwrites_nothing_either()
+    {
+        var person = await app.AddPersonAsync("Press", AppRole.Editor);
+        using var slow = await app.BrowserAsync(await app.AddPersonAsync("Press1", AppRole.Administrator));
+        using var quick = await app.BrowserAsync(await app.AddPersonAsync("Press2", AppRole.Administrator));
+        var page = "/settings/people/" + person.Id;
+
+        // with a mistake in the form
+        var open = await slow.GetAsync(page);
+        await quick.FillAsync(page, ("Role", "Viewer"));
+        var mistake = await slow.SendAsync(open, ("Name", ""));
+        Assert.Contains("Gib einen Namen ein.", mistake.Text, StringComparison.Ordinal);
+        Assert.Contains("gerade an anderer Stelle geändert", (await slow.SendAsync(mistake, ("Name", "Press"))).Text, StringComparison.Ordinal);
+        Assert.Equal((AppRole.Viewer, false), await NowAsync());
+
+        // and after the message that somebody was faster: the form then shows what holds now
+        open = await slow.GetAsync(page);
+        await quick.FillAsync(page, ("Role", "Checker"), ("Disabled", "true"));
+        var told = await slow.SendAsync(open, ("Name", "Press Slow"));
+        Assert.Contains("gerade an anderer Stelle geändert", told.Text, StringComparison.Ordinal);
+        Assert.Equal("/settings/people", (await slow.SendAsync(told)).Location);
+        Assert.Equal((AppRole.Checker, true), await NowAsync());
+
+        async Task<(AppRole, bool)> NowAsync() => await app.WithDbAsync(db => db.Accounts.SingleAsync(x => x.Id == person.Id)) is var now ? (now.Role, now.Disabled) : default;
+    }
+
+    [DbFact]
+    public async Task Helping_somebody_in_the_middle_of_a_change_keeps_what_was_typed()
+    {
+        var person = await app.AddPersonAsync("Typed");
+        using (var theirs = await app.BrowserAsync(person))
+        {
+            await SecondFactor.TurnOnAsync(app, theirs);
+        }
+
+        using var admin = await app.BrowserAsync(await app.AddPersonAsync("Typist", AppRole.Administrator));
+        var page = "/settings/people/" + person.Id;
+        var open = await admin.GetAsync(page);
+        var helped = await admin.SendToAsync(page + "?handler=NewPassword", open, ("Name", "Typed Neu"), ("Role", "Editor"));
+        Assert.Contains("/reset?token=", helped.Html, StringComparison.Ordinal);
+        Assert.Contains("value=\"Typed Neu\"", helped.Html, StringComparison.Ordinal);
+        Assert.Matches("value=\"Editor\"[^>]* checked", helped.Html);
+
+        helped = await admin.SendToAsync(page + "?handler=TurnOffTwoFactor", helped);
+        Assert.Contains("data-toast=\"Der zweite Faktor ist aus.\"", helped.Html, StringComparison.Ordinal);
+        Assert.Contains("value=\"Typed Neu\"", helped.Html, StringComparison.Ordinal);
+        Assert.Equal("Typed", await NameAsync()); // nothing is saved yet
+        Assert.Equal("/settings/people", (await admin.SendAsync(helped)).Location);
+        Assert.Equal("Typed Neu", await NameAsync());
+
+        // but not over what somebody else has changed before the help
+        open = await admin.GetAsync(page);
+        await admin.FillAsync(page, ("Name", "Typed Quick"));
+        helped = await admin.SendToAsync(page + "?handler=TurnOffTwoFactor", open);
+        Assert.Contains("gerade an anderer Stelle geändert", (await admin.SendAsync(helped)).Text, StringComparison.Ordinal);
+        Assert.Equal("Typed Quick", await NameAsync());
+
+        Task<string> NameAsync() => app.WithDbAsync(db => db.Accounts.Where(x => x.Id == person.Id).Select(x => x.Name).SingleAsync());
+    }
+
+    [DbFact]
+    public async Task The_search_also_finds_who_is_invited()
+    {
+        using var admin = await app.BrowserAsync(await app.AddPersonAsync("Searcher", AppRole.Administrator));
+        await admin.FillAsync("/settings/people/invite", ("Name", "Wanda Wartet"), ("Email", "guest@example.com"), ("Role", "Viewer"));
+        foreach (var search in new[] { "wanda", "guest@" })
+        {
+            var found = (await admin.GetAsync("/settings/people?q=" + search)).Text;
+            Assert.Contains("Wanda Wartet guest@example.com", found, StringComparison.Ordinal);
+            Assert.DoesNotContain("Niemand gefunden", found, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("Eingeladen", (await admin.GetAsync("/settings/people?q=searcher")).Text, StringComparison.Ordinal);
+        Assert.Contains("Niemand gefunden", (await admin.GetAsync("/settings/people?q=nobody-at-all")).Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task What_no_name_can_have_in_it_finds_nobody_and_breaks_nothing()
+    {
+        using var admin = await app.BrowserAsync(await app.AddPersonAsync("Strange", AppRole.Administrator));
+        foreach (var search in new[] { "%00", "Str%00ange", "%0a", "%25", "%5C", "%F0%9F%98%80" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/settings/people?q=" + search)).Status);
+        }
+
+        using var stranger = app.Browser();
+        foreach (var page in new[] { "/reset?token=%00", "/invitation/%01", "/login?returnUrl=%00" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await stranger.GetAsync(page)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await stranger.PostAsync("/login", await stranger.TokenAsync("/login"), ("Email", "a\0b"), ("Password", "a"))).Status); // no form gets in with one
+    }
+
+    [DbFact]
     public async Task Nobody_changes_the_own_rights()
     {
         var self = await app.AddPersonAsync("Self", AppRole.Administrator);
         using var admin = await app.BrowserAsync(self);
         var page = "/settings/people/" + self.Id;
-        var answer = await admin.GetAsync(page);
-        Assert.Contains("Das bist du.", answer.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("name=\"Role\"", answer.Html, StringComparison.Ordinal);
+        Assert.Equal("/account", (await admin.GetAsync(page)).Location);
+        var list = await admin.GetAsync("/settings/people?q=self@");
+        Assert.Contains("Self Du self@example.com", list.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(page, list.Html, StringComparison.Ordinal);
         var token = await admin.TokenAsync("/account");
-        foreach (var handler in new[] { "Save", "Delete", "NewPassword", "RemoveTwoFactor" })
+        foreach (var handler in new[] { "Save", "Delete", "NewPassword", "TurnOffTwoFactor" })
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsync($"{page}?handler={handler}", token, ("Role", "Viewer"), ("Name", "Self"), ("Email", self.Email))).Status);
         }

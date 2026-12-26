@@ -23,7 +23,7 @@
     <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">
       <div class="mat-card__body mat-form">
-        <mat-field name="Address" kind="url" label="@T["System.Address"]" optional value="@Model.Address" autofocus="@(Model.FocusOn() == "Address")" placeholder="https://preise.example.com" maxlength="@Limits.Url" autocomplete="off" hint="@T["System.Address.Hint"]" />
+        <mat-field name="Address" inputmode="url" label="@T["System.Address"]" optional value="@Model.Address" autofocus="@(Model.FocusOn() == "Address")" placeholder="@T["System.Address.Example"]" maxlength="@Limits.Url" autocomplete="off" hint="@T[Model.IsProposed ? "System.Address.Proposed" : "System.Address.Hint"]" />
       </div>
     </div>
     <mat-buttons save="@T["Page.Save"]" />

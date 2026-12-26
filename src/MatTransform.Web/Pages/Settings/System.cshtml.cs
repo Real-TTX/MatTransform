@@ -17,7 +17,10 @@ public sealed class SystemModel(SettingService settings) : PersonPage
     /// <summary>The installation says which address it is.</summary>
     public bool IsFixed { get; private set; }
 
-    public async Task OnGetAsync() => Address = (await LoadAsync()).Url;
+    /// <summary>None is saved yet. The field proposes the one under which the administrator works right now.</summary>
+    public bool IsProposed { get; private set; }
+
+    public async Task OnGetAsync() => Address = await LoadAsync() ?? Origin;
 
     public async Task<IActionResult> OnPostAsync()
     {
@@ -31,11 +34,12 @@ public sealed class SystemModel(SettingService settings) : PersonPage
         return Page();
     }
 
-    private async Task<AddressView> LoadAsync()
+    /// <returns>The address that is saved.</returns>
+    private async Task<string?> LoadAsync()
     {
         Numbers = await settings.NumbersAsync(Person, Ct);
         var address = await settings.AddressAsync(Person, Ct);
-        IsFixed = address.Fixed;
-        return address;
+        (IsFixed, IsProposed) = (address.Fixed, address.Url is null);
+        return address.Url;
     }
 }

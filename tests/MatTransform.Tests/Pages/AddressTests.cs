@@ -1,5 +1,6 @@
 using System.Net;
 using MatTransform.Tests.Support;
+using MatTransform.Web.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -39,6 +40,28 @@ public sealed class ProxyTests(ProxyApp app) : IClassFixture<ProxyApp>
         Assert.Contains("href=\"/login\"", refused.Html, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/login")).Status);
         Assert.Equal(HttpStatusCode.OK, (await browser.PostFromAsync("203.0.113.8", "/login", token)).Status);
+    }
+
+    [DbFact]
+    public async Task Where_the_proxy_speaks_https_no_cookie_travels_without_it()
+    {
+        var person = await app.AddPersonAsync("Cookie");
+        using var browser = app.Browser();
+        browser.Scheme = "https";
+        Assert.Contains("; secure", Cookie(await browser.GetAsync("/login"), "mattransform.form"), StringComparison.OrdinalIgnoreCase);
+
+        browser.Scheme = null;
+        var token = await browser.TokenAsync("/login");
+        browser.Scheme = "https";
+        Assert.Contains("; secure", Cookie(await browser.PostAsync("/login", token, ("Email", person.Email), ("Password", TestApp.Password)), SessionCookie.Name), StringComparison.OrdinalIgnoreCase);
+
+        using var inside = await app.BrowserAsync(person);
+        token = await inside.TokenAsync("/account");
+        Assert.DoesNotContain("; secure", Cookie(await inside.PostAsync("/account", token, ("Name", "Cookie")), "mattransform.note"), StringComparison.OrdinalIgnoreCase); // a home network without HTTPS
+        inside.Scheme = "https";
+        Assert.Contains("; secure", Cookie(await inside.PostAsync("/account", token, ("Name", "Cookie")), "mattransform.note"), StringComparison.OrdinalIgnoreCase);
+
+        static string Cookie(Answer answer, string name) => answer.Headers.GetValues("Set-Cookie").Single(cookie => cookie.StartsWith(name + "=", StringComparison.Ordinal));
     }
 }
 

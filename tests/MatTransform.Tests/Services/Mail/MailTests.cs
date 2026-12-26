@@ -41,7 +41,7 @@ public sealed class MailTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifet
         await RunAsync(mail => mail.SaveAsync(_admin, Input));
         Assert.Equal(new MailServer("smtp.example.com", 587, "post", "secret of the post", "prices@example.com"), app.Mail.Last);
         Assert.Equal("Mail ist verbunden", Assert.Single(app.Mail.To(_admin.Email)).Subject);
-        Assert.Equal(new MailView(new MailServer("smtp.example.com", 587, "post", null, "prices@example.com"), true, false, 0), await ViewAsync());
+        Assert.Equal(new MailView(new MailServer("smtp.example.com", 587, "post", null, "prices@example.com"), true, false, 0, null, 0), await ViewAsync());
 
         var stored = (await app.WithDbAsync(db => db.Settings.SingleAsync())).Mail!;
         Assert.DoesNotContain("secret", stored, StringComparison.Ordinal);
@@ -60,6 +60,26 @@ public sealed class MailTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifet
         var refused = await Assert.ThrowsAsync<RuleException>(() => RunAsync(mail => mail.SaveAsync(_admin, Input)));
         Assert.Equal(("MailTrouble." + trouble, field), (refused.Key, refused.Field));
         Assert.Null((await ViewAsync()).Server);
+    }
+
+    [DbFact]
+    public async Task A_server_that_does_not_know_the_address_of_whoever_connects_it_says_which_one()
+    {
+        app.Mail.Trouble = MailTrouble.Recipient;
+        var refused = await Assert.ThrowsAsync<RuleException>(() => RunAsync(mail => mail.SaveAsync(_admin, Input)));
+        Assert.Equal(("Rule.OwnAddress", "Recipient", _admin.Email), (refused.Key, refused.Field, Assert.Single(refused.Values)));
+    }
+
+    [DbFact]
+    public async Task The_address_for_links_is_saved_together_with_the_server()
+    {
+        Assert.Equal("Address", (await Assert.ThrowsAsync<RuleException>(() => RunAsync(mail => mail.SaveAsync(_admin, Input with { Address = "" })))).Field);
+        Assert.Empty(app.Mail.To(_admin.Email));
+        await RunAsync(mail => mail.SaveAsync(_admin, Input with { Address = "links.example.com" }));
+        Assert.Equal("https://links.example.com", await app.WithDbAsync(db => db.Settings.Select(x => x.PublicUrl).SingleAsync()));
+        await RunAsync(mail => mail.SaveAsync(_admin, Input)); // whoever does not ask for it changes nothing
+        Assert.Equal("https://links.example.com", await app.WithDbAsync(db => db.Settings.Select(x => x.PublicUrl).SingleAsync()));
+        Assert.Equal([LogAction.MailConnected, LogAction.AddressChanged, LogAction.MailConnected], (await app.LogAsync()).Where(line => line.AccountId == _admin.Id).Select(line => line.Action));
     }
 
     [DbTheory]
@@ -106,7 +126,7 @@ public sealed class MailTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifet
 
         var job = Assert.Single(await JobsAsync());
         Assert.Equal((JobState.Waiting, 4, "Server"), (job.State, job.Attempt, job.Error));
-        Assert.Equal(1, (await ViewAsync()).Waiting);
+        Assert.Equal((1, MailTrouble.Server), await ViewAsync() is var view ? (view.Waiting, view.Reason) : default);
 
         app.Mail.Trouble = null;
         await RunAsync(mail => mail.TryAsync(_admin)); // the half hour until the next try is not waited for
@@ -157,23 +177,78 @@ public sealed class MailTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifet
         await app.WorkAsync();
         var letter = Assert.Single(app.Mail.To("mailed@example.com"));
         Assert.Equal($"{_admin.Name} lädt dich zu MatTransform ein", letter.Subject);
+        Assert.Contains($"Hallo Ada, {_admin.Name} lädt dich zu MatTransform ein.", Browser.Plain(letter.Html), StringComparison.Ordinal);
+        Assert.Contains("Der Link gilt sieben Tage.", letter.Text, StringComparison.Ordinal);
         Assert.StartsWith("/invitation/", FakeMail.PathIn(letter, TestApp.PublicUrl), StringComparison.Ordinal);
         Assert.DoesNotContain("<b>", letter.Html, StringComparison.Ordinal);
     }
 
     [DbFact]
-    public async Task Without_a_server_no_mail_waits_and_disconnecting_drops_those_that_do()
+    public async Task Without_a_server_no_mail_waits_and_disconnecting_says_which_do_not_get_out_any_more()
     {
         await ChangedPasswordAsync();
         Assert.Empty(await JobsAsync());
         await RunAsync(mail => mail.SaveAsync(_admin, Input));
-        await ChangedPasswordAsync();
-        Assert.Single(await JobsAsync());
+        var person = await ChangedPasswordAsync();
+        Assert.Equal(1, (await ViewAsync()).Open);
         await RunAsync(mail => mail.DisconnectAsync(_admin));
-        Assert.Empty(await JobsAsync());
+        Assert.Equal(person.Email, Assert.Single(await FailedAsync(MailTrouble.Off)));
         Assert.Null((await ViewAsync()).Server);
         await Assert.ThrowsAsync<NotFoundException>(() => RunAsync(mail => mail.TryAsync(_admin)));
         Assert.Equal([LogAction.MailConnected, LogAction.MailDisconnected], (await app.LogAsync()).Where(line => line.AccountId == _admin.Id).Select(line => line.Action));
+
+        await RunAsync(mail => mail.SaveAsync(_admin, Input)); // what was given up does not come back
+        await app.WorkAsync();
+        Assert.Equal((0, 0), await ViewAsync() is var view ? (view.Waiting, view.Open) : default);
+        Assert.Empty(app.Mail.To(person.Email));
+    }
+
+    [DbFact]
+    public async Task A_mail_that_nobody_can_use_or_read_any_more_is_given_up_and_the_log_says_so()
+    {
+        await RunAsync(mail => mail.SaveAsync(_admin, Input));
+        await app.WithAsync(sp => sp.GetRequiredService<SettingService>().SaveAddressAsync(_admin, TestApp.PublicUrl));
+        var (tried, late, person) = (await app.AddPersonAsync("Tried"), await app.AddPersonAsync("Late"), await ChangedPasswordAsync());
+        await app.WithDbAsync(db => db.Jobs.ExecuteUpdateAsync(set => set.SetProperty(x => x.Payload, "closed with a key that is gone")));
+        await AskAsync(tried);
+        app.Mail.Trouble = MailTrouble.SignIn;
+        await app.WorkAsync();
+        await AskAsync(late);
+        app.Mail.Trouble = null;
+        app.Clock.Move(TimeSpan.FromMinutes(61));
+        await app.WorkAsync();
+
+        Assert.Equal(["–"], await FailedAsync(MailTrouble.Unreadable));
+        Assert.Equal([late.Email], await FailedAsync(MailTrouble.Late));
+        Assert.Equal([tried.Email], await FailedAsync(MailTrouble.SignIn)); // the reason it had
+        Assert.All(new[] { tried, late, person }, one => Assert.Empty(app.Mail.To(one.Email)));
+        Assert.Equal((0, 0), await ViewAsync() is var view ? (view.Waiting, view.Open) : default); // no other server would help
+
+        Task AskAsync(Person one) => app.WithAsync(sp => sp.GetRequiredService<ResetService>().AskAsync(one.Email));
+    }
+
+    [DbFact]
+    public async Task An_invitation_that_no_longer_holds_is_not_mailed()
+    {
+        await RunAsync(mail => mail.SaveAsync(_admin, Input));
+        await app.WithAsync(sp => sp.GetRequiredService<SettingService>().SaveAddressAsync(_admin, TestApp.PublicUrl));
+        app.Mail.Trouble = MailTrouble.Server;
+        await InviteAsync("twice@example.com");
+        await InviteAsync("withdrawn@example.com");
+        await app.WorkAsync();
+        await InviteAsync("twice@example.com");
+        await app.WithAsync(async sp =>
+        {
+            var invitations = sp.GetRequiredService<InvitationService>();
+            await invitations.WithdrawAsync(_admin, (await invitations.ListAsync(_admin, "withdrawn@")).Single().Id);
+        });
+        app.Mail.Trouble = null;
+        app.Clock.Move(TimeSpan.FromMinutes(1));
+        await app.WorkAsync();
+        Assert.Empty(app.Mail.To("withdrawn@example.com"));
+        Assert.Single(app.Mail.To("twice@example.com"));
+
+        Task InviteAsync(string email) => app.WithAsync(sp => sp.GetRequiredService<InvitationService>().InviteAsync(_admin, "Ada", email, AppRole.Viewer));
     }
 
     [DbFact]
@@ -198,6 +273,10 @@ public sealed class MailTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifet
         });
         return person;
     }
+
+    /// <summary>To whom a mail did not get out, for this reason, as the log has it.</summary>
+    private async Task<List<string>> FailedAsync(MailTrouble trouble) =>
+        [.. (await app.LogAsync()).Where(line => line.Action == LogAction.MailFailed && line.Values[1] == trouble.ToString()).Select(line => line.Values[0])];
 
     private Task<List<Job>> JobsAsync() => app.WithDbAsync(db => db.Jobs.AsNoTracking().ToListAsync());
 

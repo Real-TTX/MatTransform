@@ -14,6 +14,9 @@ public class LogEntry
 
     /// <summary>The name the person had then; it stays when the account is deleted. Empty: MatTransform itself.</summary>
     public string? ActorName { get; set; }
+
+    /// <summary>The address the person had then: everybody may choose any name, but an address belongs to one account.</summary>
+    public string? ActorEmail { get; set; }
 }
 
 /// <summary>How bad it is. The numbers are stored.</summary>
@@ -29,6 +32,7 @@ public enum LogAction
 {
     FirstAccount,
     Invited,
+    InvitationLinkMade,
     InvitationWithdrawn,
     Joined,
     PersonChanged,

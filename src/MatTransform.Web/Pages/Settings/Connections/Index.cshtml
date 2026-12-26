@@ -9,12 +9,14 @@
 {
   <div class="mat-alert mat-alert--warning" role="status">
     @UiHtml.Icon("alert")
-    <div class="mat-alert__body">@T["Connections.NeedsAddress"]</div>
-    <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/settings/system">@T["Connections.ToAddress"]</a></div>
+    <div class="mat-alert__body">
+      @T["Connections.NeedsAddress"]
+      <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/settings/system">@T["Connections.ToAddress"]</a></div>
+    </div>
   </div>
 }
 <ul class="mat-itemlist mat-itemlist--inset">
-  <li class="mat-item">
+  <li class="mat-item mat-item--wrap">
     <a class="mat-item__main" href="/settings/connections/mail">
       <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--accent">@UiHtml.Icon("mail")</span></span>
       <span class="mat-item__body"><span class="mat-item__title">@T["Mail.Title"]</span><span class="mat-item__text">@(Model.Mail.Server is { } server ? server.Host : T["Mail.Purpose"])</span></span>

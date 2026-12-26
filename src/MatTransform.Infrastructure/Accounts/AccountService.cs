@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MatTransform.Infrastructure.Accounts;
 
 /// <summary>The own account: registering the first person, name, address, look and password.</summary>
-public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionService sessions, MailQueue mails, LogWriter log)
+public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionService sessions, ResetService resets, MailQueue mails, LogWriter log)
 {
     /// <summary>The address of the administrator made at the start when none is given.</summary>
     public const string SeededAddress = "admin@mattransform.local";
@@ -48,7 +48,15 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
     public Task SaveProfileAsync(Person person, string? name, string? language, CancellationToken cancel = default)
     {
         var read = PersonName.Read(name);
-        return ChangeAsync(person, account => (account.Name, account.Language) = (read, Languages.Read(language)), cancel);
+        return ChangeAsync(person, account =>
+        {
+            if (account.Name != read)
+            {
+                log.Add(LogAction.PersonChanged, Severity.Info, person, account.Name, read);
+            }
+
+            (account.Name, account.Language) = (read, Languages.Read(language));
+        }, cancel);
     }
 
     /// <summary>Changes the address of the sign-in. The old one is told: whoever reads it may not be the one who has done this.</summary>
@@ -66,6 +74,7 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
             await mails.AddNoteAsync(MailKind.EmailChanged, new Recipient(account.Email, account.Name, account.Language), cancel, address);
             log.Add(LogAction.EmailChanged, Severity.Info, person, account.Email, address);
             (account.Email, account.EmailKey) = (address, EmailAddress.Normalize(address));
+            await resets.EndLinksAsync(account.Id, cancel);
             await db.SaveEmailAsync(cancel);
         }, cancel);
     }
@@ -84,6 +93,7 @@ public sealed class AccountService(AppDbContext db, PasswordGate gate, SessionSe
 
             account.PasswordHash = Passwords.Hash(password!);
             await sessions.EndOthersAsync(session, cancel);
+            await resets.EndLinksAsync(account.Id, cancel);
             await mails.AddNoteAsync(MailKind.PasswordChanged, new Recipient(account.Email, account.Name, account.Language), cancel);
             log.Add(LogAction.PasswordChanged, Severity.Info, session.Person);
         }, cancel);

@@ -1,7 +1,7 @@
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Jobs;
 using MatTransform.Core.Log;
-using MatTransform.Core.Mail;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
@@ -11,13 +11,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.People;
 
+/// <summary>How the mail with an invitation stands.</summary>
+public enum InvitationMail
+{
+    /// <summary>It has got out or is about to, or the link was handed over.</summary>
+    Fine,
+
+    /// <summary>It did not get out yet, and is tried again.</summary>
+    Waiting,
+
+    /// <summary>It will not get out any more.</summary>
+    Failed,
+}
+
 /// <summary>An invitation nobody has taken yet.</summary>
 /// <param name="Expired">The link no longer works. Inviting again makes a new one.</param>
-public sealed record InvitationLine(long Id, string Email, string Name, AppRole Role, DateTime ExpiresAt, bool Expired);
+public sealed record InvitationLine(long Id, string Email, string Name, AppRole Role, DateTime ExpiresAt, bool Expired, InvitationMail Mail);
 
 /// <summary>An invitation has been made.</summary>
-/// <param name="Path">The path of the link, when nobody else brings it: it is shown once.</param>
-public sealed record InvitationMade(string Email, string? Path);
+/// <param name="Path">The path of the link, when no mail brings it: it is shown once.</param>
+public sealed record InvitationMade(string Name, string Email, string? Path);
 
 /// <summary>What the invited person sees.</summary>
 public sealed record InvitationView(string Email, string Name);
@@ -27,12 +40,24 @@ public sealed class InvitationService(AppDbContext db, SessionService sessions, 
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public async Task<IReadOnlyList<InvitationLine>> ListAsync(Person actor, CancellationToken cancel = default)
+    /// <param name="search">Part of a name or an address.</param>
+    public async Task<IReadOnlyList<InvitationLine>> ListAsync(Person actor, string? search, CancellationToken cancel = default)
     {
         Check(actor);
         var now = Now;
-        return await db.Invitations.OrderBy(x => x.Email).Select(x => new InvitationLine(x.Id, x.Email, x.Name, x.Role, x.ExpiresAt, x.ExpiresAt <= now)).ToListAsync(cancel);
+        var invitations = db.Invitations.AsQueryable();
+        if (SearchPattern.Of(search) is { } word)
+        {
+            invitations = invitations.Where(x => EF.Functions.ILike(x.Name, word, SearchPattern.Escape) || EF.Functions.ILike(x.Email, word, SearchPattern.Escape));
+        }
+
+        var late = db.Jobs.Where(x => x.Kind == MailHandler.Name && x.Error != null);
+        return await invitations.OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new InvitationLine(x.Id, x.Email, x.Name, x.Role, x.ExpiresAt, x.ExpiresAt <= now,
+            late.Any(mail => mail.Subject == x.Id && mail.State == JobState.Failed) ? InvitationMail.Failed : late.Any(mail => mail.Subject == x.Id) ? InvitationMail.Waiting : InvitationMail.Fine)).ToListAsync(cancel);
     }
+
+    public async Task<InvitationLine> GetAsync(Person actor, long id, CancellationToken cancel = default) =>
+        (await ListAsync(actor, null, cancel)).SingleOrDefault(line => line.Id == id) ?? throw new NotFoundException();
 
     /// <summary>Invites somebody, or once more: then the link from before no longer works.</summary>
     public async Task<InvitationMade> InviteAsync(Person actor, string? name, string? email, AppRole? role, CancellationToken cancel = default)
@@ -41,7 +66,7 @@ public sealed class InvitationService(AppDbContext db, SessionService sessions, 
         var (called, address) = (PersonName.Read(name), EmailAddress.Read(email));
         var given = role is { } chosen && Enum.IsDefined(chosen) ? chosen : throw new RuleException("Rule.Role", "Role");
         await using var work = await db.Database.BeginTransactionAsync(cancel);
-        await PeopleLock.HoldAsync(db, cancel);
+        await PeopleLock.HoldAsync(db, actor, cancel);
         var key = EmailAddress.Normalize(address);
         if (await db.Accounts.AnyAsync(x => x.EmailKey == key, cancel))
         {
@@ -49,20 +74,32 @@ public sealed class InvitationService(AppDbContext db, SessionService sessions, 
         }
 
         var invitation = await db.Invitations.SingleOrDefaultAsync(x => x.EmailKey == key, cancel) ?? db.Invitations.Add(new Invitation { EmailKey = key }).Entity;
-        var token = Secrets.NewToken();
         (invitation.Email, invitation.Name, invitation.Role) = (address, called, given);
-        (invitation.TokenHash, invitation.ExpiresAt) = (Secrets.Hash(token), Now.AddDays(Limits.InvitationDays));
-        var path = "/invitation/" + token;
+        var path = await RenewAsync(invitation, cancel);
         var byMail = await mails.CanLinkAsync(cancel);
         if (byMail)
         {
-            await mails.AddLinkAsync(MailKind.Invitation, new Recipient(address, called, actor.Language), path, invitation.ExpiresAt, cancel, actor.Name);
+            await mails.AddInvitationAsync(invitation.Id, new Recipient(address, called, actor.Language), path, invitation.ExpiresAt, actor.Name, cancel);
         }
 
         log.Add(LogAction.Invited, Severity.Info, actor, address, given.ToString());
         await db.SaveAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
-        return new InvitationMade(address, byMail ? null : path);
+        return new InvitationMade(called, address, byMail ? null : path);
+    }
+
+    /// <summary>A new link to hand over, when the mail does not get out. The one in the mail no longer works.</summary>
+    public async Task<InvitationMade> MakeLinkAsync(Person actor, long id, CancellationToken cancel = default)
+    {
+        Check(actor);
+        await using var work = await db.Database.BeginTransactionAsync(cancel);
+        await PeopleLock.HoldAsync(db, actor, cancel);
+        var invitation = await db.Invitations.SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException();
+        var path = await RenewAsync(invitation, cancel);
+        log.Add(LogAction.InvitationLinkMade, Severity.Info, actor, invitation.Email);
+        await db.SaveAsync(cancel);
+        await work.CommitAsync(CancellationToken.None);
+        return new InvitationMade(invitation.Name, invitation.Email, path);
     }
 
     /// <summary>The link no longer works.</summary>
@@ -70,8 +107,9 @@ public sealed class InvitationService(AppDbContext db, SessionService sessions, 
     {
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
-        await PeopleLock.HoldAsync(db, cancel);
+        await PeopleLock.HoldAsync(db, actor, cancel);
         var invitation = await db.Invitations.SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException();
+        await mails.DropInvitationAsync(id, cancel);
         db.Invitations.Remove(invitation);
         log.Add(LogAction.InvitationWithdrawn, Severity.Info, actor, invitation.Email);
         await db.SaveAsync(cancel);
@@ -106,12 +144,24 @@ public sealed class InvitationService(AppDbContext db, SessionService sessions, 
         };
         db.Accounts.Add(account);
         db.Invitations.Remove(invitation);
+        await mails.DropInvitationAsync(invitation.Id, cancel);
         await db.SaveEmailAsync(cancel);
         log.AddOwn(LogAction.Joined, Severity.Info, account);
         var opened = await sessions.StartAsync(account, false, client);
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         return opened;
+    }
+
+    /// <summary>A new link and seven more days. The link from before no longer works, so its mail need not go out either.</summary>
+    /// <returns>The path of the link.</returns>
+    private async Task<string> RenewAsync(Invitation invitation, CancellationToken cancel)
+    {
+        var token = Secrets.NewToken();
+        (invitation.TokenHash, invitation.ExpiresAt) = (Secrets.Hash(token), Now.AddDays(Limits.InvitationDays));
+        await db.SaveAsync(cancel);
+        await mails.DropInvitationAsync(invitation.Id, cancel);
+        return "/invitation/" + token;
     }
 
     private async Task<Invitation?> RowAsync(string? token, CancellationToken cancel)

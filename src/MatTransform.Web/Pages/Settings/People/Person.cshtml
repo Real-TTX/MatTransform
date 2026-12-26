@@ -2,64 +2,51 @@
 @model PersonModel
 @{
   var view = Model.View;
+  var here = "/settings/people/" + view.Id;
   ViewData["Title"] = view.Name;
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Settings"], "/settings"), new(T["People.Title"], "/settings/people") };
   ViewData["Narrow"] = true;
-  var seen = view.LastSeenAt is { } at ? T.Ago(at) : T["People.Never"];
 }
-@if (view.Own)
+@if (Model.Link is { } link)
 {
-  <div class="mat-alert mat-alert--info" role="status">@UiHtml.Icon("info")<div class="mat-alert__body">@T["People.Own"]</div></div>
+  <partial name="_OnceLink" model="link" />
+}
+<form class="mat-form" method="post" action="@here?handler=Save" novalidate asp-antiforgery="true">
+  <partial name="_MatFormSummary" model="ViewData.ModelState" />
+  <input type="hidden" name="Version" value="@Model.Version" />
   <div class="mat-card">
-    <div class="mat-card__body">
-      <dl class="mat-kv">
-        <dt>@T["Email.Label"]</dt><dd>@view.Email</dd>
-        <dt>@T["Account.Role"]</dt><dd>@T["Role." + view.Role]</dd>
-      </dl>
+    <div class="mat-card__body mat-form">
+      <partial name="_PersonFields" model="@(new PersonFields(Model.Name, Model.Email, Model.Role, Model.FocusOn()))" />
+      <mat-field name="Disabled" kind="check" label="@T["People.Block"]" value="@Model.Disabled" />
     </div>
   </div>
-  <div class="mat-btn-row"><a class="mat-btn mat-btn--secondary" href="/account">@UiHtml.Icon("user")<span>@T["Nav.Account"]</span></a><a class="mat-btn mat-btn--ghost" href="/settings/people">@UiHtml.Icon("back")<span>@T["Page.Back"]</span></a></div>
-}
-else
-{
-  if (Model.Link is { } link)
-  {
-    <partial name="_OnceLink" model="link" />
-  }
-  <form class="mat-form" method="post" action="/settings/people/@view.Id?handler=Save" novalidate asp-antiforgery="true">
-    <partial name="_MatFormSummary" model="ViewData.ModelState" />
-    <input type="hidden" name="Version" value="@view.Version" />
-    <div class="mat-card">
-      <div class="mat-card__body mat-form">
-        <partial name="_PersonFields" model="@(new PersonFields(Model.Name, Model.Email, Model.Role, Model.FocusOn()))" />
-        <mat-field name="Disabled" kind="check" label="@T["People.Block"]" value="@Model.Disabled" />
-      </div>
-    </div>
-    <mat-buttons save="@T["Page.Save"]" back="/settings/people">
-      <span class="mat-btn-row__spacer"></span>
-      <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="/settings/people/@view.Id?handler=Delete" aria-label="@T["People.Delete"]" data-tip="@T["People.Delete"]" data-confirm-title="@T["People.Delete.Ask", view.Name]" data-confirm="@T["People.Delete.Then"]" data-confirm-ok="@T["People.Delete"]">@UiHtml.Icon("trash")<span>@T["People.Delete"]</span></button>
-    </mat-buttons>
-  </form>
+  <div class="mat-btn-row mat-btn-row--form">
+    <button type="submit" class="mat-btn @(Model.Link is null ? "mat-btn--primary" : "mat-btn--secondary")">@UiHtml.Icon("save")<span>@T["Page.Save"]</span></button>
+    <a class="mat-btn mat-btn--secondary mat-btn--collapse" href="/settings/people" aria-label="@T["Page.Back"]" data-tip="@T["Page.Back"]">@UiHtml.Icon("back")<span>@T["Page.Back"]</span></a>
+    <span class="mat-btn-row__spacer"></span>
+    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="@here?handler=Delete" aria-label="@T["People.Delete"]" data-tip="@T["People.Delete"]" data-confirm-title="@T["People.Delete.Ask", view.Name]" data-confirm="@T["People.Delete.Then"]" data-confirm-ok="@T["People.Delete"]">@UiHtml.Icon("trash")<span>@T["People.Delete"]</span></button>
+  </div>
+  @* In the same form: these buttons send along what was typed above, so it is still there afterwards. *@
   <section class="mat-section">
     <h2 class="tf-section">@T["People.SignIn"]</h2>
     <div class="mat-card">
       <div class="mat-card__body mat-form">
-        <div class="tf-line"><div><span class="mat-label">@T["People.LastSeen"]</span><span>@seen</span></div></div>
+        <div class="tf-line"><div><span class="mat-label">@T["People.LastSeen"]</span><span>@(view.LastSeenAt is { } seen ? T.Ago(seen) : T["People.Never"])</span></div></div>
         @if (!view.Disabled)
         {
-          <form class="tf-line" method="post" action="/settings/people/@view.Id?handler=NewPassword" asp-antiforgery="true">
-            <div><span class="mat-label">@T["Password.Label"]</span><span>@T["People.NewPassword.Text"]</span></div>
-            <button type="submit" class="mat-btn mat-btn--secondary">@UiHtml.Icon("key")<span>@T["Password.New"]</span></button>
-          </form>
+          <div class="tf-line">
+            <div><span class="mat-label">@T["Password.New"]</span><span>@T["People.NewPassword.Text"]</span></div>
+            <button type="submit" class="mat-btn mat-btn--secondary" formnovalidate formaction="@here?handler=NewPassword">@UiHtml.Icon("link")<span>@T["People.MakeLink"]</span></button>
+          </div>
         }
         @if (view.TwoFactor)
         {
-          <form class="tf-line" method="post" action="/settings/people/@view.Id?handler=RemoveTwoFactor" asp-antiforgery="true">
+          <div class="tf-line">
             <div><span class="mat-label">@T["TwoFactor.Title"]</span><span>@T["TwoFactor.On"]</span></div>
-            <button type="submit" class="mat-btn mat-btn--secondary" aria-label="@T["People.RemoveTwoFactor"]" data-confirm-title="@T["People.RemoveTwoFactor.Ask"]" data-confirm="@T["People.RemoveTwoFactor.Then", view.Name]" data-confirm-ok="@T["People.Delete"]" data-confirm-danger>@UiHtml.Icon("smartphone")<span>@T["People.Delete"]</span></button>
-          </form>
+            <button type="submit" class="mat-btn mat-btn--secondary" formnovalidate formaction="@here?handler=TurnOffTwoFactor" aria-label="@T["People.TurnOffTwoFactor"]" data-confirm-title="@T["TwoFactor.TurnOff.Ask"]" data-confirm="@T["People.TurnOffTwoFactor.Then", view.Name]" data-confirm-ok="@T["TwoFactor.TurnOff"]" data-confirm-danger>@UiHtml.Icon("power")<span>@T["TwoFactor.TurnOff"]</span></button>
+          </div>
         }
       </div>
     </div>
   </section>
-}
+</form>

@@ -5,12 +5,13 @@
   ViewData["Narrow"] = true;
   var focus = Model.FocusOn(Model.Setup is null ? null : "Code");
 }
-<partial name="_AccountTabs" />
 @if (Model.Codes is { } codes)
 {
-  <section class="mat-card" aria-labelledby="codes-title">
+  // nothing else stands here: whoever leaves the page does not see them again
+  ViewData["Title"] = T["TwoFactor.Codes.Title"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Account"], "/account/two-factor") };
+  <section class="mat-card">
     <div class="mat-card__body mat-stack">
-      <h2 class="mat-card__title" id="codes-title">@T["TwoFactor.Codes.Title"]</h2>
       <p>@T["TwoFactor.Codes.Text"]</p>
       <ol class="tf-codes" id="codes">
         @foreach (var code in codes)
@@ -18,25 +19,32 @@
           <li><code>@code</code></li>
         }
       </ol>
-      <div class="mat-btn-row"><button type="button" class="mat-btn mat-btn--primary" data-copy="@string.Join("\n", codes)">@UiHtml.Icon("copy")<span>@T["Page.Copy"]</span></button></div>
     </div>
   </section>
+  <div class="mat-btn-row mat-btn-row--plain">
+    <a class="mat-btn mat-btn--primary" href="@Model.CodesFile" download="@T["TwoFactor.Codes.FileName"]">@UiHtml.Icon("download")<span>@T["TwoFactor.Codes.File"]</span></a>
+    <button type="button" class="mat-btn mat-btn--secondary" data-copy="@string.Join("\n", codes)">@UiHtml.Icon("copy")<span>@T["Page.Copy"]</span></button>
+    <a class="mat-btn mat-btn--secondary" href="/account/two-factor">@UiHtml.Icon("check")<span>@T["Page.Done"]</span></a>
+  </div>
 }
-@if (Model.Setup is { } setup)
+else if (Model.Setup is { } setup)
 {
+  <partial name="_AccountTabs" />
   <form class="mat-form" method="post" action="/account/two-factor?handler=Finish" novalidate asp-antiforgery="true">
     <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">
       <div class="mat-card__body tf-setup">
-        <img class="tf-qr" src="@Model.Picture" alt="@T["TwoFactor.Picture"]" />
-        <div class="mat-stack">
-          <p>@T["TwoFactor.Scan"]</p>
-          <div>
-            <span class="mat-label">@T["TwoFactor.Key"]</span>
-            <div class="tf-key"><code id="key">@Model.SpacedKey</code><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon" data-copy="@setup.Key" aria-label="@T["Page.Copy"]" data-tip="@T["Page.Copy"]">@UiHtml.Icon("copy")</button></div>
-          </div>
-          <mat-field name="Code" kind="otp" label="@T["Code.Label"]" required autofocus="@(focus == "Code")" msg-required="@T["Code.Required"]" />
+        <div class="tf-setup__picture">
+          <p class="tf-touch">@T["TwoFactor.ScanElsewhere"]</p>
+          <img class="tf-qr" src="@Model.Picture" alt="@T["TwoFactor.Picture"]" />
         </div>
+        <div class="tf-setup__key">
+          <p class="tf-mouse">@T["TwoFactor.Scan"]</p>
+          <a class="mat-btn mat-btn--secondary mat-btn--block tf-touch" href="@setup.Address">@UiHtml.Icon("smartphone")<span>@T["TwoFactor.Open"]</span></a>
+          <span class="mat-label">@T["TwoFactor.Key"]</span>
+          <div class="tf-key"><code id="key">@Model.SpacedKey</code><button type="button" class="mat-btn mat-btn--secondary" data-copy="@setup.Key">@UiHtml.Icon("copy")<span>@T["TwoFactor.CopyKey"]</span></button></div>
+        </div>
+        <div class="tf-setup__code"><mat-field name="Code" kind="otp" label="@T["Code.Label"]" required autofocus="@(focus == "Code")" msg-required="@T["Code.Required"]" /></div>
       </div>
     </div>
     <mat-buttons save="@T["TwoFactor.Finish"]" save-icon="shield" back="/account/two-factor" />
@@ -44,6 +52,7 @@
 }
 else
 {
+  <partial name="_AccountTabs" />
   <form class="mat-form" method="post" action="/account/two-factor?handler=@(Model.State.On ? "NewCodes" : "Begin")" novalidate asp-antiforgery="true">
     <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">

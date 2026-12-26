@@ -2,7 +2,6 @@ using MatTransform.Core;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Log;
 using MatTransform.Core.Rights;
-using MatTransform.Core.Settings;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
 using Microsoft.EntityFrameworkCore;
@@ -19,8 +18,6 @@ public sealed record SystemNumbers(string Database, long DatabaseSize, long Free
 /// <summary>What holds for the whole installation.</summary>
 public sealed class SettingService(AppDbContext db, FixedSettings variables, LogWriter log)
 {
-    public Task<Setting> GetAsync(CancellationToken cancel = default) => db.Settings.AsNoTracking().SingleAsync(cancel);
-
     public async Task<AddressView> AddressAsync(Person actor, CancellationToken cancel = default)
     {
         Check(actor);
@@ -36,7 +33,7 @@ public sealed class SettingService(AppDbContext db, FixedSettings variables, Log
             throw new ForbiddenException();
         }
 
-        var address = string.IsNullOrWhiteSpace(url) ? null : PublicAddress.TryRead(url, out var read) ? read : throw new RuleException("Rule.Url", "Address");
+        var address = string.IsNullOrWhiteSpace(url) ? null : PublicAddress.Read(url);
         var setting = await db.Settings.SingleAsync(cancel);
         if (setting.PublicUrl != address)
         {

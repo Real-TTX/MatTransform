@@ -6,7 +6,6 @@
   ViewData["Sub"] = Model.Recovery ? T["Code.Recovery.Sub"] : T["Code.Sub"];
 }
 <form class="mat-form" method="post" action="@Model.Here(Model.Recovery)" novalidate asp-antiforgery="true">
-  <partial name="_MatFormSummary" model="ViewData.ModelState" />
   @if (Model.Recovery)
   {
     <mat-field name="Code" label="@T["Code.Recovery"]" required mono autofocus="true" maxlength="20" autocomplete="off" msg-required="@T["Code.Required"]" />

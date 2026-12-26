@@ -25,11 +25,16 @@ internal static class PageSetup
         services.Configure<ForwardedHeadersOptions>(options => TrustedProxies.Configure(options, configuration[TrustedProxies.Variable]));
         services.Configure<WebEncoderOptions>(options => options.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
         services.Configure<FormOptions>(options => options.ValueCountLimit = Limits.FormValues);
-        services.Configure<CookieTempDataProviderOptions>(options => options.Cookie.Name = "mattransform.note");
+        services.Configure<CookieTempDataProviderOptions>(options =>
+        {
+            options.Cookie.Name = "mattransform.note";
+            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest; // a home network without HTTPS works too
+        });
         services.AddSingleton<IAntiforgeryAdditionalDataProvider, FormOwner>();
         services.AddAntiforgery(options =>
         {
             options.Cookie.Name = "mattransform.form";
+            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
             options.HeaderName = "RequestVerificationToken";
             options.SuppressXFrameOptionsHeader = true; // SecurityHeaders sets it for every answer
         });

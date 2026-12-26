@@ -33,7 +33,8 @@ public sealed class SmtpTests
     public async Task It_says_in_one_word_what_is_wrong(string command, string answer, MailTrouble trouble)
     {
         using var server = new SmtpServer((command, answer));
-        Assert.Equal(trouble, (await Assert.ThrowsAsync<MailException>(() => SendAsync(server))).Trouble);
+        var refused = await Assert.ThrowsAsync<MailException>(() => SendAsync(server));
+        Assert.Equal((trouble, answer.Length == 0 ? trouble.ToString() : $"{trouble} {answer[..3]}"), (refused.Trouble, refused.Message)); // the server may repeat the address, and the message goes into the log of the program
     }
 
     [Fact]

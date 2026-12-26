@@ -4,6 +4,7 @@ using MatTransform.Core.Log;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MatTransform.Infrastructure.Accounts;
 
@@ -116,14 +117,32 @@ public sealed class PasswordGate(AppDbContext db, LogWriter log, TimeProvider cl
     internal static TimeSpan? WaitAfter(int failed) => failed < FreeTries ? null : TimeSpan.FromMinutes(Math.Min(60, Math.Pow(2, Math.Min(failed - FreeTries, 10))));
 
     /// <summary>The wrong tries at the account, held until the transaction ends. Whoever also needs the account holds that afterwards.</summary>
-    internal async Task<AccountTries?> HoldTriesAsync(long id, CancellationToken cancel)
+    /// <returns>Nothing when there is no such account any more.</returns>
+    internal async Task<AccountTries?> HoldTriesAsync(long id, CancellationToken cancel) => await FindTriesAsync(id, cancel) ?? await AddTriesAsync(id, cancel);
+
+    private Task<AccountTries?> FindTriesAsync(long id, CancellationToken cancel) =>
+        db.Tries.FromSql($"""select * from "AccountTries" where "AccountId" = {id} for update""").SingleOrDefaultAsync(cancel);
+
+    private async Task<AccountTries?> AddTriesAsync(long id, CancellationToken cancel)
     {
-        await db.Database.ExecuteSqlAsync(
-            $"""
-            insert into "AccountTries" ("AccountId", "FailedSignIns", "FailedCodes", "TwoFactorStep")
-            select "Id", 0, 0, 0 from "Account" where "Id" = {id}
-            on conflict do nothing
-            """, cancel);
-        return await db.Tries.FromSql($"""select * from "AccountTries" where "AccountId" = {id} for update""").SingleOrDefaultAsync(cancel);
+        const string before = "tries";
+        var work = db.Database.CurrentTransaction!;
+        await work.CreateSavepointAsync(before, cancel);
+        try
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                insert into "AccountTries" ("AccountId", "FailedSignIns", "FailedCodes", "TwoFactorStep")
+                select "Id", 0, 0, 0 from "Account" where "Id" = {id}
+                on conflict do nothing
+                """, cancel);
+        }
+        catch (PostgresException ex) when (AppDbContext.IsGone(ex)) // an administrator has removed the account at this very moment
+        {
+            await work.RollbackToSavepointAsync(before, cancel);
+            return null;
+        }
+
+        return await FindTriesAsync(id, cancel);
     }
 }

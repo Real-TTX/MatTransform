@@ -26,7 +26,9 @@ public sealed class ForgottenPasswordPageTests(MailApp app) : IClassFixture<Mail
 
         browser.Host = null;
         var path = FakeMail.PathIn(letter, TestApp.PublicUrl);
-        Assert.Contains("Mindestens 10 Zeichen.", (await browser.FillAsync(path, ("Password", "short"))).Text, StringComparison.Ordinal);
+        var refused = await browser.FillAsync(path, ("Password", "short"));
+        Assert.Contains("Mindestens 10 Zeichen.", refused.Text, StringComparison.Ordinal);
+        Assert.Contains($"name=\"returnUrl\" value=\"{path}\"", refused.Html, StringComparison.Ordinal); // whoever then takes the other language still has the link
         Assert.Equal("/", (await browser.FillAsync(path, ("Password", New))).Location);
         Assert.Contains("data-toast=\"Dein neues Passwort gilt.\"", (await browser.GetAsync("/")).Html, StringComparison.Ordinal);
         Assert.Equal("/login", (await elsewhere.GetAsync("/")).Location);
@@ -63,15 +65,13 @@ public sealed class ForgottenPasswordPageTests(MailApp app) : IClassFixture<Mail
         var person = await app.AddPersonAsync("Handed");
         using var admin = await app.BrowserAsync(await app.AddPersonAsync("Hander", AppRole.Administrator));
         var page = "/settings/people/" + person.Id;
-        Assert.Equal(page, (await admin.PostAsync(page + "?handler=NewPassword", await admin.TokenAsync(page))).Location);
-        var path = InvitationPageTests.LinkIn(await admin.GetAsync(page), TestApp.PublicUrl + "/reset?token=");
+        var path = InvitationPageTests.LinkIn(await admin.PostAsync(page + "?handler=NewPassword", await admin.TokenAsync(page)), TestApp.PublicUrl + "/reset?token=");
         Assert.DoesNotContain("/reset?token=", (await admin.GetAsync(page)).Html, StringComparison.Ordinal);
 
         using var browser = app.Browser();
         Assert.Equal("/", (await browser.FillAsync(path, ("Password", New))).Location);
         app.Clock.Move(TimeSpan.FromMinutes(1));
-        await admin.PostAsync(page + "?handler=NewPassword", await admin.TokenAsync(page));
-        path = InvitationPageTests.LinkIn(await admin.GetAsync(page), TestApp.PublicUrl + "/reset?token=");
+        path = InvitationPageTests.LinkIn(await admin.PostAsync(page + "?handler=NewPassword", await admin.TokenAsync(page)), TestApp.PublicUrl + "/reset?token=");
         app.Clock.Move(TimeSpan.FromMinutes(61));
         Assert.Contains("gilt nicht mehr", (await browser.GetAsync(path)).Text, StringComparison.Ordinal);
     }

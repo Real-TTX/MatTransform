@@ -52,8 +52,7 @@ public sealed class ResetService(AppDbContext db, CurrentAccount current, Passwo
         current.Id = account.Id;
         account.PasswordHash = hash;
         (tries.FailedSignIns, tries.LockedUntil) = (0, null); // the count of the codes stays
-        var now = Now;
-        await db.Links.Where(x => x.AccountId == account.Id && x.UsedAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.UsedAt, now), cancel);
+        await EndLinksAsync(account.Id, cancel);
         await sessions.EndAllAsync(account.Id, cancel);
         var opened = await sessions.StartAsync(account, false, client);
         log.AddOwn(LogAction.PasswordReset, Severity.Info, account);
@@ -61,6 +60,15 @@ public sealed class ResetService(AppDbContext db, CurrentAccount current, Passwo
         await db.SaveAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         return opened;
+    }
+
+    /// <summary>
+    /// No link of the account works any more. Belongs to every change that shuts somebody out: whoever reads the old mailbox would otherwise come in with a link from before.
+    /// </summary>
+    internal Task EndLinksAsync(long account, CancellationToken cancel)
+    {
+        var now = Now;
+        return db.Links.Where(x => x.AccountId == account && x.UsedAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.UsedAt, now), cancel);
     }
 
     /// <summary>A link that an administrator hands over; one from before no longer works. The account is held. The caller saves.</summary>
@@ -83,7 +91,7 @@ public sealed class ResetService(AppDbContext db, CurrentAccount current, Passwo
         }
 
         var to = new Recipient(account.Email, account.Name, account.Language);
-        await mails.AddLinkAsync(MailKind.PasswordLink, to, PathOf(Add(account.Id, byAdmin: false)), Now + Hour, cancel);
+        await mails.AddPasswordLinkAsync(to, PathOf(Add(account.Id, byAdmin: false)), Now + Hour, cancel);
         log.Add(LogAction.PasswordLinkAsked, Severity.Info, null, account.Email); // whoever has asked need not be the one
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);

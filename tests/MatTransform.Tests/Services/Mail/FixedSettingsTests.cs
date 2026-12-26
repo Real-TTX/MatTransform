@@ -29,14 +29,14 @@ public sealed class FixedSettingsTests(FixedApp app) : IClassFixture<FixedApp>
         var admin = await app.AddPersonAsync("Fixed", AppRole.Administrator);
         Assert.Equal(new AddressView(TestApp.PublicUrl, true), await app.WithAsync(sp => sp.GetRequiredService<SettingService>().AddressAsync(admin)));
         var view = await app.WithAsync(sp => sp.GetRequiredService<MailConnection>().GetAsync(admin));
-        Assert.Equal(new MailView(new MailServer("relay.example.com", 2025, null, null, "prices@example.com"), false, true, 0), view);
+        Assert.Equal(new MailView(new MailServer("relay.example.com", 2025, null, null, "prices@example.com"), false, true, 0, null, 0), view);
         Assert.True(await app.WithAsync(sp => sp.GetRequiredService<MailQueue>().CanLinkAsync()));
         await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<SettingService>().SaveAddressAsync(admin, "https://other.example.com")));
         await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<MailConnection>().SaveAsync(admin, new MailInput("smtp.example.com", 25, null, null, "a@example.com"))));
     }
 
     [Theory]
-    [InlineData("MAT_PUBLIC_URL", "falkner.example")]
+    [InlineData("MAT_PUBLIC_URL", "falkner")]
     [InlineData("MAT_PUBLIC_URL", "ftp://falkner.example")]
     [InlineData("MAT_PUBLIC_URL", "https://falkner.example?x=1")]
     [InlineData("MATSMTP_PORT", "many")]

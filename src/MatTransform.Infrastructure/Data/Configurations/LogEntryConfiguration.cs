@@ -17,6 +17,7 @@ internal sealed class LogEntryConfiguration : IEntityTypeConfiguration<LogEntry>
         b.ToTable("LogEntry");
         b.Property(x => x.Action).HasConversion<string>().HasMaxLength(60);
         b.Property(x => x.ActorName).HasMaxLength(Limits.PersonName);
+        b.Property(x => x.ActorEmail).HasMaxLength(Limits.Email);
         b.Property(x => x.Values).HasColumnType("json").HasConversion(
             values => JsonSerializer.Serialize(values, Json),
             text => JsonSerializer.Deserialize<List<string>>(text, Json) ?? new List<string>(),

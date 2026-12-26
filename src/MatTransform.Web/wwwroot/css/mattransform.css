@@ -12,6 +12,7 @@
 .mat-auth__card { box-shadow: var(--mat-shadow-2); border-color: transparent; }
 .mat-auth__brand h1 { margin: 0; font-size: var(--mat-fs-xl); }
 .mat-auth__brand p { margin: 0; color: var(--mat-text-muted); }
+.mat-auth .mat-otp__box { flex: 1 1 0; } /* the six boxes are as wide as the button below them */
 .tf-auth-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--mat-space-2) var(--mat-space-4); }
 .tf-link-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tf-link-btn:hover { color: var(--mat-accent-text); text-decoration: underline; }
@@ -44,25 +45,55 @@
 .tf-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--mat-space-2); }
 
 .tf-warn { color: var(--mat-warning-text); font-size: var(--mat-fs-sm); }
-.tf-section { margin: 0; font-size: var(--mat-fs-lg); font-weight: 650; }
+.tf-section { margin: var(--mat-space-3) 0 0; font-size: var(--mat-fs-lg); font-weight: 650; }
 
 /* a choice at the left and a button at the right */
 .tf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-3); }
 
-/* a field and the button that copies it */
-.tf-copy { display: flex; gap: var(--mat-space-2); }
-.tf-copy .mat-input { flex: 1; min-width: 0; text-overflow: ellipsis; }
+/* a link that is shown once: all of it, and the button below */
 .tf-once { border-color: var(--mat-accent); }
+.tf-once .mat-stack { justify-items: start; align-items: flex-start; }
+.tf-link { align-self: stretch; padding: var(--mat-space-3); border-radius: var(--mat-radius); background: var(--mat-surface-2); font-size: var(--mat-fs-sm); overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 600px) { .tf-once .mat-btn { align-self: stretch; } }
+
+/* ---- the lists of people: both with the same columns, and a long name takes no room from the others ---- */
+.tf-people .mat-avatar { width: 30px; height: 30px; font-size: var(--mat-fs-xs); }
+@media (min-width: 721px) {
+  .tf-people table { table-layout: fixed; }
+  .tf-people th:nth-child(2) { width: 150px; }
+  .tf-people th:nth-child(3) { width: 190px; }
+  .tf-people th:nth-child(4) { width: 136px; }
+  .tf-people td:nth-child(3) { white-space: nowrap; }
+}
+@media (max-width: 720px) { /* a card: what is known about the person stands in one line below the address */
+  .tf-people { --mat-table-pad-y: var(--mat-space-2); }
+  .tf-people td:nth-child(2) { margin-left: calc(30px + var(--mat-space-3)); }
+  .tf-people td:nth-child(2)::after { content: "·"; margin-left: var(--mat-space-3); }
+}
 
 /* ---- the second factor ---- */
-.tf-setup { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--mat-space-6); }
-.tf-qr { width: 200px; height: 200px; border-radius: var(--mat-radius); image-rendering: pixelated; } /* black on white in the dark look too, otherwise some apps cannot read it */
-.tf-key { display: flex; align-items: center; gap: var(--mat-space-2); }
-.tf-key code { overflow-wrap: anywhere; }
+.tf-setup { display: grid; gap: var(--mat-space-5) var(--mat-space-6); }
+.tf-setup__key { display: grid; gap: var(--mat-space-2); align-content: start; }
+.tf-setup__key > .mat-label { margin-top: var(--mat-space-3); }
+.tf-qr { display: block; width: 200px; height: 200px; border-radius: var(--mat-radius); image-rendering: pixelated; } /* black on white in the dark look too, otherwise some apps cannot read it */
+.tf-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-4); }
+.tf-key code { overflow-wrap: anywhere; text-wrap: balance; }
+@media (pointer: fine) {
+  .tf-touch { display: none; }
+}
+@media (pointer: fine) and (min-width: 601px) {
+  .tf-setup { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .tf-setup__picture { grid-row: 1 / span 2; }
+}
+@media (pointer: coarse) { /* the app is most likely on this very device, and it cannot take a picture of its own screen */
+  .tf-mouse { display: none; }
+  .tf-setup__picture { order: 1; display: grid; gap: var(--mat-space-3); }
+  .tf-setup__code { order: 2; }
+  .tf-qr { width: 160px; height: 160px; }
+}
 .tf-codes { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--mat-space-2) var(--mat-space-10); margin: 0; padding-left: 2.2em; font-size: var(--mat-fs-md); }
 .tf-codes li::marker { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
 @media (max-width: 600px) {
-  .tf-setup { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .tf-codes { column-gap: var(--mat-space-6); padding-left: 1.6em; }
 }
 
@@ -75,6 +106,13 @@
 }
 @media (max-width: 999px) { /* no room beside the page: the tabs lie above it as a row */
   .tf-settings__tabs { flex-direction: row; padding-right: 0; border-right: 0; overflow-x: auto; }
+}
+
+/* on a phone all tabs of a row fit side by side */
+@media (max-width: 600px) {
+  .mat-tabs { --mat-tabs-pad-x: var(--mat-space-2); --mat-tabs-gap: 0px; }
+  .mat-tabs .mat-tab { flex: 1 0 auto; justify-content: center; }
+  .mat-tab .mat-icon { display: none; }
 }
 
 /* The bar of the tabs scrolls sideways and would cut a ring around them, so it lies inside. */
@@ -99,8 +137,12 @@
 @media (pointer: coarse) and (min-width: 721px) { .tf-name a { position: relative; padding-block: 14px; margin-block: -14px; } } /* on a phone the whole card is the link */
 
 /* a message on the tinted page stands on a surface, otherwise its tint looks dirty */
-.mat-alert--danger { background: linear-gradient(var(--mat-danger-bg), var(--mat-danger-bg)), var(--mat-surface); }
+.mat-alert--info { --tf-tint: var(--mat-info-bg); }
+.mat-alert--success { --tf-tint: var(--mat-success-bg); }
+.mat-alert--warning { --tf-tint: var(--mat-warning-bg); }
+.mat-alert--danger { --tf-tint: var(--mat-danger-bg); }
+.mat-alert:is(.mat-alert--info, .mat-alert--success, .mat-alert--warning, .mat-alert--danger) { background: linear-gradient(var(--tf-tint), var(--tf-tint)), var(--mat-surface); }
 
 /* long names: rather break a word than cut it off */
-.mat-page__title, .mat-check__text, .mat-alert, .mat-dialog, .mat-toast { overflow-wrap: anywhere; }
-@media (max-width: 720px) { .mat-table td { overflow-wrap: anywhere; } } /* in a table only where it stands as cards */
+.mat-page__title, .mat-check__text, .mat-alert, .mat-dialog, .mat-toast, .tf-people td, .tf-once { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .mat-table td { overflow-wrap: anywhere; } } /* in other tables only where they stand as cards */

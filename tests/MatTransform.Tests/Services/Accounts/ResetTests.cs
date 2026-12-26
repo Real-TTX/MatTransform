@@ -1,5 +1,6 @@
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Jobs;
 using MatTransform.Core.Log;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Accounts;
@@ -85,7 +86,7 @@ public sealed class ResetTests(MailApp app) : IClassFixture<MailApp>
     }
 
     [DbFact]
-    public async Task After_an_hour_the_link_is_old_and_a_mail_that_still_waits_is_dropped()
+    public async Task After_an_hour_the_link_is_old_and_a_mail_that_still_waits_is_given_up()
     {
         var person = await app.AddPersonAsync("Late");
         var token = await AskAsync(person.Email);
@@ -94,7 +95,7 @@ public sealed class ResetTests(MailApp app) : IClassFixture<MailApp>
         Assert.False(await WorksAsync(token));
         await app.WorkAsync();
         Assert.Single(app.Mail.To(person.Email));
-        Assert.Equal(0, await app.WithDbAsync(db => db.Jobs.CountAsync()));
+        Assert.Equal((JobState.Failed, "Late"), await app.WithDbAsync(db => db.Jobs.SingleAsync()) is var job ? (job.State, job.Error) : default);
     }
 
     [DbFact]
@@ -136,6 +137,46 @@ public sealed class ResetTests(MailApp app) : IClassFixture<MailApp>
         Assert.NotNull(await SignInAsync(person, New));
 
         async Task<string> MakeAsync() => (await app.WithAsync(sp => sp.GetRequiredService<PeopleService>().NewPasswordAsync(admin, person.Id))).Split('=')[1];
+    }
+
+    [DbTheory]
+    [InlineData("the person changes the password")]
+    [InlineData("the person changes the address")]
+    [InlineData("an administrator changes the address")]
+    [InlineData("an administrator blocks the person")]
+    public async Task An_open_link_is_worth_nothing_any_more_when(string something)
+    {
+        var name = "Open" + Guid.NewGuid().ToString("N")[..6];
+        var (admin, person) = (await app.AddPersonAsync("Admin" + name, AppRole.Administrator), await app.AddPersonAsync(name));
+        var asked = await AskAsync(person.Email);
+        var made = (await app.WithAsync(sp => sp.GetRequiredService<PeopleService>().NewPasswordAsync(admin, person.Id))).Split('=')[1];
+        switch (something)
+        {
+            case "the person changes the password":
+                var session = await app.WithAsync(async sp => await sp.GetRequiredService<SessionService>().FindAsync(await SignInAsync(person, TestApp.Password)));
+                await app.WithAsync(sp => sp.GetRequiredService<AccountService>().ChangePasswordAsync(session!, TestApp.Password, New));
+                break;
+            case "the person changes the address":
+                await app.WithAsync(sp => sp.GetRequiredService<AccountService>().ChangeEmailAsync(person, "new" + person.Email, TestApp.Password));
+                break;
+            case "an administrator changes the address":
+                await SaveAsync(input => input with { Email = "new" + person.Email });
+                break;
+            default:
+                await SaveAsync(input => input with { Disabled = true });
+                await SaveAsync(input => input with { Disabled = false }); // a link from before does not come back to life
+                break;
+        }
+
+        Assert.False(await WorksAsync(asked));
+        Assert.False(await WorksAsync(made));
+
+        Task SaveAsync(Func<PersonInput, PersonInput> change) => app.WithAsync(async sp =>
+        {
+            var people = sp.GetRequiredService<PeopleService>();
+            var now = await people.GetAsync(admin, person.Id);
+            await people.SaveAsync(admin, person.Id, change(new PersonInput(now.Name, now.Email, now.Role, now.Disabled, now.Version)));
+        });
     }
 
     /// <summary>Asks for a link and takes it out of the mail.</summary>

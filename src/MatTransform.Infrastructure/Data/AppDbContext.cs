@@ -50,6 +50,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     internal static bool IsDuplicate(Exception? ex) => ex is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 
+    /// <summary>Whether what a new row belongs to is no longer there.</summary>
+    internal static bool IsGone(Exception? ex) => ex is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation };
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

@@ -33,7 +33,7 @@ internal sealed class SmtpTransport : IMailTransport
             {
                 if (!client.IsSecure && server.Security == MailSecurity.Auto && !await IsNearAsync(server.Host, cancel))
                 {
-                    throw new MailException(MailTrouble.Open, "The server offers no encryption.");
+                    throw new MailException(MailTrouble.Open);
                 }
 
                 await client.AuthenticateAsync(server.User, server.Password ?? "", cancel);
@@ -44,7 +44,7 @@ internal sealed class SmtpTransport : IMailTransport
         }
         catch (Exception ex) when (TroubleOf(ex, connected) is { } trouble)
         {
-            throw new MailException(trouble, ex.Message, ex);
+            throw new MailException(trouble, (int?)(ex as SmtpCommandException)?.StatusCode, ex);
         }
     }
 

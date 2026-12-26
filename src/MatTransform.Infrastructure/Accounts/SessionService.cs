@@ -2,6 +2,7 @@ using MatTransform.Core;
 using MatTransform.Core.Accounts;
 using MatTransform.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MatTransform.Infrastructure.Accounts;
 
@@ -35,7 +36,14 @@ public sealed class SessionService(AppDbContext db, CurrentAccount current, Time
         {
             var expires = now + (row.Persistent ? Long : Short);
             await db.Sessions.Where(x => x.Id == row.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSeenAt, now).SetProperty(x => x.ExpiresAt, expires), cancel);
-            await SeenAsync(account.Id, now, cancel);
+            try
+            {
+                await SeenAsync(account.Id, now, cancel);
+            }
+            catch (PostgresException ex) when (AppDbContext.IsGone(ex))
+            {
+                return null; // an administrator has removed the account at this very moment
+            }
         }
 
         return new Session(row.Id, row.Persistent, new Person(account.Id, account.Name, account.Email, account.Language, account.Theme, account.Role));

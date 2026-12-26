@@ -365,6 +365,10 @@ namespace MatTransform.Infrastructure.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<string>("ActorEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
                     b.Property<string>("ActorName")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
