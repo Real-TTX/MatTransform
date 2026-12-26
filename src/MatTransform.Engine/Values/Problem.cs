@@ -35,7 +35,7 @@ public enum ProblemCode
     /// <summary>05/04/2026 was read, and nothing proves that it is not the other day. Only a hint.</summary>
     DateUnsure,
 
-    /// <summary>The time is given for London and was taken as it stands. Only a hint; <see cref="Mapping.Profile.TimeZone"/> settles it.</summary>
+    /// <summary>The time names a zone of its own and was taken as it stands. Only a hint; <see cref="Mapping.Profile.TimeZone"/> settles it.</summary>
     TimeZoneIgnored,
     NotYesNo,
 
@@ -52,7 +52,10 @@ public enum ProblemCode
     /// <summary>A rule of the profile asked to be told.</summary>
     Reported,
 
-    /// <summary>A rule could not compare the value, "auf Anfrage" with 100, so it left the row alone. Only a hint.</summary>
+    /// <summary>
+    /// A rule could not compare the value, so it left the row alone: "auf Anfrage" with 100, 500 g with 1 kg, #N/A, or a 1.450 that is less than 5 when it is read the other way.
+    /// Only a hint.
+    /// </summary>
     NotComparable,
 
     /// <summary>The cell of the sheet holds an error such as #N/A.</summary>

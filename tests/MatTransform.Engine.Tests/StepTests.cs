@@ -38,6 +38,10 @@ public sealed class StepTests
         { "12,5", new Translate([new WordPair("12.50", "A")]), "A" },
         { "0815", new EmptyWhen("815"), "0815" },
         { "00042", new Translate([new WordPair("42", "A")]), "00042" },
+        { "1.10", new Translate([new WordPair("1.1", "A"), new WordPair("1.10", "B")]), "B" },
+        { "1,10", new Translate([new WordPair("1.1", "A"), new WordPair("1.10", "B")]), "B" },
+        { "1.10", new Translate([new WordPair("1.1", "A")]), "1.10" },
+        { "01.1", new Translate([new WordPair("1.1", "A")]), "01.1" },
     };
 
     [Theory]
@@ -58,6 +62,7 @@ public sealed class StepTests
         { "", [new FixedValue("19,5")], "19.5" },
         { "", [new FixedValue("19.5")], "19.5" },
         { "Ja", [new ReadYesNo()], "1" },
+        { "1.450", [new ReplaceText(".", ",")], "1.45" }, // a column that was taken for a German one
     };
 
     [Theory]
@@ -100,6 +105,26 @@ public sealed class StepTests
         var run = Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = [new WhenEmptyColumn("w")] }] }, fields: Make.Field("f", FieldType.Money));
         Assert.Equal(["12.5", "1249"], run.Lines());
         Assert.Equal(0, run.Check().HeldBack);
+    }
+
+    [Fact]
+    public void A_sign_in_front_of_another_column_leaves_its_numbers_what_they_are()
+    {
+        using var table = Make.Csv("v;w\n12.50;1.250\n8.90;2.500");
+        TargetField[] fields = [Make.Field("Preis", FieldType.Money), Make.Field("Rabatt", FieldType.Number)];
+        var run = Make.Run(table, new Profile { Fields = [new("Preis", "v"), new("Rabatt", "w") { Steps = [new FixedValue("-"), new AppendColumn("w", "")] }] }, null, fields);
+        Assert.Equal(["12.5|-1.25", "8.9|-2.5"], run.Lines());
+    }
+
+    /// <summary>A habit from other programs. 1,250 kg must not become 1250 on the way.</summary>
+    [Theory]
+    [InlineData("1,250;12,50;1.249,50", ",", ".", "1.25 12.5 1249.5")]
+    [InlineData("1.250;12.50;1,249.50", ".", ",", "1.25 12.5 1249.5")]
+    public void Another_decimal_sign_is_no_other_number(string cells, string find, string with, string expected)
+    {
+        using var table = Make.Csv("v;w\n" + string.Concat(cells.Split(';').Select(cell => $"{cell};x\n")));
+        var run = Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = [new RemoveText(with), new ReplaceText(find, with)] }] }, null, Make.Field("f", FieldType.Number));
+        Assert.Equal(expected.Split(' '), run.Lines());
     }
 
     [Fact]

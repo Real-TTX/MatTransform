@@ -107,14 +107,14 @@ public sealed class Transformation
     }
 
     /// <summary>
-    /// A column that proves nothing itself follows the others. The columns behind fields for numbers and dates are asked first, those behind texts and codes never:
-    /// article numbers like 4711.01 say nothing about prices.
+    /// A column that proves nothing itself follows the others. The columns behind fields for numbers and dates are asked first. Article numbers like 4711.01 say nothing
+    /// about prices, so columns behind texts are only asked for what cannot be one, and columns with the name of a number not at all.
     /// </summary>
     private static ColumnStyle[] Styles(SourceTable table, IReadOnlyList<TargetField> fields, Profile profile)
     {
         var numbers = new HashSet<int>();
         var dates = new HashSet<int>();
-        var others = Enumerable.Range(0, table.Columns.Count).ToHashSet();
+        var used = new HashSet<int>();
         foreach (var field in fields)
         {
             if (profile.Fields.LastOrDefault(mapping => mapping.FieldId == field.Id) is not { } mapping)
@@ -125,7 +125,7 @@ public sealed class Transformation
             string?[] names = [mapping.Column, .. mapping.Steps.OfType<WhenEmptyColumn>().Where(step => !step.Off).Select(step => step.Column)];
             foreach (var place in names.OfType<string>().Select(table.IndexOf).Where(place => place >= 0))
             {
-                others.Remove(place);
+                used.Add(place);
                 _ = field.Type switch
                 {
                     FieldType.WholeNumber or FieldType.Number or FieldType.Money => numbers.Add(place),
@@ -135,8 +135,11 @@ public sealed class Transformation
             }
         }
 
-        var file = FileStyle.Vote(numbers.Union(dates).Select(place => table.Columns[place].Scout), others.Select(place => table.Columns[place].Scout), table.UsualNumbers);
-        return [.. table.Columns.Select(column => column.Scout.Decide(profile.Numbers, profile.Dates, file))];
+        var others = Enumerable.Range(0, table.Columns.Count).Where(place => !table.Columns[place].HoldsCodes).ToLookup(used.Contains);
+        var file = FileStyle.Vote(Scouts(numbers.Union(dates)), unused: Scouts(others[false]), texts: Scouts(others[true].Except(numbers).Except(dates)), table.UsualNumbers);
+        return [.. table.Columns.Select((column, place) => column.Scout.Decide(profile.Numbers, profile.Dates, file, numbers.Contains(place)))];
+
+        StyleScout[] Scouts(IEnumerable<int> places) => [.. places.Select(place => table.Columns[place].Scout)];
     }
 
     private FieldPlan Plan(TargetField field, Profile profile, RuleLibrary library)
@@ -326,7 +329,7 @@ public sealed class Transformation
         var context = new StepContext(
             plan.Column < 0 ? ColumnStyle.Default : _styles[plan.Column],
             _zone,
-            name => _table.IndexOf(name) is var place and >= 0 ? (cells[place], _styles[place]) : null) { Alone = true };
+            name => _table.IndexOf(name) is var place and >= 0 ? (cells[place], _styles[place]) : null) { Alone = true, DayOnly = plan.Field.Type == FieldType.Date };
         Outcome value = plan.Column < 0 ? Value.Empty : cells[plan.Column];
         foreach (var step in plan.Shared)
         {
@@ -382,11 +385,23 @@ public sealed class Transformation
                 return !Holds(report2.Condition, otherwise: false) || Report(ProblemCode.Reported, place);
 
             case ReportHigher:
-                var than = Number(place);
+                var than = AmountOf(place);
                 var higher = false;
                 foreach (var other in plan.Places.Skip(1))
                 {
-                    higher |= Number(other) > than;
+                    if (AmountOf(other) is not { } amount || than is not { } limit)
+                    {
+                        continue;
+                    }
+
+                    if (amount.Text.FitsUnitOf(limit.Text))
+                    {
+                        higher |= amount.Number > limit.Number;
+                    }
+                    else
+                    {
+                        Report(ProblemCode.NotComparable, other);
+                    }
                 }
 
                 return !higher || Report(ProblemCode.Reported, place);
@@ -415,7 +430,7 @@ public sealed class Transformation
                 return true;
 
             case SortTiers:
-                return !Array.TrueForAll(plan.Places, Knows) || !Sort(plan.Places, values, problems, Number) || Hit(goesOn: true);
+                return !Array.TrueForAll(plan.Places, Knows) || !Sort(plan.Places, values, problems, index => AmountOf(index)?.Number) || Hit(goesOn: true);
 
             default:
                 return true;
@@ -432,24 +447,29 @@ public sealed class Transformation
                 return otherwise;
             }
 
-            var holds = condition.Holds(values[place], styles[place]);
-            if (holds is null)
+            var holds = condition.Holds(values[place], styles[place], _zone);
+            if (holds is null || (holds != otherwise && !values[place].IsBlank && IsUnsure(place) && condition.Comparison is not (Comparison.IsEmpty or Comparison.IsNotEmpty)))
             {
                 Report(ProblemCode.NotComparable, place);
+                return otherwise;
             }
 
-            return holds ?? otherwise;
+            return holds.Value;
         }
 
-        decimal? Number(int index)
+        // a field that may be another number or another day makes no row vanish
+        bool IsUnsure(int index) => plan is { Stage: Stage.Result, Rule: DropWhen or KeepWhen }
+            && problems.Exists(problem => problem.FieldId == _fields[index].Field.Id && problem.Problem.Code is ProblemCode.NumberUnsure or ProblemCode.DateUnsure);
+
+        Amount? AmountOf(int index)
         {
-            var number = Comparer.NumberOf(values[index], styles[index]);
-            if (number is null && !values[index].IsBlank)
+            var amount = Comparer.AmountOf(values[index], styles[index]);
+            if (amount is null && !values[index].IsBlank)
             {
                 Report(ProblemCode.NotComparable, index);
             }
 
-            return number;
+            return amount;
         }
 
         bool Hit(bool goesOn)

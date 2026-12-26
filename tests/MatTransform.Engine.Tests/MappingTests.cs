@@ -26,6 +26,14 @@ public sealed class MappingTests
     [InlineData("Name;Mengeneinheit", "Einheit", "ME*", "Einheit=Mengeneinheit")]
     [InlineData("Hersteller-Art.-Nr.;Artikelnummer", "Bestellung", "Art*Nr*", "Bestellung=Artikelnummer")]
     [InlineData("Listenpreis;Preisgruppe", "Preis", "*preis", "Preis=Listenpreis")]
+    [InlineData("Verkaufspreis;VE Stück", "Packung", "VE*", "Packung=VE Stück")]
+    [InlineData("Menge;Mengeneinheit", "Einheit", "ME*", "")]
+    [InlineData("Preiseinheit;Preis netto EUR", "Preis", "Preis*", "Preis=Preis netto EUR")]
+    [InlineData("EK alt;EK netto", "Einkauf", "EK*", "")]
+    [InlineData("Bezeichnung 10;Bezeichnung 2;Bezeichnung 1", "Text", "Bez*", "Text=Bezeichnung 1")]
+    [InlineData("Lieferantenname;Name", "Text", "*name", "Text=Name")]
+    [InlineData("Price $;Price €", "Preis", "price", "")]
+    [InlineData("EK €", "Einkauf", "EK", "Einkauf=EK €")]
     public void Words_of_the_dictionary(string columns, string field, string word, string expected) => Assert.Equal(expected, Suggest(columns, field, new WordEntry(word, field)));
 
     [Fact]
@@ -33,6 +41,24 @@ public sealed class MappingTests
     {
         Assert.Equal("Name=Bezeichnung, Zusatz=Name", Suggest("Bezeichnung;Name", "Name;Zusatz", new WordEntry("Bezeichnung", "Name"), new WordEntry("Name", "Zusatz"), SameName));
         Assert.Equal("Name=Name", Suggest("Bezeichnung;Name", "Name;Zusatz", SameName, new WordEntry("Bezeichnung", "Name"), new WordEntry("Name", "Zusatz")));
+    }
+
+    /// <summary>A sign tells two columns apart that are called the same otherwise.</summary>
+    [Theory]
+    [InlineData("Price $;Price €;Price £", "Price", "")]
+    [InlineData("Price $;Price €", "Price €", "Price €=Price €")]
+    [InlineData("Price $;Price €;Price", "Price", "Price=Price")]
+    [InlineData("Rabatt €", "Rabatt %", "")]
+    [InlineData("Rabatt €", "Rabatt", "Rabatt=Rabatt €")]
+    [InlineData("Rabatt in EUR", "Rabatt %", "")]
+    [InlineData("Breite (B);Höhe (H)", "Höhe;Breite", "Höhe=Höhe (H), Breite=Breite (B)")]
+    public void The_same_name(string columns, string fields, string expected) => Assert.Equal(expected, Suggest(columns, fields, SameName));
+
+    [Fact]
+    public void Similar_names_may_be_the_technical_ones()
+    {
+        TargetField[] fields = [new("1", "Gewicht", "weight", FieldType.Number), new("2", "Artikelnummer", "item_number", FieldType.Text)];
+        Assert.Equal([("1", "Weight (kg)"), ("2", "Item #")], MappingSuggester.Suggest(["Item #", "Weight (kg)"], fields, []).Select(suggestion => (suggestion.FieldId, suggestion.Column)));
     }
 
     [Theory]
@@ -63,6 +89,28 @@ public sealed class MappingTests
     [InlineData("Brand Name;Description", "Name", "")]
     [InlineData("EAN Karton", "EAN", "")]
     [InlineData("EK-Preis;VK-Preis", "Preis", "")]
+    [InlineData("Preis/kg", "Preis", "")]
+    [InlineData("Preis €/l;Preis netto", "Preis", "Preis=Preis netto")]
+    [InlineData("Gewicht/m", "Gewicht", "")]
+    [InlineData("Gewicht/kg", "Gewicht", "Gewicht=Gewicht/kg")]
+    [InlineData("Wandstärke (mm)", "Wandstärke", "Wandstärke=Wandstärke (mm)")]
+    [InlineData("Fläche in m²", "Fläche in m", "")]
+    [InlineData("Price unit;Price", "Unit price", "Unit price=Price")]
+    [InlineData("Weight unit", "Unit weight", "")]
+    [InlineData("Stück pro Karton", "Karton pro Stück", "")]
+    [InlineData("Code EAN", "EAN Code", "EAN Code=Code EAN")]
+    [InlineData("Lieferant Artikel", "Lieferant", "")]
+    [InlineData("Manufacturer Item", "Manufacturer", "")]
+    [InlineData("Bezeichnung Artikel", "Bezeichnung", "Bezeichnung=Bezeichnung Artikel")]
+    [InlineData("Hersteller-Artikelnummer", "Herstellernummer", "Herstellernummer=Hersteller-Artikelnummer")]
+    [InlineData("Lieferart", "Lieferant", "")]
+    [InlineData("Lagerort", "Lagerart", "")]
+    [InlineData("Bezeichnugn", "Bezeichnung", "Bezeichnung=Bezeichnugn")]
+    [InlineData("Mindestmemge", "Mindestmenge", "Mindestmenge=Mindestmemge")]
+    [InlineData("EAN-Nr.", "EAN", "EAN=EAN-Nr.")]
+    [InlineData("GTIN/EAN-Code", "EAN", "EAN=GTIN/EAN-Code")]
+    [InlineData("EAN13", "EAN", "EAN=EAN13")]
+    [InlineData("EK-Preis;VK-Preis", "EK;VK", "EK=EK-Preis, VK=VK-Preis")]
     [InlineData("Preis inkl. MwSt.;Preis exkl. MwSt.", "Preis", "")]
     [InlineData("Einkaufspreis;EK-Preis;UVP", "Einkaufspreis;VK-Preis;UVP", "Einkaufspreis=Einkaufspreis, UVP=UVP")]
     public void Similar_names(string column, string field, string expected) => Assert.Equal(expected, Suggest(column, field));

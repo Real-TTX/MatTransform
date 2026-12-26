@@ -36,7 +36,7 @@ public sealed record Calculate(Calculation Calculation, decimal By) : NumberStep
     // enough for every weight and price, and a third does not become 28 digits long
     private const int Places = 10;
 
-    protected override Outcome Change(decimal number)
+    private protected override Outcome Change(decimal number, StepContext context)
     {
         if (Calculation == Calculation.DividedBy && By == 0)
         {
@@ -45,14 +45,16 @@ public sealed record Calculate(Calculation Calculation, decimal By) : NumberStep
 
         try
         {
-            return Value.Of(Decimals.Round(
+            var result = Decimals.Round(
                 Calculation switch
                 {
                     Calculation.Times => number * By,
                     Calculation.DividedBy => number / By,
                     _ => number * (1 + (By / 100)),
                 },
-                Places));
+                Places);
+            context.Calculated |= result != number;
+            return Value.Of(result);
         }
         catch (OverflowException)
         {
@@ -64,13 +66,19 @@ public sealed record Calculate(Calculation Calculation, decimal By) : NumberStep
 /// <summary>Rounds; exactly half goes away from zero.</summary>
 public sealed record RoundTo(int Places) : NumberStep
 {
-    protected override Outcome Change(decimal number) => Value.Of(Decimals.Round(number, Math.Clamp(Places, 0, 10)));
+    private protected override Outcome Change(decimal number, StepContext context)
+    {
+        var rounded = Decimals.Round(number, Math.Clamp(Places, 0, 10));
+        context.RoundedAway = rounded == 0 && number != 0 ? number : context.RoundedAway;
+        context.Calculated |= Places <= 2;
+        return Value.Of(rounded);
+    }
 }
 
 /// <summary>A smaller number becomes the minimum, a bigger one the maximum.</summary>
 public sealed record KeepBetween(decimal? Minimum, decimal? Maximum) : NumberStep
 {
-    protected override Outcome Change(decimal number) => Value.Of(number < Minimum ? Minimum.Value : number > Maximum ? Maximum.Value : number);
+    private protected override Outcome Change(decimal number, StepContext context) => Value.Of(number < Minimum ? Minimum.Value : number > Maximum ? Maximum.Value : number);
 }
 
 /// <summary>Reads a date that is written in one certain way. 2026-04-05 and the numbers of Excel are always understood.</summary>

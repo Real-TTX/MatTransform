@@ -20,22 +20,35 @@ public enum Comparison
 /// <param name="Value">What it is compared with. Capital and small letters are the same.</param>
 public sealed record Condition(string Of, Comparison Comparison, string Value = "")
 {
-    /// <summary>Null when nobody can say: "auf Anfrage" is neither greater nor less than 100. An empty cell is neither of them for sure.</summary>
-    internal bool? Holds(Value value, ColumnStyle style)
+    /// <summary>
+    /// Null when nobody can say: "auf Anfrage" is neither greater nor less than 100, #N/A may be anything, and 1.450 is less than 5 or not. An empty cell is neither of them for sure.
+    /// </summary>
+    internal bool? Holds(Value value, ColumnStyle style, TimeZoneInfo? zone)
     {
-        var text = value.AsText().Trim();
-        var with = Value.Trim();
-        return Comparison switch
+        var answers = style.Readings(value).Select(reading => Holds(value, value.AsText().Trim(), Value.Trim(), reading, zone)).Distinct().ToList();
+        return answers.Count == 1 ? answers[0] : null;
+    }
+
+    private bool? Holds(Value value, string text, string with, ColumnStyle style, TimeZoneInfo? zone)
+    {
+        switch (Comparison)
         {
-            Comparison.IsEmpty => value.IsBlank,
-            Comparison.IsNotEmpty => !value.IsBlank,
-            Comparison.Is => Comparer.IsSame(value, with, style),
-            Comparison.IsNot => !Comparer.IsSame(value, with, style),
+            case Comparison.IsEmpty:
+                return value.IsBlank;
+            case Comparison.IsNotEmpty:
+                return !value.IsBlank;
+            case Comparison.IsGreater or Comparison.IsLess:
+                return value.IsBlank ? false : Comparer.Order(value, with, style, zone) is { } order ? (Comparison == Comparison.IsGreater ? order > 0 : order < 0) : null;
+        }
+
+        var fits = Comparison switch
+        {
             Comparison.Contains => with.Length > 0 && text.Contains(with, StringComparison.OrdinalIgnoreCase),
             Comparison.StartsWith => with.Length > 0 && text.StartsWith(with, StringComparison.OrdinalIgnoreCase),
-            _ when value.IsBlank => false,
-            _ when Comparer.Order(value, with, style) is { } order => Comparison == Comparison.IsGreater ? order > 0 : order < 0,
-            _ => null,
+            _ => Comparer.IsSame(value, with, style, zone),
         };
+
+        // who asks for #N/A finds it, but it says nothing about any other value
+        return !fits && value.Kind == ValueKind.Error ? null : fits != (Comparison == Comparison.IsNot);
     }
 }

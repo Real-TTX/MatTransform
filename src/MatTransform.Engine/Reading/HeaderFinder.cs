@@ -143,7 +143,7 @@ internal sealed class HeaderFinder
     private bool Rises(int row)
     {
         var numbers = Enumerable.Range(0, _types[row].Length).Where(i => _types[row][i] == CellType.Whole)
-            .Select(i => Rules.Comparer.NumberOf(_rows[row].Cells[i], ColumnStyle.Default) ?? 0).ToList();
+            .Select(i => Rules.Comparer.AmountOf(_rows[row].Cells[i], ColumnStyle.Default)?.Number ?? 0).ToList();
         return numbers.Count >= 3 && numbers.Zip(numbers.Skip(1), (left, right) => left < right).All(rises => rises);
     }
 

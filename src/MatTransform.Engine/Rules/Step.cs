@@ -15,11 +15,17 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     /// <summary>The shared steps know nothing but the value.</summary>
     public bool Alone { get; set; }
 
+    /// <summary>The field wants a day and no time.</summary>
+    public bool DayOnly { get; init; }
+
     /// <summary>A step has asked for yes or no, so 1 and 0 are fine for a number.</summary>
     public bool YesNoWanted { get; set; }
 
-    /// <summary>The number was calculated or rounded by a step. That it has too many places for money is nobody's mistake then.</summary>
+    /// <summary>A step has calculated the number or rounded it to cents. That it had more places than money has is nobody's mistake then.</summary>
     public bool Calculated { get; set; }
+
+    /// <summary>The number that a step has rounded to nothing. For a price that is an error, unless a later step has put something in its place.</summary>
+    public decimal? RoundedAway { get; set; }
 
     /// <summary>What the user should hear about although the value was read.</summary>
     public Problem? Hint { get; private set; }
@@ -30,16 +36,36 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     /// <summary>From here on the value is the one of another column.</summary>
     public Value TakeFrom((Value Value, ColumnStyle Style) other)
     {
-        (Style, Typed, YesNoWanted, Calculated, Hint) = (other.Style, false, false, false, null);
+        (Style, Typed, YesNoWanted, Calculated, RoundedAway, Hint) = (other.Style, false, false, false, null, null);
         return other.Value;
     }
 
     /// <summary>From here on the value is one that the user has typed.</summary>
     public Value TakeTyped(string text)
     {
-        (Typed, YesNoWanted, Calculated, Hint) = (true, false, false, null);
+        (Typed, YesNoWanted, Calculated, RoundedAway, Hint) = (true, false, false, null, null);
         return Value.Of(text);
     }
+
+    /// <summary>The other column behind the value. Without a digit in front, a minus for example, it is still the number of the other column and written like all numbers there.</summary>
+    public Value Join(Value value, string separator, (Value Value, ColumnStyle Style) other)
+    {
+        var front = Write(value) + separator;
+        return Value.Of(front + (front.AsSpan().ContainsAnyInRange('0', '9') ? Text(other.Value) : Write(TakeFrom(other))).Trim());
+    }
+
+    /// <summary>From here on the value is a piece of text. How it writes a number is no guess any more when the engine has written it.</summary>
+    public string Write(Value value)
+    {
+        Style = value.Kind == ValueKind.Number ? Style with { NumbersUnsure = false } : Style;
+        return Text(value);
+    }
+
+    /// <summary>From here on the text writes its numbers in this way.</summary>
+    public void WriteNumbers(NumberStyle numbers) => Style = Style with { Numbers = numbers };
+
+    /// <summary>The value is the one the user has typed into a step, whichever way it is read.</summary>
+    public bool IsSame(Value value, string with) => Comparer.IsSame(value, with, Style, zone, Typed);
 
     public Outcome ReadNumber(string text)
     {
@@ -58,33 +84,23 @@ internal sealed class StepContext(ColumnStyle style, TimeZoneInfo? zone, Func<st
     }
 
     /// <param name="fixedStyle">What the user has said about the date.</param>
-    public Outcome ReadDate(string text, DateStyle? fixedStyle = null)
+    public Outcome ReadDate(Value value, DateStyle? fixedStyle = null)
     {
-        var read = DateReader.Read(text, fixedStyle ?? (Typed ? DateStyle.DayFirst : Style.Dates), zone, out var zoneIgnored);
+        var read = DateReader.Read(value, fixedStyle ?? (Typed ? DateStyle.DayFirst : Style.Dates), zone, DayOnly, out var zoneIgnored);
         if (zoneIgnored)
         {
-            Hint ??= new Problem(ProblemCode.TimeZoneIgnored, text.Trim());
+            Hint ??= new Problem(ProblemCode.TimeZoneIgnored, value.AsText().Trim());
         }
-        else if (read.Problem is null && fixedStyle is null && !Typed && Style.DatesUnsure && DateReader.Evidence(text) == DateEvidence.Either)
+        else if (read.Problem is null && value.Kind == ValueKind.Text && fixedStyle is null && !Typed && Style.DatesUnsure && DateReader.Evidence(value.AsText()) == DateEvidence.Either)
         {
-            Hint ??= new Problem(ProblemCode.DateUnsure, text.Trim());
+            Hint ??= new Problem(ProblemCode.DateUnsure, value.AsText().Trim());
         }
 
         return read;
     }
 
-    public Outcome ReadDate(Value value, DateStyle? fixedStyle = null) => value.Kind switch
-    {
-        ValueKind.Date => value,
-        ValueKind.Text => ReadDate(value.AsText(), fixedStyle),
-        ValueKind.Number when DateReader.FromNumber(value.Number) is { } day => Value.Of(day),
-        _ => Outcome.Bad(ProblemCode.NotADate, value.AsText()),
-    };
-
-    /// <summary>
-    /// The value as a piece of text. A number is written the way the column writes numbers: 12.5 becomes 12,5 in a German one, and is still twelve and a half when it is read again.
-    /// </summary>
-    public string Text(Value value) => value.Kind == ValueKind.Number && (Typed || Style.Numbers == NumberStyle.German) ? value.AsText().Replace('.', ',') : value.AsText();
+    /// <summary>A number is written the way the column writes numbers: 12.5 becomes 12,5 in a German one, and is still twelve and a half when it is read again.</summary>
+    private string Text(Value value) => value.Kind == ValueKind.Number && (Typed || Style.Numbers == NumberStyle.German) ? value.AsText().Replace('.', ',') : value.AsText();
 }
 
 /// <summary>One step on the way from the cell to the field. After a problem no further step runs.</summary>
@@ -131,10 +147,21 @@ public abstract record TextStep : Step
 
         var text = value.AsText();
         var changed = Change(text);
-        return string.Equals(changed, text, StringComparison.Ordinal) ? value : Value.Of(changed);
+        if (string.Equals(changed, text, StringComparison.Ordinal))
+        {
+            return value;
+        }
+
+        Changed(context);
+        return Value.Of(changed);
     }
 
     protected abstract string Change(string text);
+
+    /// <summary>The text is another one now.</summary>
+    private protected virtual void Changed(StepContext context)
+    {
+    }
 }
 
 /// <summary>A step that works on numbers and reads them first when the value is still text.</summary>
@@ -148,9 +175,8 @@ public abstract record NumberStep : Step
         }
 
         var number = Settings.ToNumber(value, context);
-        context.Calculated = true;
-        return number.Problem is null ? Change(number.Value.Number) : number;
+        return number.Problem is null ? Change(number.Value.Number, context) : number;
     }
 
-    protected abstract Outcome Change(decimal number);
+    private protected abstract Outcome Change(decimal number, StepContext context);
 }

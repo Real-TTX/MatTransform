@@ -13,6 +13,7 @@ public sealed class ValueTests
     [InlineData("1 234,5", "1234.5")]
     [InlineData("-3,5", "-3.5")]
     [InlineData("3,5-", "-3.5")]
+    [InlineData("–3,5", "-3.5")]
     [InlineData("+7", "7")]
     [InlineData(",5", "0.5")]
     [InlineData("007", "7")]
@@ -48,13 +49,43 @@ public sealed class ValueTests
     [InlineData("-5 °C", "-5")]
     [InlineData("2-3 Tage", "2")]
     [InlineData("ohne", null)]
+    [InlineData("$.99", ".99")]
+    [InlineData("ab ,50 €", ",50")]
+    [InlineData("EUR.50", ".50")]
+    [InlineData("Nr.5", "5")]
+    [InlineData("($12.50)", "-12.50")]
+    [InlineData("(12,50) €", "-12,50")]
+    [InlineData("Karton (12,50 €)", "12,50")]
+    [InlineData("(10)", "10")]
+    [InlineData("–12,50 €", "-12,50")]
+    [InlineData("12,– €", "12")]
+    [InlineData("12,50 €-", "-12,50")]
+    [InlineData("-PLN 12,50", "-12,50")]
+    [InlineData("12,50- zł", "-12,50")]
+    [InlineData("10-STK", "10")]
+    [InlineData("1.250,- €/Stück", "1.250,00")]
+    [InlineData("CHF 1'250.-", "1'250")]
     public void First_number_in_a_text(string text, string? expected) => Assert.Equal(expected, NumberReader.First(text, out _));
+
+    [Theory]
+    [InlineData("1 250", false)]
+    [InlineData("EUR 1 250", false)]
+    [InlineData("1 250,-", false)]
+    [InlineData("1 250 Kč", false)]
+    [InlineData("10 500 STK", true)]
+    [InlineData("ab 10 500", true)]
+    public void A_blank_divides_groups_or_two_numbers(string text, bool expected)
+    {
+        NumberReader.First(text, out var unclear);
+        Assert.Equal(expected, unclear);
+    }
 
     [Theory]
     [InlineData("2,49 €", "2,49")]
     [InlineData("€2,49", "2,49")]
     [InlineData("EUR 12.50", "12.50")]
     [InlineData("310 g", "310")]
+    [InlineData("12,50 €/Stk.", "12,50")]
     [InlineData("F-4410", "F-4410")]
     [InlineData("160 x 80", "160 x 80")]
     public void Units_do_not_hide_a_number(string text, string expected) => Assert.Equal(expected, NumberReader.WithoutUnit(text));
@@ -73,11 +104,20 @@ public sealed class ValueTests
     [InlineData("15.03.98", "1998-03-15")]
     [InlineData("15.03.49", "2049-03-15")]
     [InlineData("31.12.99", "2099-12-31")] // means "for ever"
+    [InlineData("5. April 2026", "2026-04-05")]
+    [InlineData("05-Apr-26", "2026-04-05")]
+    [InlineData("Apr 5, 2026", "2026-04-05")]
+    [InlineData("1. März 2027 08:15", "2027-03-01 08:15:00")]
+    [InlineData("31 DEZ 2026", "2026-12-31")]
+    [InlineData("05/04/2026 12:30 AM", "2026-04-05 00:30:00")]
     public void Dates_with_the_day_first(string text, string expected) => Assert.Equal(expected, DateReader.Read(text, DateStyle.DayFirst).Value.AsText());
 
     [Theory]
     [InlineData("05/04/2026", "2026-05-04")]
     [InlineData("05.04.2026", "2026-04-05")] // with points the day is always first
+    [InlineData("1/31/2026 12:00:00 AM", "2026-01-31")]
+    [InlineData("1/31/2026 12:15 PM", "2026-01-31 12:15:00")]
+    [InlineData("1/31/2026 1:15 pm", "2026-01-31 13:15:00")]
     public void Dates_with_the_month_first(string text, string expected) => Assert.Equal(expected, DateReader.Read(text, DateStyle.MonthFirst).Value.AsText());
 
     [Theory]
@@ -88,6 +128,10 @@ public sealed class ValueTests
     [InlineData("12")]
     [InlineData("99999")]
     [InlineData("05.04-2026")]
+    [InlineData("31. April 2026")]
+    [InlineData("5. Apfel 2026")]
+    [InlineData("April 2026")]
+    [InlineData("05.04.2026 13:00 PM")]
     public void No_dates(string text) => Assert.Equal(ProblemCode.NotADate, DateReader.Read(text, DateStyle.DayFirst).Problem?.Code);
 
     [Theory]

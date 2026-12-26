@@ -73,18 +73,11 @@ public static partial class NumberReader
     }
 
     /// <summary>The number in "2,49 €", "EUR 12.50" or "310 g". A text with anything else around the number, like F-4410 or 160 x 80, comes back as it is.</summary>
-    public static string WithoutUnit(string text)
-    {
-        var match = WithUnit().Match(text);
-        return match.Success ? match.Groups["number"].Value : text;
-    }
+    public static string WithoutUnit(string text) => NumberInText.Find(text) is { Alone: true, Unclear: false } found ? found.Number : text;
 
     /// <summary>The number in "0,00 €" or "EUR 12.50". Any other unit stays: 10 m is not 10 kg.</summary>
-    public static string WithoutCurrency(string text)
-    {
-        var match = WithMoney().Match(text);
-        return match.Success ? match.Groups["number"].Value : text;
-    }
+    public static string WithoutCurrency(string text) =>
+        NumberInText.Find(text) is { Alone: true, Unclear: false, Word: "" } found && (found.IsMoney || found.Unit.Length == 0) ? found.Number : text;
 
     /// <summary>
     /// The first number in a text with its sign and its separators: 10 in "10 Stk.", 1.000 in "ab 1.000 Stück", -12,50 in "12,50- €". Null when there is none.
@@ -92,23 +85,9 @@ public static partial class NumberReader
     /// <param name="unclear">"10 500 ml" is ten or ten thousand five hundred, and nothing in the text says which.</param>
     public static string? First(string text, out bool unclear)
     {
-        unclear = false;
-        var match = FirstDigits().Match(text);
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        var (number, end) = (match.Value, match.Index + match.Length);
-        var groups = BlankGroups().Match(text, match.Index);
-        if (groups.Success)
-        {
-            var clear = groups.Groups["gap"].Value != " " || groups.Groups["group"].Captures.Count > 1 || groups.Groups["decimals"].Success || Money().IsMatch(text[(groups.Index + groups.Length)..]);
-            (number, end, unclear) = clear ? (groups.Value, groups.Index + groups.Length, false) : (number, end, true);
-        }
-
-        var negative = MinusInFront().IsMatch(text[..match.Index]) || MinusBehind().IsMatch(text[end..]);
-        return negative ? "-" + number : number;
+        var found = NumberInText.Find(text);
+        unclear = found is { Unclear: true };
+        return found?.Number;
     }
 
     private static bool TryRead(string text, NumberStyle style, out decimal number, out bool tooBig)
@@ -133,7 +112,7 @@ public static partial class NumberReader
             {
                 plain.Append('.');
             }
-            else if (c is '-' or '\u2212')
+            else if (c is '-' or '\u2212' or '\u2013')
             {
                 negative = true;
             }
@@ -149,36 +128,11 @@ public static partial class NumberReader
         return true;
     }
 
-    // A sign in front or a minus behind (some systems write 12,50-), groups of three with one and the same separator, then the decimals.
+    // A sign in front, also a long dash, or a minus behind (some systems write 12,50-), groups of three with one and the same separator, then the decimals.
     // A group never follows a zero: 0.125 is an eighth in every column, and nobody writes 125 like that.
-    [GeneratedRegex(@"^(?=.*[0-9])(?:[+\-\u2212](?!.*-$))?(?:[1-9][0-9]{0,2}([.'’ \u00A0\u202F\u2009])[0-9]{3}(?:\1[0-9]{3})*|[0-9]*)(?:,[0-9]+)?-?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?=.*[0-9])(?:[+\-\u2212\u2013](?!.*-$))?(?:[1-9][0-9]{0,2}([.'’ \u00A0\u202F\u2009])[0-9]{3}(?:\1[0-9]{3})*|[0-9]*)(?:,[0-9]+)?-?$", RegexOptions.CultureInvariant)]
     private static partial Regex German();
 
-    [GeneratedRegex(@"^(?=.*[0-9])(?:[+\-\u2212](?!.*-$))?(?:[1-9][0-9]{0,2}([,'’ \u00A0\u202F\u2009])[0-9]{3}(?:\1[0-9]{3})*|[0-9]*)(?:\.[0-9]+)?-?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?=.*[0-9])(?:[+\-\u2212\u2013](?!.*-$))?(?:[1-9][0-9]{0,2}([,'’ \u00A0\u202F\u2009])[0-9]{3}(?:\1[0-9]{3})*|[0-9]*)(?:\.[0-9]+)?-?$", RegexOptions.CultureInvariant)]
     private static partial Regex English();
-
-    [GeneratedRegex(@"^\s*(?:\p{Sc}|\p{L}{1,4}\.?\s)?\s*(?<number>[+\-\u2212]?[0-9.,'’ \u00A0\u202F]*[0-9]-?)\s*(?:[\p{Sc}%]|\p{L}{1,5}\.?)?\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex WithUnit();
-
-    private const string Currency = @"(?:\p{Sc}|(?:EUR|USD|CHF|GBP)(?!\p{L}))";
-
-    [GeneratedRegex(@"^\s*" + Currency + @"?\s*(?<number>[^\s\p{L}\p{Sc}](?:.*[^\s\p{L}\p{Sc}])?)\s*" + Currency + @"?\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex WithMoney();
-
-    [GeneratedRegex(@"^\s*" + Currency, RegexOptions.CultureInvariant)]
-    private static partial Regex Money();
-
-    [GeneratedRegex(@"[0-9](?:[0-9]|[.,'’](?=[0-9]))*", RegexOptions.CultureInvariant)]
-    private static partial Regex FirstDigits();
-
-    [GeneratedRegex(@"\G[1-9][0-9]{0,2}(?<group>(?<gap>[ \u00A0\u202F\u2009])[0-9]{3}(?![0-9]))(?<group>\k<gap>[0-9]{3}(?![0-9]))*(?<decimals>[.,][0-9]+)?", RegexOptions.CultureInvariant)]
-    private static partial Regex BlankGroups();
-
-    // the minus only counts when it does not hang on a word and does not divide two: LV-10 and "Rohr - 10" are ten
-    [GeneratedRegex(@"(?:^|[\s(]|\p{Sc})[\-\u2212]$|^\s*(?:" + Currency + @"\s*)?[\-\u2212]\s*(?:" + Currency + @"\s*)?$", RegexOptions.CultureInvariant)]
-    private static partial Regex MinusInFront();
-
-    // 12,50- EUR, as some systems write it; 2-3 is a range
-    [GeneratedRegex(@"^[\-\u2212](?:\s*$|\s*" + Currency + ")", RegexOptions.CultureInvariant)]
-    private static partial Regex MinusBehind();
 }

@@ -1,3 +1,4 @@
+using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Values;
 
 namespace MatTransform.Engine.Reading;
@@ -27,6 +28,8 @@ public sealed class SourceColumn
     public ColumnStyle Style => _scout.Style.Decide(null, null, _file);
 
     internal StyleScout Scout => _scout.Style;
+
+    internal bool HoldsCodes => _scout.HoldsCodes;
 }
 
 /// <summary>Collects what the rows say about a column.</summary>
@@ -44,6 +47,9 @@ internal sealed class ColumnScout
     public StyleScout Style { get; } = new();
 
     public IReadOnlyList<string> Samples => _samples;
+
+    /// <summary>Article numbers like 4711.01 say nothing about prices, so a column with the name of a number is not asked how the file writes numbers.</summary>
+    public bool HoldsCodes => ColumnName.Of(Header).IsCode;
 
     public void Look(Value value)
     {

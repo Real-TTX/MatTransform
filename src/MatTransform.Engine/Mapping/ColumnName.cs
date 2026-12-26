@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MatTransform.Engine.Mapping;
 
@@ -7,7 +8,7 @@ namespace MatTransform.Engine.Mapping;
 /// A name cut into words, so that "Hersteller-Nr." and "Herstellernummer" are the same and "Hersteller" is something else.
 /// Two names belong together only when nothing speaks against it: a suggestion that is wrong costs more than one that is missing.
 /// </summary>
-internal sealed class ColumnName
+internal sealed partial class ColumnName
 {
     private const string NumberWord = "nummer";
     private const string ArticleWord = "artikel";
@@ -20,21 +21,42 @@ internal sealed class ColumnName
     /// </summary>
     private static readonly HashSet<string> Harmless = new(StringComparer.Ordinal)
     {
-        "der", "die", "das", "des", "dem", "den", "in", "im", "of", "the", "netto", "net", "eur", "euro", "artikel", "article", "item", "product", "produkt",
-        "mm", "cm", "m", "g", "kg", "ml", "l",
+        "der", "die", "das", "des", "dem", "den", "in", "im", "of", "the", "netto", "net", "eur", "euro",
     };
 
-    /// <summary>With so many letters two words that differ in one of them are the same word with a typo. Shorter ones are not: Marke and Marge, Weight and Height.</summary>
+    /// <summary>As harmless as the words above, but behind a maker they stand for a number: "Lieferant Artikel" is not the name of the supplier.</summary>
+    private static readonly HashSet<string> Article = new(StringComparer.Ordinal) { ArticleWord, "article", "item", "product", "produkt" };
+    private static readonly HashSet<string> Makers = new(StringComparer.Ordinal) { "hersteller", "lieferant", "manufacturer", "supplier", "vendor", "maker" };
+
+    /// <summary>In what something is measured. A price per kilo is another price, though, and a weight per metre another weight.</summary>
+    private static readonly HashSet<string> Units = new(StringComparer.Ordinal) { "mm", "cm", "m", "m²", "m³", "g", "kg", "ml", "l" };
+
+    /// <summary>With one of these words the order counts: Stück pro Karton is not Karton pro Stück, and a price unit is no unit price.</summary>
+    private static readonly HashSet<string> Ordering = new(StringComparer.Ordinal) { "unit", "einheit", "pro", "per", "je" };
+
+    /// <summary>With so many letters a word with one too many, one too few or two that changed places is a typo. Shorter ones are not: Marke and Marge, Weight and Height.</summary>
     private const int LettersForTypo = 8;
+
+    /// <summary>One wrong letter makes other words even of longer ones: Lieferant and Lieferart, Lagerart and Lagerort.</summary>
+    private const int LettersForWrongLetter = 11;
 
     private readonly string[] _words;
     private readonly string _joined;
+    private readonly bool _isGtin;
+    private readonly bool _isShortPrice;
 
-    private ColumnName(string plain, string[] words)
+    /// <summary>The signs €, $, £ and % in the name, also when they are written as words.</summary>
+    private readonly string _signs;
+
+    private ColumnName(string plain, string signs, string[] words)
     {
         Plain = plain;
+        _signs = signs;
         _words = words;
         _joined = string.Concat(words);
+        _isGtin = words.Any(word => word is "ean" or "gtin");
+        _isShortPrice = words.Any(word => word is "ek" or "vk" or "uvp");
+        IsCode = _isGtin || words.Any(word => word is NumberWord or "code" or "sku");
     }
 
     public int WordCount => _words.Length;
@@ -42,21 +64,42 @@ internal sealed class ColumnName
     /// <summary>Only small letters and digits, ä written as ae.</summary>
     public string Plain { get; }
 
+    /// <summary>The name of an article number, an EAN or another code.</summary>
+    public bool IsCode { get; }
+
+    /// <summary>The numbers in the name, ready to be sorted.</summary>
+    public string Numbers => string.Concat(_words.Where(IsNumber).Select(number => number.PadLeft(20, '0')));
+
+    /// <summary>What two names have in common that only differ in a number: Bezeichnung 1 and Bezeichnung 2.</summary>
+    public string WithoutNumbers => string.Join(' ', _words.Where(word => !IsNumber(word)).Append(_signs));
+
+    /// <summary>One discount is in €, the other one in %.</summary>
+    public bool Contradicts(ColumnName other) => _signs.Length > 0 && other._signs.Length > 0 && _signs != other._signs;
+
+    public bool HasSameSigns(ColumnName other) => _signs == other._signs;
+
     public static ColumnName Of(string name)
     {
+        // Breite (B) is only the width
+        name = Initial().Replace(name, "$1");
         var words = new List<string>();
+        var signs = new HashSet<char>();
         var word = new StringBuilder();
         var plain = new StringBuilder();
         var last = ' ';
         foreach (var c in Unfold(name))
         {
+            // m² is another unit than m
+            var isPart = char.IsLetterOrDigit(c) || c is '²' or '³';
+            _ = c is '€' or '$' or '£' or '%' && signs.Add(c);
+
             // "ArtNr" and "VK10" are two words each
-            if (!char.IsLetterOrDigit(c) || (char.IsUpper(c) && char.IsLower(last)) || (char.IsLetterOrDigit(last) && char.IsDigit(c) != char.IsDigit(last)))
+            if (!isPart || (char.IsUpper(c) && char.IsLower(last)) || (char.IsLetterOrDigit(last) && char.IsDigit(c) != char.IsDigit(last)))
             {
                 Finish();
             }
 
-            if (char.IsLetterOrDigit(c))
+            if (isPart)
             {
                 word.Append(char.ToLowerInvariant(c));
                 plain.Append(char.ToLowerInvariant(c));
@@ -66,7 +109,12 @@ internal sealed class ColumnName
         }
 
         Finish();
-        return new ColumnName(plain.ToString(), [.. words]);
+        foreach (var sign in words.Select(SignOf).OfType<char>())
+        {
+            signs.Add(sign);
+        }
+
+        return new ColumnName(plain.ToString(), string.Concat(signs.Order()), [.. words]);
 
         void Finish()
         {
@@ -124,51 +172,82 @@ internal sealed class ColumnName
         ? Array.Exists(_words, word => word.Contains(wanted, StringComparison.Ordinal)) || Plain.Contains(wanted, StringComparison.Ordinal)
         : Array.Exists(_words, word => word.StartsWith(wanted, StringComparison.Ordinal)));
 
+    /// <summary>
+    /// How well a part of a pattern fits, smaller is better: 0 for whole words, as VE in "VE Stück", 1 for the end of a word, as preis in Listenpreis, 2 for anything else,
+    /// as VE in Verkaufspreis.
+    /// </summary>
+    public int RankOf(ColumnName part, bool anywhere) => part._words.Max(wanted =>
+        _words.Contains(wanted) ? 0 : anywhere && Array.Exists(_words, word => word.EndsWith(wanted, StringComparison.Ordinal)) ? 1 : 2);
+
     /// <summary>How far apart two names are, null when they do not belong together. Smaller is closer.</summary>
     public int? DistanceTo(ColumnName other)
     {
-        if (_joined.Length == 0 || other._joined.Length == 0)
+        if (_joined.Length == 0 || other._joined.Length == 0 || Contradicts(other))
         {
             return null;
         }
 
         if (_joined == other._joined)
         {
-            return 0;
+            return HasSameSigns(other) ? 0 : 1;
         }
 
         // the third price never takes the column of the second one
-        if (!_words.Where(IsNumber).SequenceEqual(other._words.Where(IsNumber)))
+        if (!Counting().SequenceEqual(other.Counting()))
         {
             return null;
         }
 
-        var (small, big) = _words.Length <= other._words.Length ? (_words, other._words) : (other._words, _words);
-        if (small.Any(word => word.Length > 1 && !IsNumber(word)) && small.All(big.Contains))
+        var (small, big) = _words.Length <= other._words.Length ? (this, other) : (other, this);
+        if (small._words.Any(word => word.Length > 1 && !IsNumber(word)) && small._words.All(big._words.Contains))
         {
-            var more = big.Except(small).ToList();
-            return more.TrueForAll(word => Harmless.Contains(word) || (word == "unit" && IsInFrontOfPrice(big))) ? 10 + more.Count : null;
-        }
-
-        var typos = 0;
-        for (var i = 0; i < big.Length; i++)
-        {
-            var typo = big.Length != small.Length ? 2 : small[i] == big[i] ? 0 : Math.Min(small[i].Length, big[i].Length) < LettersForTypo ? 2 : Typos(small[i], big[i], 1);
-            if (typo > 1)
+            if (small._words.Any(Ordering.Contains) && !big._words.Where(small._words.Contains).SequenceEqual(small._words))
             {
                 return null;
             }
 
-            typos += typo;
+            var more = big._words.Except(small._words).ToList();
+            return more.TrueForAll(word => big.IsHarmless(word, small)) ? 10 + more.Count : null;
         }
 
-        return 100 + typos;
+        var typos = small._words.Zip(big._words).Where(pair => pair.First != pair.Second).ToList();
+        return small._words.Length == big._words.Length && typos.TrueForAll(pair => IsTypo(pair.First, pair.Second)) ? 100 + typos.Count : null;
     }
 
-    /// <summary>A unit price is a price, a price unit is none.</summary>
-    private static bool IsInFrontOfPrice(string[] words) => Array.IndexOf(words, "unit") is var at && at + 1 < words.Length && words[at + 1] is ("price" or "preis");
+    /// <summary>The word is only in the longer one of two names and does not make it another one.</summary>
+    private bool IsHarmless(string word, ColumnName shorter)
+    {
+        if (Units.Contains(word))
+        {
+            var isPrice = _isShortPrice || Holds("preis") || Holds("price") || Holds("kosten");
+            return !isPrice && (word is "g" or "kg" || !(Holds("gewicht") || Holds("weight")));
+        }
+
+        var at = Array.IndexOf(_words, word);
+        return Harmless.Contains(word)
+            || (Article.Contains(word) && (at == 0 || shorter.IsCode || !Makers.Contains(_words[at - 1])))
+
+            // a unit price is a price, a price unit is none
+            || (word == "unit" && at + 1 < _words.Length && _words[at + 1] is "price" or "preis")
+            || (word == "preis" && _isShortPrice)
+            || (shorter._isGtin && word is NumberWord or "code" or "13" or "ean" or "gtin");
+
+        bool Holds(string part) => Array.Exists(_words, one => one.Contains(part, StringComparison.Ordinal));
+    }
+
+    /// <summary>The numbers that tell two columns apart. EAN 13 is only the length of the EAN.</summary>
+    private IEnumerable<string> Counting() => _words.Where(word => IsNumber(word) && !(_isGtin && word == "13"));
 
     private static bool IsNumber(string word) => char.IsDigit(word[0]);
+
+    private static char? SignOf(string word) => word switch
+    {
+        "eur" or "euro" => '€',
+        "usd" => '$',
+        "gbp" => '£',
+        "prozent" or "percent" => '%',
+        _ => null,
+    };
 
     private static string Unfold(string name)
     {
@@ -184,6 +263,7 @@ internal sealed class ColumnName
                 'Ö' => "Oe",
                 'Ü' => "Ue",
                 'ß' => "ss",
+                '#' => " nr ",
                 _ => c.ToString(),
             });
         }
@@ -192,25 +272,28 @@ internal sealed class ColumnName
         return string.Concat(text.ToString().Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
     }
 
-    /// <summary>The number of letters to change, add or take away; more than <paramref name="most"/> is not counted to the end.</summary>
-    private static int Typos(string a, string b, int most)
+    /// <summary>A letter too many or too few, two that changed places, or a wrong one in a long word.</summary>
+    private static bool IsTypo(string a, string b)
     {
-        if (Math.Abs(a.Length - b.Length) > most)
+        var (small, big) = a.Length <= b.Length ? (a, b) : (b, a);
+        var start = small.AsSpan().CommonPrefixLength(big);
+        var end = 0;
+        while (end < small.Length - start && small[^(end + 1)] == big[^(end + 1)])
         {
-            return int.MaxValue;
+            end++;
         }
 
-        var row = Enumerable.Range(0, b.Length + 1).ToArray();
-        for (var i = 1; i <= a.Length; i++)
+        var (rest, more) = (small.Length - start - end, big.Length - small.Length);
+        return small.Length >= LettersForTypo && (rest, more) switch
         {
-            var diagonal = row[0];
-            row[0] = i;
-            for (var j = 1; j <= b.Length; j++)
-            {
-                (diagonal, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1)));
-            }
-        }
-
-        return row[b.Length];
+            (0, 1) => true,
+            (1, 0) => small.Length >= LettersForWrongLetter,
+            (2, 0) => small[start] == big[start + 1] && small[start + 1] == big[start],
+            _ => false,
+        };
     }
+
+    // not (g), (m) and (l), those are units: Gewicht (g)
+    [GeneratedRegex(@"\b(((?![gml])\p{L})\p{L}+)\s*\(\2\)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex Initial();
 }

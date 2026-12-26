@@ -6,7 +6,7 @@ namespace MatTransform.Engine.Rules;
 public sealed record EmptyWhen(string Text) : Step
 {
     internal override Outcome Apply(Value value, StepContext context) =>
-        !value.IsBlank && Comparer.IsSame(value, Text, context.Style, context.Typed) ? Value.Empty : value;
+        !value.IsBlank && context.IsSame(value, Text) ? Value.Empty : value;
 }
 
 /// <summary>Rather no EAN than a wrong one.</summary>

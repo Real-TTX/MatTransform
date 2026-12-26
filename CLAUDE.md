@@ -17,7 +17,8 @@ dotnet test MatTransform.slnx      # under a second, no database, no network
 
 `src/MatTransform.Engine`: no web, no database, one package (ExcelDataReader).
 
-- `Values/`: `Value` (text, number, date, yes or no, error), `Outcome` (value + problem), the strict readers for numbers, dates, yes or no and EAN, `ColumnStyle`.
+- `Values/`: `Value` (text, number, date, yes or no, error), `Outcome` (value + problem), the strict readers for numbers, dates, yes or no and EAN, `NumberInText` (the one place
+  that finds a number in a text), `ColumnStyle`.
 - `Reading/`: `SourceTable` is the way in. One `RawReader` per kind; `DelimitedParser` is the CSV parser, `HeaderFinder` looks for the names, `ListChoice` for the list in JSON and XML.
   Everything can be read more than once and row by row.
 - `Mapping/`: `TargetField`, `Profile` (stored as JSON through `Profile.Json`), `MappingSuggester`, `ColumnName` (names cut into words).

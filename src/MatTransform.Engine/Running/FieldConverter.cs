@@ -25,16 +25,10 @@ internal static class FieldConverter
             FieldType.Text => value,
             FieldType.Gtin => Gtin.Read(value),
             FieldType.YesNo => YesNoReader.Read(value, context.Typed ? NumberStyle.German : context.Style.Numbers),
-            FieldType.Date or FieldType.DateTime => Date(field, value, context),
+            FieldType.Date or FieldType.DateTime => context.ReadDate(value),
             _ => Number(field, value, context),
         };
         return context.Hint is not null && outcome.Problem is not { Blocks: true } ? outcome with { Problem = context.Hint } : outcome;
-    }
-
-    private static Outcome Date(TargetField field, Value value, StepContext context)
-    {
-        var date = context.ReadDate(value);
-        return date.Problem is null && field.Type == FieldType.Date ? Value.Of(date.Value.Date.Date) : date;
     }
 
     private static Outcome Number(TargetField field, Value value, StepContext context)
@@ -52,9 +46,10 @@ internal static class FieldConverter
             return Outcome.Bad(ProblemCode.NotWhole, Decimals.ToText(number));
         }
 
-        if (number == 0 && exact != 0)
+        // a step that rounds may have made the price disappear before
+        if (field.Type == FieldType.Money && number == 0 && (exact != 0 ? exact : context.RoundedAway) is { } lost)
         {
-            return Outcome.Bad(ProblemCode.RoundsToZero, Decimals.ToText(exact));
+            return Outcome.Bad(ProblemCode.RoundsToZero, Decimals.ToText(lost));
         }
 
         if (number < field.Minimum)

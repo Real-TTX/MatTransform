@@ -32,26 +32,34 @@ External files and entities are never followed.
 
 ## Numbers and dates
 
-Each column decides for itself whether it writes `1.249,50` or `1,249.50`, `05/04` for April or May. A column that proves nothing follows the others: first the ones behind number and date
-fields, then the ones nobody uses. Columns behind texts and EANs have no say, because article numbers like 4711.01 are no prices. When nothing proves anything, German for CSV and Excel,
-English for JSON and XML, and the day first. `ColumnStyle` says when a column is mixed or unsure. A profile can fix both.
+Each column decides for itself whether it writes `1.249,50` or `1,249.50`, `05/04` for April or May. What stands around the number does not matter: `12,50 €/Stk.` A column that proves nothing
+follows the others: first the ones behind number and date fields, then the ones nobody uses. Article numbers like 4711.01 are no prices. So columns behind texts only have a say with amounts,
+which have a comma or a currency; unused columns are only a proof with amounts; and columns with the name of a number (Nr., Code, EAN, SKU) are not asked at all. When nothing proves
+anything, German for CSV and Excel, English for JSON and XML, and the day first. `ColumnStyle` says when a column is mixed or unsure. A profile can fix both.
 
 Within a style reading is strict. A number in the other style is `EnglishNumber` or `GermanNumber`, not a guess; 0.125 is never 125. A value that would be another one in the other style
-goes out with the hint `NumberUnsure` or `DateUnsure` when the column does not prove its style beyond doubt. Numbers are decimals, and half a cent goes away from zero.
-A price that loses places has the hint `Rounded`, unless a step has calculated it. A price that would become 0 is `RoundsToZero`.
+goes out with the hint `NumberUnsure` or `DateUnsure` when the column does not prove its style beyond doubt. A `1.450` beside 99.90, or beside 99.9 and 49.95, is such a doubt.
+Numbers are decimals, and half a cent goes away from zero. A price that loses places has the hint `Rounded`, unless a step has calculated it or rounded it to cents.
+A price that would become 0 is `RoundsToZero`, also when a step has rounded it.
 
-Years with two digits are 1950 to 2049; 31.12.99 is the last day of 2099, because it means "for ever". A time with a zone of its own is taken as it stands, with the hint `TimeZoneIgnored`,
-until `Profile.TimeZone` says where the user is.
+Months may have a German or English name (`5. April 2026`, `05-Apr-26`), and times may have AM and PM. Years with two digits are 1950 to 2049; 31.12.99 is the last day of 2099, because it
+means "for ever". A time with a zone of its own is taken as it stands, with the hint `TimeZoneIgnored`, until `Profile.TimeZone` says where the user is. Midnight is how programs write a day
+without a time: it has no hint, and in a date field it is the day it names in every zone.
 
-Values typed into a step or a condition may be written either way: `12,5` and `12.5` are the same there, `0` finds `0,00`, and `01.02.2027` finds `1.2.27`. A code with zeros in front,
-`00042`, is only the same as itself.
+Values typed into a step or a condition may be written either way: `12,5` and `12.5` are the same there, `0` finds `0,00 €`, and `01.02.2027` finds `1.2.27` and every time on that day.
+A code is only the same as itself: `00042` is not 42, and `100.1` is not `100.10` unless the column is behind a number field.
 
-`FirstNumber` takes the number with its sign and its groups, `1 250,50 €` and `12,50- €`. `10 500 ml` may be one number or two and is `NumberUnclear`.
+`FirstNumber` takes the number with its sign and its groups: `1 250,50 €`, `12,50- €`, `($12.50)`, `$.99`. Brackets are a minus only around an amount that is the whole cell. `1 250 PLN` is one
+number; `10 500 ml` may be two and is `NumberUnclear`. Conditions and the style of a column find the number in the same way.
+
+`ReplaceText` of the comma in a German column by a point changes the style of the value with it, so 1,250 stays one and a quarter. The same goes for the point in an English one.
 
 ## Suggestions
 
-The dictionary first, in its order, then similar names. In a pattern `EK*` each part has to stand at the start of a word; only with a `*` in front it may stand anywhere. Similar means:
-the same words in another order, one more word that changes nothing (netto, Artikel, cm), or one typo in a word of at least eight letters. When two columns are equally close, neither is suggested.
+The dictionary first, in its order, then similar names, also the technical ones. In a pattern `EK*` each part has to stand at the start of a word; only with a `*` in front it may stand
+anywhere. Whole words come before parts of words, then the name with fewer words, then `Bezeichnung 1` before `Bezeichnung 2`. Similar means: the same words in another order, one more word
+that changes nothing (netto, Artikel, cm), or one typo in a word of at least eight letters, for a wrong letter eleven. A unit behind a price does change it (Preis/kg), and so does the order
+around unit, pro and je: a price unit is no unit price. Names with different signs, % and €, never belong together. When two columns are equally close, neither is suggested.
 
 ## From the cell to the field
 
@@ -62,8 +70,8 @@ the same words in another order, one more word that changes nothing (netto, Arti
 
 After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, the doubts and roundings above, and what a rule reports.
 
-A rule cannot make a row vanish because a value could not be read. Unreadable is not empty, and what cannot be compared (`auf Anfrage` greater than 0) leaves the row where it is, with the
-hint `NotComparable`.
+A rule cannot make a row vanish because a value could not be read. Unreadable is not empty, and what cannot be compared (`auf Anfrage` greater than 0, `500 g` less than `1 kg`, `#N/A`)
+leaves the row where it is, with the hint `NotComparable`. So does a value in doubt, when its two meanings give two answers: `1.450` less than 5.
 
 One row per number: among the finished rows a row with an error does not count, so it cannot push out the good one with the same number. Among the rows of the file nobody knows yet which
 row is good, so there every row counts.
@@ -77,6 +85,11 @@ Settings that cannot work are an `OutputException` before the first byte: a fiel
 that mean nothing (`YYYY`), a template without a place for the rows. What a template holds stays, comments and document type included; in XML the rows follow what is already there.
 
 `ChangedCharacters` names what the file cannot hold: letters unknown to Windows-1252, and control characters in XML, where a blank takes their place.
+
+## Known limits
+
+- An English CSV with nothing but whole prices is read the German way: `1,250` is 1.25, with the hint `NumberUnsure`. `Profile.Numbers` settles it.
+- Sizes look like units in a name, so `Größe M` is suggested for Größe.
 
 ## Not there yet
 

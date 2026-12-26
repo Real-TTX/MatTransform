@@ -33,6 +33,35 @@ public sealed class StyleTests
         Assert.Equal((ProblemCode.NumberUnsure, "1.450", false), (row.Problems[0].Problem.Code, row.Problems[0].Problem.Found, row.HeldBack));
     }
 
+    /// <summary>Who writes 99.9 would write 1.45 and not 1.450. Weights with three places are what they seem to be.</summary>
+    [Theory]
+    [InlineData("1.450;2.190;99.9;49.95", "1.45 2.19 99.9 49.95", true)]
+    [InlineData("12,5;8,25;1,125;2,375", "12.5 8.25 1.125 2.375", false)]
+    [InlineData("12,5;8,25;1,450;0,125", "12.5 8.25 1.45 0.125", false)]
+    public void A_thousand_beside_prices_without_their_zeros_is_a_doubt(string cells, string expected, bool unsure)
+    {
+        using var table = Make.Csv("Wert;x\n" + string.Concat(cells.Split(';').Select(cell => $"{cell};a\n")));
+        var run = Make.Run(table, null, null, Make.Field("Wert", FieldType.Number));
+        Assert.Equal(expected.Split(' '), run.Lines());
+        Assert.Equal(unsure ? [ProblemCode.NumberUnsure] : [], run.Codes());
+    }
+
+    /// <summary>What stands around a number does not hide how the column writes it, and what stays open is said.</summary>
+    [Theory]
+    [InlineData("1.250,- €", "980,- €", "1250", null)]
+    [InlineData("1.250 €/Stück", "12,50 €/Stück", "1250", null)]
+    [InlineData("1.250 €/Stück", "980 €/Stück", "1.25", ProblemCode.NumberUnsure)]
+    [InlineData("1.249,00 € je Stück", "12,50 € je Stück", "1249", null)]
+    public void Units_do_not_hide_the_style_of_a_column(string first, string second, string expected, ProblemCode? problem)
+    {
+        using var table = Make.Json($$"""[{"v":"{{first}}"},{"v":"{{second}}"}]""");
+        foreach (Step[] steps in new Step[][] { [new FirstNumber()], [new RemoveText(" €"), new RemoveText("/Stück"), new RemoveText("je Stück"), new ReplaceText(",-", "")] })
+        {
+            var outcome = Make.One(Make.Field("f", FieldType.Money), table, steps);
+            Assert.Equal((expected, problem), (outcome.Value.AsText(), outcome.Problem?.Code));
+        }
+    }
+
     [Fact]
     public void A_mixed_column_says_so()
     {
@@ -63,6 +92,10 @@ public sealed class StyleTests
         using var second = Make.Csv("Art.-Nr.;Preis\n4711.01;980\n4711.02;1.450");
         Assert.Equal(["4711.01|980", "4711.02|1450"], Make.Run(second, null, null, Make.Field("Art.-Nr."), Make.Field("Preis", FieldType.Money)).Lines());
 
+        // nobody uses the numbers of the maker, and they still have no say
+        using var maker = Make.Csv("Nr;Herst.-Nr.;Preis\nA1;4711.01;1.450\nA2;4711.02;2.190");
+        Assert.Equal(["A1|1450", "A2|2190"], Make.Run(maker, null, null, Make.Field("Nr"), Make.Field("Preis", FieldType.Money)).Lines());
+
         using var third = Make.Csv("Nr;Maße;ab\nA1;10/20/15;05/04/2026\nA2;11/21/16;06/04/2026");
         Assert.Equal(["A1|10/20/15|2026-04-05", "A2|11/21/16|2026-04-06"], Make.Run(third, null, null, Make.Field("Nr"), Make.Field("Maße"), Make.Field("ab", FieldType.Date)).Lines());
     }
@@ -74,6 +107,26 @@ public sealed class StyleTests
         TargetField[] fields = [Make.Field("Nr"), Make.Field("EK", FieldType.Money), Make.Field("VK", FieldType.Money)];
         Assert.Equal(["A1|12.5|1450", "A2|13.5|2190"], Make.Run(table, null, null, fields).Lines());
         Assert.Equal(NumberStyle.English, table.Columns[2].Style.Numbers);
+    }
+
+    [Theory]
+    [InlineData("Nr;Bestand;Preis\nA1;1.000;10,90\nA2;2.500;8,50")]
+    [InlineData("Nr;Bestand;Preis\nA1;1,000;$10.90\nA2;2,500;$8.50")]
+    public void Prices_no_number_is_made_of_prove_how_the_file_writes(string text)
+    {
+        using var table = Make.Csv(text);
+        TargetField[] fields = [Make.Field("Nr"), Make.Field("Bestand", FieldType.WholeNumber)];
+        foreach (var run in new[] { Make.Run(table, null, null, fields), Make.Run(table, null, null, [.. fields, Make.Field("Preis")]) })
+        {
+            Assert.Equal(["1000", "2500"], run.Rows().Select(row => row.Values[1].AsText()));
+            Assert.Empty(run.Codes());
+        }
+
+        // versions and sizes look like prices with a point, so they decide and prove nothing
+        using var versions = Make.Csv("Nr;Bestand;Version\nA1;1,000;10.90\nA2;2,500;8.50");
+        var unsure = Make.Run(versions, null, null, fields);
+        Assert.Equal(["A1|1000", "A2|2500"], unsure.Lines());
+        Assert.Equal([ProblemCode.NumberUnsure], unsure.Codes());
     }
 
     [Fact]
@@ -119,8 +172,10 @@ public sealed class StyleTests
         using var table = Make.Sheet([["v", "w"], [1.125, "Stk"], [12.5, "Stk"]]);
         var front = Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = [new PutInFront("-")] }] }, null, Make.Field("f", FieldType.Number));
         Assert.Equal(["-1.125", "-12.5"], front.Lines());
+        Assert.Empty(front.Codes());
         var behind = Make.Run(table, new Profile { Fields = [new("f", "v") { Steps = [new AppendColumn("w", " "), new FirstNumber()] }] }, null, Make.Field("f", FieldType.Number));
         Assert.Equal(["1.125", "12.5"], behind.Lines());
+        Assert.Empty(behind.Codes());
     }
 
     [Fact]
@@ -145,6 +200,20 @@ public sealed class StyleTests
         Assert.Throws<TimeZoneNotFoundException>(() => Make.Run(table, new Profile { TimeZone = "Mars/Olympus" }));
     }
 
+    /// <summary>Midnight is how programs write a day without a time, so it is that day everywhere.</summary>
+    [Theory]
+    [InlineData("2026-12-31T00:00:00Z", "America/New_York", FieldType.Date, "2026-12-31", null)]
+    [InlineData("2026-12-31T00:00:00Z", "America/New_York", FieldType.DateTime, "2026-12-30 19:00:00", null)]
+    [InlineData("2026-12-31T00:00:00+01:00", null, FieldType.Date, "2026-12-31", null)]
+    [InlineData("2026-12-31T18:00:00-05:00", null, FieldType.Date, "2026-12-31", ProblemCode.TimeZoneIgnored)]
+    [InlineData("2026-12-31T18:00:00-05:00", "Europe/Berlin", FieldType.Date, "2027-01-01", null)]
+    public void Times_with_a_zone_of_their_own(string cell, string? zone, FieldType type, string expected, ProblemCode? problem)
+    {
+        using var table = Make.Json($$"""[{"ab":"{{cell}}"}]""");
+        var row = Make.Run(table, new Profile { TimeZone = zone }, null, Make.Field("ab", type)).Rows().Single();
+        Assert.Equal((expected, problem), (row.Values[0].AsText(), row.Problems.SingleOrDefault()?.Problem.Code));
+    }
+
     [Fact]
     public void Prices_are_not_rounded_in_silence()
     {
@@ -158,6 +227,22 @@ public sealed class StyleTests
         // who rounds or calculates on purpose needs no hint
         Assert.Null(Make.One(FieldType.Money, "0,0345", new RoundTo(2)).Problem);
         Assert.Null(Make.One(FieldType.Money, "9,99", new Calculate(Calculation.PlusPercent, 19)).Problem);
+
+        // a step that leaves the number as it is has calculated nothing
+        Assert.Equal(ProblemCode.Rounded, Make.One(FieldType.Money, "0,0345", new KeepBetween(0, 100)).Problem?.Code);
+        Assert.Equal(ProblemCode.Rounded, Make.One(FieldType.Money, "0,0345", new RoundTo(4)).Problem?.Code);
+    }
+
+    [Fact]
+    public void A_price_that_a_step_rounds_to_nothing_does_not_go_out()
+    {
+        Step[] steps = [new Calculate(Calculation.DividedBy, 100), new RoundTo(2)];
+        Assert.Equal(new Problem(ProblemCode.RoundsToZero, "0.0045"), Make.One(FieldType.Money, "0,45", steps).Problem);
+
+        // a number of pieces may be nothing, and a step behind may have put something in its place
+        Assert.Equal(new Outcome(Value.Of(0m)), Make.One(FieldType.WholeNumber, "0,4", new RoundTo(0)));
+        Assert.Equal(new Outcome(Value.Of(0.01m)), Make.One(FieldType.Money, "0,45", [.. steps, new KeepBetween(0.01m, null)]));
+        Assert.Equal(new Outcome(Value.Empty), Make.One(FieldType.Money, "0,45", [.. steps, new EmptyWhen("0")]));
     }
 
     [Fact]

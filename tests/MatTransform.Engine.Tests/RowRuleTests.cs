@@ -60,6 +60,105 @@ public sealed class RowRuleTests
         Assert.Equal(left.Split(' '), Make.Run(table, new Profile { RowRules = [new DropWhen(new Condition("Preis", Comparison.Is, value))] }).Rows().Select(row => row.Values[0].AsText()));
     }
 
+    [Theory]
+    [InlineData("100.10", "100.1 100.2")]
+    [InlineData("100.1", "100.10 100.2")]
+    public void Article_numbers_with_a_point_are_no_decimals(string value, string left)
+    {
+        using var table = Make.Csv("Nr;Name\n100.1;Rohr\n100.10;Bogen\n100.2;Muffe");
+        var condition = new Condition("Nr", Comparison.Is, value);
+        Assert.Equal(left.Split(' '), Make.Run(table, new Profile { RowRules = [new DropWhen(condition)] }).Rows().Select(row => row.Values[0].AsText()));
+        Assert.Equal(left.Split(' '), Make.Run(table, new Profile { ResultRules = [new DropWhen(condition)] }).Rows().Select(row => row.Values[0].AsText()));
+    }
+
+    [Fact]
+    public void A_price_is_the_same_with_and_without_its_zeros()
+    {
+        using var table = Make.Csv("Nr;Preis\nA1;12.50\nA2;12.95");
+        var run = Make.Run(table, new Profile { RowRules = [new DropWhen(new Condition("Preis", Comparison.Is, "12.5"))] }, null, Make.Field("Nr"), Make.Field("Preis", FieldType.Money));
+        Assert.Equal(["A2|12.95"], run.Lines());
+    }
+
+    [Fact]
+    public void A_code_with_zeros_in_front_is_not_the_number()
+    {
+        using var table = Make.Json("""[{"nr":42,"n":"Rohr"},{"nr":"00042","n":"Bogen"}]""");
+        Assert.Equal(["42|Rohr"], Make.Run(table, new Profile { RowRules = [new DropWhen(new Condition("nr", Comparison.Is, "00042"))] }).Lines());
+    }
+
+    /// <summary>1.450 may be one thousand four hundred and fifty, and 05/04/2026 a day in May. Neither makes a row vanish unless both meanings do.</summary>
+    [Theory]
+    [InlineData("Nr;Wert\nA1;1.450\nA2;0,99\nA3;980\nA4;99.90\nA5;12.50", FieldType.Money, Comparison.IsLess, "5", "A1 A3 A4 A5", true)]
+    [InlineData("Nr;Wert\nA1;1.450\nA2;3.250\nA3;980", FieldType.Money, Comparison.IsGreater, "0", "", false)]
+    [InlineData("Nr;Wert\nA1;1.450\nA2;3.250\nA3;980", FieldType.Money, Comparison.Is, "0", "A1 A2 A3", false)]
+    [InlineData("Nr;Wert\nA1;05/04/2026\nA2;03/03/2026", FieldType.Date, Comparison.IsLess, "01.05.2026", "A1", true)]
+    public void A_doubtful_value_makes_no_row_vanish(string text, FieldType type, Comparison comparison, string value, string left, bool named)
+    {
+        using var table = Make.Csv(text);
+        var run = Make.Run(table, new Profile { RowRules = [new DropWhen(new Condition("Wert", comparison, value))] }, null, Make.Field("Nr"), Make.Field("Wert", type));
+        Assert.Equal(left.Split(' ', StringSplitOptions.RemoveEmptyEntries), run.Rows().Where(row => !row.HeldBack).Select(row => row.Values[0].AsText()));
+        Assert.Equal(named, run.Codes().Contains(ProblemCode.NotComparable));
+    }
+
+    [Fact]
+    public void A_doubtful_field_makes_no_finished_row_vanish()
+    {
+        using var table = Make.Csv("Nr;Preis\nA1;1.450\nA2;2.99\nA3;980\nA4;99.90");
+        TargetField[] fields = [Make.Field("Nr"), Make.Field("Preis", FieldType.Money)];
+        var condition = new Condition("Preis", Comparison.IsLess, "5");
+        var run = Make.Run(table, new Profile { ResultRules = [new DropWhen(condition)] }, null, fields);
+        Assert.Equal(["A1|1.45", "A3|980", "A4|99.9"], run.Lines());
+        Assert.Equal([ProblemCode.NumberUnsure, ProblemCode.NotComparable], run.Codes());
+
+        // a report takes nothing away
+        Assert.Equal(2, Make.Run(table, new Profile { ResultRules = [new ReportWhen(condition)] }, null, fields).Check().HitsOf(Stage.Result, 0));
+    }
+
+    [Theory]
+    [InlineData("2026-12-31T23:00:00Z", Comparison.IsLess, "01.01.2027", false)]
+    [InlineData("2027-01-01T08:30:00Z", Comparison.Is, "01.01.2027", true)]
+    [InlineData("2026-12-31 08:30", Comparison.IsGreater, "31.12.2026", false)]
+    [InlineData("2026-12-31 08:30", Comparison.IsGreater, "31.12.2026 08:00", true)]
+    [InlineData(20261231, Comparison.IsLess, "01.01.2027", true)]
+    [InlineData(20261231, Comparison.IsNot, "31.12.2026", false)]
+    public void A_condition_reads_a_day_like_the_field_does(object cell, Comparison comparison, string value, bool holds)
+    {
+        using var table = Make.Json($$"""[{"ab":{{System.Text.Json.JsonSerializer.Serialize(cell)}}}]""");
+        var run = Make.Run(table, new Profile { TimeZone = "Europe/Berlin", RowRules = [new DropWhen(new Condition("ab", comparison, value))] }, null, Make.Field("ab", FieldType.Date));
+        Assert.Equal((holds ? 1 : 0, 0), (run.Check().Dropped, run.Codes().Length));
+    }
+
+    /// <summary>500 g are not more than 30 kg. Who types no unit means the number.</summary>
+    [Theory]
+    [InlineData("30 kg", "500_g 2_kg 12,50_€", 2)]
+    [InlineData("30", "2_kg 12,50_€", 0)]
+    [InlineData("10 EUR", "500_g 2_kg 45_KG.", 3)]
+    public void Another_unit_cannot_be_compared(string value, string left, int named)
+    {
+        using var table = Make.Csv("Wert;x\n500 g;a\n2 kg;a\n45 KG.;a\n12,50 €;a");
+        var run = Make.Run(table, new Profile { RowRules = [new DropWhen(new Condition("Wert", Comparison.IsGreater, value))] });
+        Assert.Equal(left.Split(' '), run.Rows().Select(row => row.Values[0].AsText().Replace(' ', '_')));
+        Assert.Equal(named, run.Check().Findings.Sum(finding => finding.Rows));
+    }
+
+    [Fact]
+    public void A_cell_with_an_error_makes_no_row_vanish()
+    {
+        using var table = Make.Sheet([["Nr", "Land"], ["A1", "DE"], ["A2", new Make.Raw("t=\"e\"", "<v>#N/A</v>")], ["A3", new Make.Raw("", "<f>B2</f>")], ["A4", "AT"]]);
+        Assert.Equal(("A1 A2 A3", 2), Kept(new KeepWhen(new Condition("Land", Comparison.Is, "DE"))));
+        Assert.Equal(("A1 A2 A3", 2), Kept(new KeepWhen(new Condition("Land", Comparison.StartsWith, "D"))));
+        Assert.Equal(("A1 A2 A3", 2), Kept(new DropWhen(new Condition("Land", Comparison.IsNot, "DE"))));
+
+        // who asks for the error finds it
+        Assert.Equal(("A1 A3 A4", 1), Kept(new DropWhen(new Condition("Land", Comparison.Is, "#N/A"))));
+
+        (string Numbers, int Named) Kept(RowRule rule)
+        {
+            var run = Make.Run(table, new Profile { RowRules = [rule] }, null, Make.Field("Nr"));
+            return (string.Join(' ', run.Lines()), run.Check().Findings.Sum(finding => finding.Rows));
+        }
+    }
+
     [Fact]
     public void The_same_day_may_be_written_in_two_ways()
     {
@@ -96,6 +195,9 @@ public sealed class RowRuleTests
         using var csv = Make.Csv("Nr;Preis;UVP\nA1;15,00;12,00\nA2;9,00;12,00\nA3;auf Anfrage;12,00");
         Assert.Equal([ProblemCode.NotComparable, ProblemCode.Reported], Codes(new Profile { RowRules = [rule] }));
         Assert.Equal([ProblemCode.NotComparable, ProblemCode.Reported], Codes(new Profile { ResultRules = [rule] }));
+
+        using var units = Make.Csv("Nr;Preis;UVP\nA1;500 g;2 kg\nA2;3 kg;2 KG\nA3;9,00 €;12,00 EUR");
+        Assert.Equal([(ProblemCode.NotComparable, 2), (ProblemCode.Reported, 3)], Make.Run(units, new Profile { RowRules = [rule] }).Check().Findings.Select(finding => (finding.Code, finding.FirstRows.Single())));
 
         ProblemCode[] Codes(Profile profile) => [.. Make.Run(csv, profile).Codes().OrderBy(code => code.ToString(), StringComparer.Ordinal)];
     }

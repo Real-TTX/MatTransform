@@ -44,10 +44,21 @@ public sealed record DigitsOnly : TextStep
     protected override string Change(string text) => string.Concat(text.Where(char.IsAsciiDigit));
 }
 
-/// <summary>Capital and small letters count: a "Kg" is not a "kg".</summary>
+/// <summary>
+/// Capital and small letters count: a "Kg" is not a "kg". Who replaces the comma of a German column by a point writes its numbers the English way from there on, 1,250 is 1.250 then.
+/// The other direction corrects a column that was taken for the wrong one.
+/// </summary>
 public sealed record ReplaceText(string Find, string With) : TextStep
 {
     protected override string Change(string text) => Find.Length == 0 ? text : text.Replace(Find, With, StringComparison.Ordinal);
+
+    private protected override void Changed(StepContext context)
+    {
+        if ((Find, With, context.Style.Numbers) is (",", ".", NumberStyle.German) or (".", ",", NumberStyle.English))
+        {
+            context.WriteNumbers(With == "." ? NumberStyle.English : NumberStyle.German);
+        }
+    }
 }
 
 public enum LetterCase
@@ -74,7 +85,7 @@ public sealed record ChangeCase(LetterCase Case) : TextStep
 /// <summary>Puts a text in front of the value. An empty value stays empty.</summary>
 public sealed record PutInFront(string Text) : Step
 {
-    internal override Outcome Apply(Value value, StepContext context) => value.IsBlank || value.Kind == ValueKind.Error ? value : Value.Of(Text + context.Text(value));
+    internal override Outcome Apply(Value value, StepContext context) => value.IsBlank || value.Kind == ValueKind.Error ? value : Value.Of(Text + context.Write(value));
 }
 
 /// <summary>Puts another column behind the value. When one of the two is empty the other one stands alone, without the separator.</summary>
@@ -87,14 +98,17 @@ public sealed record AppendColumn(string Column, string Separator) : Step
             return value;
         }
 
-        return value.IsBlank || other.Value.Kind == ValueKind.Error ? context.TakeFrom(other) : Value.Of(context.Text(value) + Separator + context.Text(other.Value).Trim());
+        return value.IsBlank || other.Value.Kind == ValueKind.Error ? context.TakeFrom(other) : context.Join(value, Separator, other);
     }
 }
 
 /// <summary>A word and what stands in its place.</summary>
 public sealed record WordPair(string From, string To);
 
-/// <summary>Replaces whole values: FALKNER and falkner become Falkner, and 12,5 is also found as 12,50. The first fitting word wins, all other values stay.</summary>
+/// <summary>
+/// Replaces whole values: FALKNER and falkner become Falkner, and 12,5 is also found as 12.50. A word with the same digits wins, 1,10 is rather 1.10 than 1.1, then the first one.
+/// All other values stay.
+/// </summary>
 public sealed record Translate(IReadOnlyList<WordPair> Words) : Step
 {
     internal override Outcome Apply(Value value, StepContext context)
@@ -104,14 +118,10 @@ public sealed record Translate(IReadOnlyList<WordPair> Words) : Step
             return value;
         }
 
-        foreach (var word in Words)
-        {
-            if (Comparer.IsSame(value, word.From, context.Style, context.Typed))
-            {
-                return context.TakeTyped(word.To);
-            }
-        }
-
-        return value;
+        var fitting = Words.Where(word => context.IsSame(value, word.From)).ToList();
+        var digits = Digits(value.AsText());
+        return (fitting.Find(word => Digits(word.From) == digits) ?? fitting.FirstOrDefault()) is { } found ? context.TakeTyped(found.To) : value;
     }
+
+    private static string Digits(string text) => string.Concat(text.Where(char.IsAsciiDigit));
 }

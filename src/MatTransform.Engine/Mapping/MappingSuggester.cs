@@ -23,6 +23,7 @@ public static class MappingSuggester
         ArgumentNullException.ThrowIfNull(fields);
         ArgumentNullException.ThrowIfNull(vocabulary);
 
+        var names = fields.DistinctBy(field => field.Id).ToDictionary(field => field.Id, field => new[] { ColumnName.Of(field.Name), ColumnName.Of(field.TechnicalName) }, StringComparer.Ordinal);
         var free = columns.Select(column => (Name: column, Words: ColumnName.Of(column))).ToList();
         var found = new Dictionary<string, Suggestion>(StringComparer.Ordinal);
 
@@ -32,21 +33,19 @@ public static class MappingSuggester
             {
                 foreach (var field in fields)
                 {
-                    var names = new[] { ColumnName.Of(field.Name).Plain, ColumnName.Of(field.TechnicalName).Plain };
-                    Take(field.Id, free.Where(column => column.Words.Plain.Length > 0 && names.Contains(column.Words.Plain)), SuggestionReason.SameName);
+                    Take(field.Id, SameName(field.Name, names[field.Id]), SuggestionReason.SameName);
                 }
             }
-            else if (entry is WordEntry { Word: var word } wordEntry && fields.Any(field => field.Id == wordEntry.FieldId))
+            else if (entry is WordEntry { Word: var word } wordEntry && names.ContainsKey(wordEntry.FieldId))
             {
-                Take(wordEntry.FieldId, free.Where(column => Fits(word, column.Words)).OrderBy(column => column.Words.WordCount).ThenBy(column => column.Words.Plain.Length), SuggestionReason.Word, word);
+                Take(wordEntry.FieldId, word.Contains('*', StringComparison.Ordinal) ? ByPattern(word) : SameName(word, ColumnName.Of(word)), SuggestionReason.Word, word);
             }
         }
 
         // the closest pair first; a column that is taken may leave another field with a single candidate
-        var open = fields.Select(field => (field.Id, Words: ColumnName.Of(field.Name))).ToList();
         while (Closest() is { } pair)
         {
-            Take(pair.Field, free.Where(column => column.Name == pair.Column), SuggestionReason.SimilarName);
+            Take(pair.Field, pair.Column, SuggestionReason.SimilarName);
         }
 
         return [.. fields.Where(field => found.ContainsKey(field.Id)).Select(field => found[field.Id])];
@@ -55,9 +54,10 @@ public static class MappingSuggester
         {
             (string Field, string Column)? closest = null;
             var least = int.MaxValue;
-            foreach (var (id, words) in open.Where(field => !found.ContainsKey(field.Id)))
+            foreach (var (id, words) in names.Where(field => !found.ContainsKey(field.Key)))
             {
-                var near = free.Select(column => (column.Name, Distance: words.DistanceTo(column.Words))).Where(column => column.Distance is not null).ToList();
+                var near = free.Where(column => !words[0].Contradicts(column.Words))
+                    .Select(column => (column.Name, Distance: words.Min(name => name.DistanceTo(column.Words)))).Where(column => column.Distance is not null).ToList();
                 var distance = near.Min(column => column.Distance) ?? int.MaxValue;
                 if (distance < least && near.Count(column => column.Distance == distance) == 1)
                 {
@@ -68,9 +68,29 @@ public static class MappingSuggester
             return closest;
         }
 
-        void Take(string field, IEnumerable<(string Name, ColumnName Words)> candidates, SuggestionReason reason, string? word = null)
+        // "Price $" and "Price €" are both called Price, so only the one that is written like the name counts
+        string? SameName(string name, params ColumnName[] words)
         {
-            if (found.ContainsKey(field) || candidates.Select(candidate => candidate.Name).FirstOrDefault() is not { } column)
+            var same = free.Where(column => Array.Exists(words, word => word.Plain.Length > 0 && word.Plain == column.Words.Plain) && !words[0].Contradicts(column.Words)).ToList();
+            same = same.Count > 1 ? same.FindAll(column => words[0].HasSameSigns(column.Words)) : same;
+            same = same.Count > 1 ? same.FindAll(column => string.Equals(column.Name, name, StringComparison.OrdinalIgnoreCase)) : same;
+            return same.Count == 1 ? same[0].Name : null;
+        }
+
+        // whole words first, then the shorter name; Bezeichnung 1 is before Bezeichnung 2, but nobody knows whether "EK alt" or "EK netto" is meant
+        string? ByPattern(string pattern)
+        {
+            var parts = pattern.Split('*').Select((part, place) => (Name: ColumnName.Of(part), Anywhere: place == 1 && pattern[0] == '*')).Where(part => part.Name.Plain.Length > 0).ToList();
+            var best = free.Where(column => parts.Count > 0 && parts.TrueForAll(part => column.Words.Has(part.Name, part.Anywhere)))
+                .GroupBy(column => (Rank: parts.Max(part => column.Words.RankOf(part.Name, part.Anywhere)), column.Words.WordCount))
+                .MinBy(group => group.Key)?.ToList() ?? [];
+            var numbered = best.DistinctBy(column => column.Words.WithoutNumbers).Count() == 1 && best.DistinctBy(column => column.Words.Numbers).Count() == best.Count;
+            return numbered ? best.MinBy(column => column.Words.Numbers).Name : null;
+        }
+
+        void Take(string field, string? column, SuggestionReason reason, string? word = null)
+        {
+            if (column is null || found.ContainsKey(field))
             {
                 return;
             }
@@ -78,18 +98,5 @@ public static class MappingSuggester
             found.Add(field, new Suggestion(field, column, reason, word));
             free.RemoveAll(candidate => candidate.Name == column);
         }
-    }
-
-    /// <summary>EK* fits "EK netto" and not "Projektpreis"; *preis with the star in front fits "Listenpreis".</summary>
-    private static bool Fits(string word, ColumnName column)
-    {
-        if (!word.Contains('*', StringComparison.Ordinal))
-        {
-            var exact = ColumnName.Of(word).Plain;
-            return exact.Length > 0 && exact == column.Plain;
-        }
-
-        var parts = word.Split('*').Select((part, place) => (Name: ColumnName.Of(part), Anywhere: place == 1 && word[0] == '*')).Where(part => part.Name.Plain.Length > 0).ToList();
-        return parts.Count > 0 && parts.TrueForAll(part => column.Has(part.Name, part.Anywhere));
     }
 }

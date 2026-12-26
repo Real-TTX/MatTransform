@@ -128,7 +128,7 @@ public sealed class SourceTable : IDisposable
         _mostCells = longLines * 2 <= RowCount ? usualCells : int.MaxValue;
         Start = show;
         UsualNumbers = kind is FileKind.Json or FileKind.Xml ? NumberStyle.English : NumberStyle.German;
-        (Columns, _places) = Name(scouts, noHeader: HeaderRow == 0 && reader.Names is null, FileStyle.Vote([], scouts.Select(scout => scout.Style), UsualNumbers));
+        (Columns, _places) = Name(scouts, noHeader: HeaderRow == 0 && reader.Names is null, UsualNumbers);
     }
 
     public FileKind Kind { get; }
@@ -237,8 +237,9 @@ public sealed class SourceTable : IDisposable
 
     private static bool IsLong(RawRow row, int most) => row.Cells.Length > most && row.Cells.Skip(most).Any(cell => !cell.IsBlank);
 
-    private static (IReadOnlyList<SourceColumn> Columns, int[] Places) Name(List<ColumnScout> scouts, bool noHeader, FileStyle file)
+    private static (IReadOnlyList<SourceColumn> Columns, int[] Places) Name(List<ColumnScout> scouts, bool noHeader, NumberStyle usual)
     {
+        var file = FileStyle.Vote([], unused: [.. scouts.Where(scout => !scout.HoldsCodes).Select(scout => scout.Style)], texts: [], usual);
         var columns = new List<SourceColumn>();
         var places = new List<int>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
