@@ -172,11 +172,11 @@ internal sealed class ExcelFileReader : RawReader
         {
             return read();
         }
-        catch (InvalidPasswordException e)
+        catch (Exception e) when (e is InvalidPasswordException || (e is InvalidOperationException or NotSupportedException && e.Message.Contains("ncrypt", StringComparison.Ordinal))) // also kinds of encryption the reader does not know
         {
             throw new ReadException(ReadProblem.PasswordProtected, inner: e);
         }
-        catch (Exception e) when (e is ExcelReaderException or InvalidDataException or System.Xml.XmlException or FormatException or IndexOutOfRangeException or ArgumentException or NullReferenceException or EndOfStreamException or KeyNotFoundException)
+        catch (Exception e) when (e is ExcelReaderException or InvalidDataException or System.Xml.XmlException or FormatException or IndexOutOfRangeException or ArgumentException or NullReferenceException or EndOfStreamException or KeyNotFoundException or InvalidOperationException or NotSupportedException)
         {
             throw new ReadException(ReadProblem.Damaged, e.Message, e);
         }
