@@ -3,8 +3,8 @@
 Price lists and article lists arrive in every shape: CSV with a semicolon, Excel with three title rows, JSON, XML, prices as `1.249,00 €` or `1,249.00`.
 MatTransform turns them into your own fields, cleans and checks the values, and writes CSV, JSON or XML the way your shop or till wants it. One of the Mat apps, for your own server.
 
-> **State:** in development. The calculation core `MatTransform.Engine` is here and tested. The web app can be installed and has accounts, but does not take in price lists yet: the workbench, stored
-> profiles and automatic deliveries come next.
+> **State:** in development. The calculation core `MatTransform.Engine` is here and tested. The web app can be installed, people can be invited and get one of four roles, but it does not take in price
+> lists yet: the workbench, stored profiles and automatic deliveries come next.
 
 ## Run
 
@@ -20,10 +20,18 @@ Open http://localhost:7130 and register: the first account is the administrator.
 | `TimeZone` | the clock of the pages, `Europe/Berlin` when it is not set |
 | `MATTRANSFORM_ADMIN_PASSWORD` | makes the administrator at the first start, at least 10 characters |
 | `MATTRANSFORM_ADMIN_EMAIL` | the address of that administrator, `admin@mattransform.local` when it is not set |
+| `MAT_PUBLIC_URL` | how people open the app, like `https://prices.example.com`; links in mails begin with it |
+| `MATSMTP_HOST`, `MATSMTP_PORT` | the mail server; the port is `2025` when it is not set |
+| `MATSMTP_FROM` | the address the mails come from, needed with `MATSMTP_HOST` |
+| `MATSMTP_USERNAME`, `MATSMTP_PASSWORD` | the sign-in there, when it needs one |
+| `MATSMTP_TLS` | `none`, `starttls` or `tls`; when it is not set, mails travel encrypted if the server offers it |
 | `MATTRANSFORM_TRUSTED_PROXIES` | addresses or networks of the reverse proxy, separated by commas, like `172.18.0.2` or `172.18.0.0/16`; nobody when it is not set |
 
 Behind a reverse proxy set `MATTRANSFORM_TRUSTED_PROXIES`, and let the proxy send `X-Forwarded-For` and `X-Forwarded-Proto`. Without it everybody seems to come from the address of the proxy: they
 share one limit for wrong passwords, and the cookies do not know of HTTPS. Name nothing but the proxy: whoever comes from an address in this list is believed about where a request comes from.
+
+Address and mail server can also be entered in the app, under Settings. What a variable says counts more and is only shown there. Without a mail server everything works too: an invitation or a new password is
+then a link that an administrator hands over.
 
 Back up both volumes: `db-data` (the database) and `web-data` (keys and files). An older version does not start
 with the database of a newer one, so make a backup before an update.
@@ -84,7 +92,7 @@ ConnectionStrings__Default="Host=localhost;Port=5432;Database=mattransform;Usern
 MATTRANSFORM_TEST_DB="Host=localhost;Port=5432;Username=postgres;Password=…" dotnet test MatTransform.slnx
 ```
 
-The app makes its database and brings it up to date at the start. Without `MATTRANSFORM_TEST_DB` the tests that need a database are skipped. `tests/e2e/flow.js` walks through the app in a headless browser, see the
+The app makes its database and brings it up to date at the start. With `Mail__Folder=mails` every mail becomes a file in that folder and nothing is sent. Without `MATTRANSFORM_TEST_DB` the tests that need a database are skipped. `tests/e2e/flow.js` walks through the app in a headless browser, see the
 head of the file. `docker compose -f docker-compose.dev.yml up -d --build` starts the image of this folder on port 7131.
 
 | Folder | What |

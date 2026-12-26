@@ -21,6 +21,13 @@ services:
       # TimeZone: "Europe/Berlin"            # the clock of the pages
       # MATTRANSFORM_ADMIN_PASSWORD: ""      # makes the administrator at the first start, then nobody can register
       # MATTRANSFORM_ADMIN_EMAIL: ""         # the address of that administrator, otherwise admin@mattransform.local
+      # MAT_PUBLIC_URL: ""                   # how people open it, like https://prices.example.com; links in mails begin with it
+      # MATSMTP_HOST: ""                     # the mail server; without it an administrator connects one in the settings
+      # MATSMTP_PORT: ""                     # 2025 when it is not set
+      # MATSMTP_FROM: ""                     # the address mails come from, needed with MATSMTP_HOST
+      # MATSMTP_USERNAME: ""
+      # MATSMTP_PASSWORD: ""
+      # MATSMTP_TLS: ""                      # none, starttls or tls; otherwise encrypted when the server offers it
       # MATTRANSFORM_TRUSTED_PROXIES: ""     # needed behind a reverse proxy: its address, 10.253.130.1 for one on this machine
     depends_on:
       db:

@@ -16,7 +16,8 @@ dotnet tool restore; dotnet ef migrations add <Name> -p src/MatTransform.Infrast
 ```
 
 - `MATTRANSFORM_TEST_DB` is the connection string of an administrator of a PostgreSQL 17. Every test class gets a database of its own and drops it.
-- `tests/e2e/flow.js` walks through the running app on an **empty** database with Playwright's own headless shell, never with an installed browser. The variables stand in its head.
+- `tests/e2e/flow.js` walks through the running app on an **empty** database with Playwright's own headless shell, never with an installed browser. The variables stand in its head. It brings its own mail server
+  (`smtp.js`), so the app has to run on the same computer.
 - The app runs on port 7130, the one of `docker-compose.dev.yml` on 7131. Test account, only on test stacks: `admin@example.com` / `Start12345`.
 
 ## The app
@@ -24,19 +25,25 @@ dotnet tool restore; dotnet ef migrations add <Name> -p src/MatTransform.Infrast
 ```
 src/MatTransform.Core              models, rights, limits, texts; knows only the engine, no package
 src/MatTransform.Infrastructure    services and database, one folder per subject; AddMatTransform in DependencyInjection
-  Accounts/                        sign-in (SignInService, PasswordGate), sessions, own account, first administrator
+  Accounts/                        sign-in (SignInService, PasswordGate), second factor, forgotten password, sessions, own account, first administrator
+  People/ Settings/                the others and their invitations; address, fixed variables, Vault (what is stored encrypted)
+  Jobs/ Mail/ Log/ Housekeeping/   the queue, mails that go through it, the log, what is deleted by itself
   Data/ Migrations/                AppDbContext, DatabaseStarter (the start with its lock), AuditInterceptor (who changed what when)
 src/MatTransform.Web
-  Program.cs, Infrastructure/      start, middleware, access (PageAccess), session cookie, texts, base classes of the pages (PortalPage, PersonPage)
-  Pages/                           SignIn, Account, Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
+  Program.cs, Infrastructure/      start, middleware, access (PageAccess), session cookie, texts, base classes of the pages (PortalPage, SignInPage, PersonPage)
+  Pages/                           SignIn, Account, Settings (_LayoutSettings with the tabs), Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
 lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0; scripts/update-matui.sh refreshes it, never edit it
 ```
 
 - **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
-- **Access:** every page carries exactly one of `[OpenToAll]`, `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into the `tour` of `flow.js`.
+- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`).
 - **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form. Somebody else was faster: `ConflictException`.
 - **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a
   stranger's wrong password changes neither its audit columns nor its version. A code of a second factor has counts of its own.
+- **Jobs:** what may fail or take long is a `Job`, written in the same transaction as what caused it. A runner leases it for two minutes and renews the lease; when a process dies, the next one takes the job over.
+  A handler may therefore run twice and has to bear it. A mail keeps its message id.
+- **Links in mails** begin with `MAT_PUBLIC_URL` or the address saved under System, never with one from the request. In the database lies only the hash of a token.
+- **Log:** every change of a service writes a `LogAction` with its values in the same transaction; the sentence is made when somebody reads it, in their language (`Texts/log.json`). No secrets in it.
 - **Forms** belong to whoever opened them: `FormOwner` writes the account into the token, and a page left open does not change the account of somebody who signed in since.
 - **Texts:** `Texts/*.json`, German and English for every key, none unused. One short sentence that says what to do, plus the button. No paragraphs that explain. Nothing on a page that does not work yet.
 - **UI:** components of MatUi first; own classes start with `tf-` (`wwwroot/css/mattransform.css`), colours only from its tokens. No inline script or style, the content policy forbids them. A form with an `action` needs
