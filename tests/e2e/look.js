@@ -20,6 +20,15 @@ function inspect(lang) {
       return e.contains(there) || e.closest('label')?.contains(there);
     });
   };
+  /** Whether a frame around it hides its end. Only a table and a row of tabs may be pushed sideways. */
+  const leaves = e => {
+    const right = e.getBoundingClientRect().right;
+    for (let at = e.parentElement; at && !at.matches('.mat-table-wrap,.mat-tabs,[role=tablist]'); at = at.parentElement) {
+      const frame = at.getBoundingClientRect();
+      if (frame.width > 2 && getComputedStyle(at).overflowX !== 'visible' && right > frame.right + 1) return true; // a smaller one is only for screen readers
+    }
+    return false;
+  };
   // the menu stands still and the page scrolls beside it, so its width counts, not only that of the document
   for (const e of document.querySelectorAll('html, .mat-main')) {
     if (e.scrollWidth > e.clientWidth + 1) found.push(`${e.scrollWidth} px wide where ${e.clientWidth} fit: ${e.tagName.toLowerCase()}`);
@@ -56,8 +65,7 @@ function inspect(lang) {
     if (!text || done.has(e) || e.closest('script,style,svg,option,[hidden],[aria-hidden=true],.mat-skip,.mat-sr-only,.is-placeholder') || !seen(e)) continue;
     done.add(e);
     const style = getComputedStyle(e);
-    // a name in the menu may end in dots: the whole one stands in the menu behind it
-    if (e.scrollWidth > e.clientWidth + 1 && style.overflowX === 'hidden' && style.display !== 'inline' && !e.matches('.mat-user__name')) found.push(`cut off: ${label(e)}`);
+    if ((e.scrollWidth > e.clientWidth + 1 && style.overflowX === 'hidden' && style.display !== 'inline') || leaves(e)) found.push(`cut off: ${label(e)}`);
     if (e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.mat-table-wrap,.mat-tabs,[role=tablist]')) found.push(`runs out of the window: ${label(e)}`);
     if (/^[A-Z][A-Za-z]+\.[A-Z][A-Za-z.]+$/.test(text)) found.push(`the key of a text: ${text}`);
     const back = behind(e);

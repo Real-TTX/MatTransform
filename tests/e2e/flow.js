@@ -1,4 +1,4 @@
-// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out another device. Then it opens every page in German and
+// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, sends what cannot be taken. Then it opens every page in German and
 // English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
 //
 //   MATTRANSFORM_URL     the running app, with an EMPTY database (default http://localhost:7130)
@@ -15,6 +15,7 @@ const HOME = (process.env.MATTRANSFORM_URL || 'http://localhost:7130').replace(/
 const SHOTS = process.env.MATTRANSFORM_SHOTS;
 const ADMIN = { name: 'Ada Admin', email: 'Admin@example.com', password: 'Start12345' };
 const OTHER_PASSWORD = 'Another-1-Password';
+const LONG = { name: 'Dr. Bernadette-Charlotte von Beispielhausen-Musterfeld', email: 'bernadette-charlotte.von-beispielhausen-musterfeld@a-rather-long-company-name.example.com' };
 const SCREENS = {
   1440: { viewport: { width: 1440, height: 900 } },
   820: { viewport: { width: 820, height: 1180 }, hasTouch: true },
@@ -46,6 +47,9 @@ async function open(context) {
 const at = page => new URL(page.url()).pathname;
 const press = (page, selector) => Promise.all([page.waitForNavigation(), page.locator(selector).first().click()]);
 const save = page => press(page, 'form.mat-form button[type=submit].mat-btn--primary');
+const text = page => page.locator('main').innerText();
+const told = async (page, words) => await page.locator('.mat-toast', { hasText: words }).count() === 1;
+const focused = page => page.evaluate(() => document.activeElement.id || document.activeElement.className);
 
 /** A picture of the whole page. The page scrolls inside of its frame, so the window grows for a moment, which would close an open menu. */
 async function shoot(page, name, whole = true) {
@@ -112,13 +116,13 @@ async function walk(browser) {
   await page.locator('form.mat-form button[type=submit]').click();
   check(await page.locator('.mat-field.is-invalid').count() === 3, 'an empty form is not sent and marks its three fields');
   await fill(page, '/register', { Name: ADMIN.name, Email: ADMIN.email, Password: 'short' });
-  check((await page.locator('main').innerText()).includes('Mindestens 10 Zeichen'), 'a short password is refused at its field');
+  check((await text(page)).includes('Mindestens 10 Zeichen'), 'a short password is refused at its field');
   await shoot(page, 'register-mistake-de-1440-light');
   await page.fill('[name=Password]', ADMIN.password);
   await save(page);
   check(at(page) === '/', 'the first person registers and stands on the start page');
   await page.goto(HOME + '/account');
-  check((await page.locator('main').innerText()).includes('Verwalter'), 'the first person is the administrator');
+  check((await text(page)).includes('Verwalter'), 'the first person is the administrator');
 
   await page.click('.mat-user');
   await press(page, '#user-menu form button');
@@ -128,7 +132,7 @@ async function walk(browser) {
   await tour(browser, [['login', '/login'], ['error-404', '/nothing', 404]]);
 
   await signIn(page, ADMIN.email, 'not the password');
-  check((await page.locator('main').innerText()).includes('E-Mail oder Passwort falsch.'), 'a wrong password is told in one sentence');
+  check((await text(page)).includes('E-Mail oder Passwort falsch.'), 'a wrong password is told in one sentence');
   await shoot(page, 'login-mistake-de-1440-light');
   await page.goto(HOME + '/login?returnUrl=%2Fabout');
   await page.fill('[name=Email]', ADMIN.email.toUpperCase());
@@ -139,9 +143,15 @@ async function walk(browser) {
   check(at(page) === '/about', 'the address in other case signs in, and back to where it started');
 
   await account(browser, page);
+  const other = await browser.newContext({ ...SCREENS[390], locale: LOCALES.de }); // so that there is something to sign out in the list of devices
+  await signIn(await open(other), 'ada@example.com', OTHER_PASSWORD);
   await tour(browser, [['start', '/'], ['account', '/account'], ['email', '/account/email'], ['password', '/account/password'], ['sessions', '/account/sessions'], ['about', '/about'],
     ['error-404-signed-in', '/nothing', 404]], await computer.storageState());
   await phone(browser, await computer.storageState());
+  await everybodyElse(browser, page);
+  await other.close();
+  await longName(browser, page);
+  await refusals(page);
   await offline(page);
   await computer.close();
 }
@@ -161,14 +171,19 @@ async function account(browser, page) {
   await page.fill('[name=Name]', 'Ada Beispiel');
   await pick(page, 'Language', 'English');
   await save(page);
-  check(await page.locator('.mat-toast', { hasText: 'Saved.' }).count() === 1 && (await page.locator('h1').innerText()) === 'My account', 'name and language are saved, and the page speaks English');
+  check(await told(page, 'Saved.') && (await page.locator('h1').innerText()) === 'My account', 'name and language are saved, and the page speaks English');
   await speak(page, 'de');
 
+  await page.focus('.mat-tab');
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => /inset/.test(getComputedStyle(document.activeElement).boxShadow)) && (await focused(page)).startsWith('mat-tab'), 'the ring around a tab lies inside and is not cut off');
+  await page.goto(HOME + '/account/email');
+  check(await focused(page) === 'Email', 'the cursor stands in the new address');
   await fill(page, '/account/email', { Email: 'ada@example.com', Password: 'wrong' });
-  check((await page.locator('main').innerText()).includes('Das Passwort stimmt nicht.'), 'another address needs the password');
+  check((await text(page)).includes('Das Passwort stimmt nicht.') && await focused(page) === 'Password', 'another address needs the password, and the cursor stands there');
   await page.fill('[name=Password]', ADMIN.password);
   await save(page);
-  check(at(page) === '/account' && (await page.locator('main').innerText()).includes('ada@example.com'), 'the address is changed');
+  check(at(page) === '/account' && (await text(page)).includes('ada@example.com'), 'the address is changed');
 
   const second = await browser.newContext({ ...SCREENS[390], locale: LOCALES.de });
   const other = await open(second);
@@ -180,7 +195,7 @@ async function account(browser, page) {
   await shoot(other, 'sessions-two-de-390-light');
   await press(page, 'tbody form button');
   await other.goto(HOME + '/');
-  check(await page.locator('tbody tr').count() === 1 && at(other) === '/login', 'the other device is signed out');
+  check(await page.locator('tbody tr').count() === 1 && at(other) === '/login' && await told(page, 'ist abgemeldet.'), 'the other device is signed out, and the page says which one');
 
   await signIn(other, 'ada@example.com', ADMIN.password);
   await fill(page, '/account/password', { Old: ADMIN.password, Password: OTHER_PASSWORD });
@@ -192,6 +207,56 @@ async function account(browser, page) {
   await other.click('.mat-user');
   await press(other, '#user-menu form button');
   await second.close();
+}
+
+/** Signs out every other device at once, after a question. */
+async function everybodyElse(browser, page) {
+  await speak(page, 'de');
+  await page.goto(HOME + '/account/sessions');
+  await page.click('form.mat-actions button');
+  await page.locator('.mat-dialog', { hasText: 'Alle anderen Geräte abmelden?' }).waitFor();
+  await page.waitForTimeout(300); // it fades in
+  await shoot(page, 'sessions-question-de-1440-light', false);
+  await press(page, '.mat-dialog .mat-btn--primary');
+  check(await page.locator('tbody tr').count() === 1 && await told(page, 'Alle anderen Geräte sind abgemeldet.'), 'after a question all other devices are signed out');
+  check((await focused(page)).includes('mat-table-wrap'), 'and one goes on in the list');
+}
+
+/** Somebody with a long name and a long address: both can be read in the menu. */
+async function longName(browser, page) {
+  await fill(page, '/account', { Name: LONG.name });
+  await fill(page, '/account/email', { Email: LONG.email, Password: OTHER_PASSWORD });
+  for (const width of [1440, 390]) {
+    const context = await browser.newContext({ ...SCREENS[width], locale: LOCALES.de, storageState: await page.context().storageState(), reducedMotion: 'reduce' });
+    const own = await open(context);
+    await own.goto(HOME + '/');
+    if (width === 390) await own.click('[data-nav-toggle]');
+    await own.click('.mat-user');
+    await own.waitForTimeout(300);
+    // no finger gets to what lies behind the open menu
+    for (const words of (await own.evaluate(inspect, 'de')).filter(words => !words.startsWith('too small'))) problems.push(`the menu with a long name, ${width}: ${words}`);
+    await shoot(own, `user-menu-long-de-${width}-light`, false);
+    check((await own.locator('h1').innerText()).endsWith(', Bernadette-Charlotte'), `the greeting leaves out the title, ${width}`);
+    await context.close();
+  }
+}
+
+/** What the app cannot take ends on a page from where one gets on. */
+async function refusals(page) {
+  page.expectsErrors = true;
+  for (const [name, words, spoil] of [
+    ['error-400', 'Das hat nicht geklappt', () => { document.querySelector('main [name=__RequestVerificationToken]').value = 'old'; }],
+    ['error-413', 'Das ist zu groß', () => { const field = document.querySelector('[name=Name]'); field.removeAttribute('maxlength'); field.value = 'x'.repeat(5e6); }],
+  ]) {
+    await page.goto(HOME + '/account');
+    await page.evaluate(spoil);
+    await save(page);
+    check((await text(page)).includes(words), `${name}: "${words}"`);
+    await shoot(page, `${name}-de-1440-light`);
+    await press(page, 'main .mat-btn--primary');
+    check(at(page) === '/account' && (await page.locator('h1').innerText()) === 'Mein Konto', 'and the button opens the page again');
+  }
+  page.expectsErrors = false;
 }
 
 /** The menu on a phone, which lies behind a button there. */
@@ -218,7 +283,7 @@ async function offline(page) {
   page.expectsErrors = true;
   await page.context().setOffline(true);
   await page.goto(HOME + '/about');
-  check((await page.locator('main').innerText()).includes('Keine Verbindung zu MatTransform.'), 'without a network the offline page opens');
+  check((await text(page)).includes('Keine Verbindung zu MatTransform.'), 'without a network the offline page opens');
   await shoot(page, 'offline-de-1440-light');
   await Promise.all([page.waitForNavigation(), page.context().setOffline(false)]);
   check((await page.locator('h1').innerText()) === 'Über MatTransform', 'and the page comes back with the network');
