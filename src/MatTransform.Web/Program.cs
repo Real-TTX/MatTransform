@@ -37,6 +37,7 @@ app.UseRouting();
 app.UseMiddleware<SessionMiddleware>();
 app.UseMiddleware<LanguageMiddleware>();
 app.UseRateLimiter();
+app.UseMiddleware<TooLarge>();
 app.MapGet(Health.Path, Health.AnswerAsync);
 app.MapRazorPages();
 await app.RunAsync();

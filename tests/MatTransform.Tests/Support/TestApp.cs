@@ -60,6 +60,9 @@ public class TestApp(TestDatabases databases) : IAsyncLifetime
         }
     }
 
+    /// <summary>Takes the database away while the app is running.</summary>
+    internal Task LoseDatabaseAsync() => TestDatabases.DropAsync(_connection!);
+
     /// <summary>Runs something with the services of one request.</summary>
     internal async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> work)
     {
@@ -93,10 +96,10 @@ public class TestApp(TestDatabases databases) : IAsyncLifetime
     }
 
     /// <summary>A browser in which this person is signed in already.</summary>
-    internal async Task<Browser> BrowserAsync(Person person)
+    internal async Task<Browser> BrowserAsync(Person person, string userAgent = "test")
     {
         var browser = Browser();
-        browser.SetCookie(SessionCookie.Name, await WithAsync(sp => sp.GetRequiredService<SignInService>().SignInAsync(person.Email, Password, false, new ClientInfo(null, "test"))) ?? throw new InvalidOperationException("The sign-in failed."));
+        browser.SetCookie(SessionCookie.Name, await WithAsync(sp => sp.GetRequiredService<SignInService>().SignInAsync(person.Email, Password, false, new ClientInfo(null, userAgent))) ?? throw new InvalidOperationException("The sign-in failed."));
         return browser;
     }
 }

@@ -46,6 +46,16 @@ public sealed class FrameTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [DbFact]
+    public async Task A_page_that_failed_can_be_opened_again_without_sending_anything()
+    {
+        using var browser = await app.BrowserAsync(await app.AddPersonAsync("Failed"));
+        var answer = await browser.PostAsync("/account/sessions?x=1&handler=End", ("id", "1"));
+        Assert.Equal(HttpStatusCode.BadRequest, answer.Status);
+        Assert.Contains("href=\"/account/sessions?x=1\"", answer.Html, StringComparison.Ordinal);
+        Assert.Contains("Noch einmal öffnen", answer.Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
     public async Task The_language_is_that_of_the_browser_until_somebody_chooses()
     {
         await app.AddPersonAsync("Speaker");
@@ -78,4 +88,21 @@ public sealed class FrameTests(TestApp app) : IClassFixture<TestApp>
     [InlineData(18, "Home.Evening")]
     [InlineData(23, "Home.Evening")]
     public void The_greeting_fits_the_time_of_day(int hour, string key) => Assert.Equal(key, IndexModel.GreetingAt(hour));
+}
+
+/// <summary>What is left when the database goes away.</summary>
+[Collection(DatabaseCollection.Name)]
+public sealed class OutageTests(TestApp app) : IClassFixture<TestApp>
+{
+    [DbFact]
+    public async Task Without_its_database_the_app_still_answers_and_offers_the_same_page_again()
+    {
+        await app.LoseDatabaseAsync();
+        using var browser = app.Browser();
+        var answer = await browser.GetAsync("/login?returnUrl=%2Fabout");
+        Assert.Equal(HttpStatusCode.InternalServerError, answer.Status);
+        Assert.Contains("Da ist etwas schiefgegangen", answer.Text, StringComparison.Ordinal);
+        Assert.Contains("href=\"/login?returnUrl=%2Fabout\"", answer.Html, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await browser.GetAsync(Health.Path)).Status);
+    }
 }

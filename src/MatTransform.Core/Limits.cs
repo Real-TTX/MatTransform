@@ -13,6 +13,9 @@ public static class Limits
     /// <summary>The largest request, apart from pages that take files.</summary>
     public const long Request = 1024 * 1024;
 
+    /// <summary>What is too large is still received up to here, so that the browser gets to see the answer.</summary>
+    public const long Dropped = 64 * 1024 * 1024;
+
     /// <summary>The most values in one form; a word list of 5,000 pairs needs so many.</summary>
     public const int FormValues = 20_000;
 

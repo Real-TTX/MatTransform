@@ -1,8 +1,9 @@
 using System.Globalization;
 using MatTransform.Web.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace MatTransform.Web.Pages;
 
@@ -15,22 +16,36 @@ public sealed class ErrorModel : PortalPage
 
     public int Code { get; private set; } = 500;
 
+    /// <summary>The page that failed, to open it once more. Loading this one anew would only send the same form again.</summary>
+    public string? Again { get; private set; }
+
     public void OnGet() => Show();
 
     public void OnPost() => Show();
 
     private void Show()
     {
-        // read by hand: the binding gives up as soon as the form of the request cannot be read, and that is what one that is too large ends with
+        // read by hand: the binding gives up as soon as the form of the request cannot be read
         Code = int.TryParse(Request.Query["code"], NumberStyles.None, CultureInfo.InvariantCulture, out var known) && Known.Contains(known) ? known : 500;
-        if (Code == 400 && Request.ContentLength > HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>()?.MaxRequestBodySize)
-        {
-            Response.StatusCode = Code = StatusCodes.Status413PayloadTooLarge;
-        }
-
-        if (HttpContext.Features.Get<IStatusCodeReExecuteFeature>() is null && HttpContext.Features.Get<IExceptionHandlerFeature>() is null)
+        var refused = HttpContext.Features.Get<IStatusCodeReExecuteFeature>();
+        var failed = HttpContext.Features.Get<IExceptionHandlerPathFeature>();
+        if (refused is null && failed is null)
         {
             Response.StatusCode = Code = StatusCodes.Status404NotFound; // somebody opened the page by hand
         }
+
+        if (Code is not (StatusCodes.Status403Forbidden or StatusCodes.Status404NotFound))
+        {
+            var page = refused is null ? failed?.Path + Request.QueryString : refused.OriginalPath + new QueryString(refused.OriginalQueryString);
+            Again = Url.IsLocalUrl(page) ? WithoutHandler(page) : null;
+        }
+    }
+
+    /// <summary>The name of an action is only for sending.</summary>
+    private static string WithoutHandler(string address)
+    {
+        var parts = address.Split('?', 2);
+        var kept = QueryHelpers.ParseQuery(parts.ElementAtOrDefault(1)).Where(value => !value.Key.Equals("handler", StringComparison.OrdinalIgnoreCase));
+        return parts[0] + new QueryBuilder(kept).ToQueryString();
     }
 }

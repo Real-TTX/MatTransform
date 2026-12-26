@@ -1,5 +1,6 @@
 using System.Globalization;
 using MatTransform.Infrastructure.Accounts;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace MatTransform.Web.Infrastructure;
 
@@ -63,4 +64,31 @@ public sealed class LanguageMiddleware(RequestDelegate next, SessionCookie cooki
     private static string? OfBrowser(HttpRequest request) => request.GetTypedHeaders().AcceptLanguage
         .OrderByDescending(x => x.Quality ?? 1).Select(x => x.Value.ToString().Split('-')[0])
         .FirstOrDefault(code => Languages.All.Contains(code, StringComparer.OrdinalIgnoreCase));
+}
+
+/// <summary>
+/// Refuses a request that is larger than the page takes. A browser shows an answer only when it could send everything, so what is not wanted is read and dropped, up to a
+/// limit.
+/// </summary>
+public sealed class TooLarge(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var limit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (limit is not { MaxRequestBodySize: { } most } || context.Request.ContentLength is not { } length || length <= most)
+        {
+            await next(context);
+            return;
+        }
+
+        if (length <= Limits.Dropped)
+        {
+            limit.MaxRequestBodySize = Limits.Dropped;
+            await context.Request.Body.CopyToAsync(Stream.Null, context.RequestAborted);
+        }
+
+        (context.Request.Body, context.Request.ContentLength) = (Stream.Null, 0); // the page with the error is opened with the same request
+        context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+    }
 }
