@@ -3,17 +3,46 @@
 Turns lists from suppliers (CSV, Excel, JSON, XML) into fields the user defines and writes them as CSV, JSON or XML. **This repository is public**: no names of customers, suppliers or
 private projects, neither in code nor in tests, examples or commit messages. The names in the tests are invented.
 
-Code, comments, commit messages and docs are English. What a person reads in the app will be German (with "du"); the engine therefore returns codes (`ProblemCode`, `ReadProblem`,
+Code, comments, commit messages and docs are English. What a person reads in the app is German (with "du") or English; the engine therefore returns codes (`ProblemCode`, `ReadProblem`,
 `OutputProblem`) and never sentences.
 
 ## Commands
 
 ```powershell
 dotnet build MatTransform.slnx     # 0 warnings, warnings are errors
-dotnet test MatTransform.slnx      # under a second, no database, no network
+dotnet test tests/MatTransform.Engine.Tests      # under a second, no database, no network
+dotnet test tests/MatTransform.Tests             # the app; with MATTRANSFORM_TEST_DB, else everything with a database is skipped
+dotnet tool restore; dotnet ef migrations add <Name> -p src/MatTransform.Infrastructure -s src/MatTransform.Infrastructure
 ```
 
-## Layout
+- `MATTRANSFORM_TEST_DB` is the connection string of an administrator of a PostgreSQL 17. Every test class gets a database of its own and drops it.
+- `tests/e2e/flow.js` walks through the running app on an **empty** database with Playwright's own headless shell, never with an installed browser. The variables stand in its head.
+- The app runs on port 7130, the one of `docker-compose.dev.yml` on 7131. Test account, only on test stacks: `admin@example.com` / `Start12345`.
+
+## The app
+
+```
+src/MatTransform.Core              models, rights, limits, texts; knows only the engine, no package
+src/MatTransform.Infrastructure    services and database, one folder per subject; AddMatTransform in DependencyInjection
+  Accounts/                        sign-in (SignInService, PasswordGate), sessions, own account, first administrator
+  Data/ Migrations/                AppDbContext, DatabaseStarter (the start with its lock), AuditInterceptor (who changed what when)
+src/MatTransform.Web
+  Program.cs, Infrastructure/      start, middleware, access (PageAccess), session cookie, texts, base classes of the pages (PortalPage, PersonPage)
+  Pages/                           SignIn, Account, Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
+lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0; scripts/update-matui.sh refreshes it, never edit it
+```
+
+- **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
+- **Access:** every page carries exactly one of `[OpenToAll]`, `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into the `tour` of `flow.js`.
+- **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form. Somebody else was faster: `ConflictException`.
+- **Passwords** are only compared in `PasswordGate`: it locks the row, counts, and lets wait. A code of a second factor has counts of its own.
+- **Texts:** `Texts/*.json`, German and English for every key, none unused. One short sentence that says what to do, plus the button. No paragraphs that explain. Nothing on a page that does not work yet.
+- **UI:** components of MatUi first; own classes start with `tf-` (`wwwroot/css/mattransform.css`), colours only from its tokens. No inline script or style, the content policy forbids them. A form with an `action` needs
+  `asp-antiforgery="true"`. A list never edits in place. One main button per page.
+- **Database:** one migration per change of the model. A migration that has been released is never changed. Commits of a transaction take `CancellationToken.None`.
+- No file above 400 lines.
+
+## The engine
 
 `src/MatTransform.Engine`: no web, no database, one package (ExcelDataReader).
 
@@ -28,7 +57,7 @@ dotnet test MatTransform.slnx      # under a second, no database, no network
 - `Running/`: `Transformation` runs the profile, `RuleRun` takes one row through the rules, `RunReport` counts, `FieldConverter` is the last step of every field.
 - `Writing/`: `Output` and its formats, `OutputWriter` is the way in.
 
-## Rules
+Rules of the engine:
 
 - A value that does not fit is a problem with a code, never a guess and never an exception. Exceptions are for a file that cannot be read at all and for an output that cannot work.
 - Nothing disappears silently: whatever leaves a row, a column or a character out can be counted or is named.
