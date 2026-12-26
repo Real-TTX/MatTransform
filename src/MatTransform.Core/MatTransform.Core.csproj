@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Models and rules. Knows the engine and nothing else: no package, no database, no web. -->
+
+  <ItemGroup>
+    <ProjectReference Include="../MatTransform.Engine/MatTransform.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

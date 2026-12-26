@@ -1,5 +1,9 @@
 <Solution>
+  <Folder Name="/lib/">
+    <Project Path="lib/MatUi/MatUi.csproj" />
+  </Folder>
   <Folder Name="/src/">
+    <Project Path="src/MatTransform.Core/MatTransform.Core.csproj" />
     <Project Path="src/MatTransform.Engine/MatTransform.Engine.csproj" />
   </Folder>
   <Folder Name="/tests/">
