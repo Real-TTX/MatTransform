@@ -21,7 +21,7 @@ public static partial class FileKinds
         var ending = Path.GetExtension(fileName).ToLowerInvariant();
         if (start.StartsWith(Zip))
         {
-            return IsWorkbook(stream) ? FileKind.Excel : throw new ReadException(ReadProblem.UnknownKind, "ZIP");
+            return ZipHolds(stream) is { } other ? throw new ReadException(ReadProblem.UnknownKind, other.Length > 0 ? other : null) : FileKind.Excel;
         }
 
         // the oldest XLS files have no envelope and start with the record 9; some programs still write them
@@ -31,7 +31,12 @@ public static partial class FileKinds
         }
 
         var encoding = TextDecoding.Examine(stream).Encoding;
-        if (start.StartsWith("%PDF"u8) || (encoding is TextEncoding.Utf8 or TextEncoding.Windows1252 && start.Contains((byte)0)))
+        if (start.StartsWith("%PDF"u8))
+        {
+            throw new ReadException(ReadProblem.UnknownKind, "PDF");
+        }
+
+        if (encoding is TextEncoding.Utf8 or TextEncoding.Windows1252 && start.Contains((byte)0))
         {
             throw new ReadException(ReadProblem.UnknownKind);
         }
@@ -79,19 +84,22 @@ public static partial class FileKinds
         return end.TrimEnd().EndsWith($"</{first.Groups[1].Value}>", StringComparison.Ordinal);
     }
 
-    /// <summary>A workbook of Excel is a ZIP file, but so is one of LibreOffice, and a zipped CSV too.</summary>
-    private static bool IsWorkbook(Stream stream)
+    /// <summary>A workbook of Excel is a ZIP file, but so is one of LibreOffice, a letter of Word, and a zipped CSV too.</summary>
+    /// <returns>What it is instead of a workbook of Excel, empty when that has no name here. Nothing for a workbook.</returns>
+    private static string? ZipHolds(Stream stream)
     {
         try
         {
             stream.Position = 0;
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
-            return zip.Entries.Any(entry => entry.FullName.EndsWith("workbook.xml", StringComparison.OrdinalIgnoreCase) || entry.FullName.EndsWith("workbook.bin", StringComparison.OrdinalIgnoreCase));
+            return zip.Entries.Any(entry => entry.FullName.EndsWith("workbook.xml", StringComparison.OrdinalIgnoreCase) || entry.FullName.EndsWith("workbook.bin", StringComparison.OrdinalIgnoreCase)) ? null
+                : zip.GetEntry("mimetype") is not null && zip.GetEntry("content.xml") is not null ? "OpenDocument"
+                : zip.GetEntry("[Content_Types].xml") is not null ? ""
+                : "ZIP";
         }
         catch (InvalidDataException)
         {
-            // damaged; reading it will say so
-            return true;
+            return null; // damaged; reading it will say so
         }
     }
 

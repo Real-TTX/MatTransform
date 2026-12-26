@@ -163,18 +163,31 @@ public sealed class HeaderTests
         Assert.Equal(2, Make.Xml("<l><a><t><![CDATA[<html><body>Text</body></html>]]></t></a><a><t>x</t></a></l>").RowCount);
     }
 
-    [Fact]
-    public void A_zip_without_a_workbook_is_not_called_damaged()
+    [Theory]
+    [InlineData("ZIP", "list.csv")]
+    [InlineData("OpenDocument", "mimetype", "content.xml")]
+    [InlineData(null, "[Content_Types].xml", "word/document.xml")]
+    public void A_zip_without_a_workbook_is_not_called_damaged(string? kind, params string[] parts)
     {
         using var stream = new MemoryStream();
         using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
         {
-            using var writer = new StreamWriter(zip.CreateEntry("content.xml").Open());
-            writer.Write("<a/>");
+            foreach (var part in parts)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(part).Open());
+                writer.Write("<a/>");
+            }
         }
 
         var error = Assert.Throws<ReadException>(() => Make.File(stream.ToArray(), "list.ods"));
-        Assert.Equal((ReadProblem.UnknownKind, "ZIP"), (error.Problem, error.Detail));
+        Assert.Equal((ReadProblem.UnknownKind, kind), (error.Problem, error.Detail));
+    }
+
+    [Fact]
+    public void A_damaged_file_says_from_which_line_on()
+    {
+        Assert.Equal(3, Assert.Throws<ReadException>(() => Make.File("[\n{\"nr\": 1},\n{\"nr\": ]"u8.ToArray(), "list.json")).Line);
+        Assert.Equal(3, Assert.Throws<ReadException>(() => Make.File("<l>\n<a><nr>1</nr></a>\n<a><nr>2</a></l>"u8.ToArray(), "list.xml")).Line);
     }
 
     [Fact]

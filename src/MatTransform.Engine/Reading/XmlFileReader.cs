@@ -214,7 +214,7 @@ internal sealed partial class XmlFileReader : RawReader
         }
         catch (XmlException e)
         {
-            throw new ReadException(ReadProblem.Damaged, e.LineNumber > 0 ? $"line {e.LineNumber + _linesInFront}" : e.Message, e);
+            throw new ReadException(ReadProblem.Damaged, e.LineNumber > 0 ? $"line {e.LineNumber + _linesInFront}" : e.Message, e) { Line = e.LineNumber > 0 ? e.LineNumber + _linesInFront : null };
         }
     }
 

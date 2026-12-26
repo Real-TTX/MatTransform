@@ -71,7 +71,7 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         }
         catch (JsonException e)
         {
-            throw new ReadException(ReadProblem.Damaged, e.LineNumber is { } line ? $"line {line + 1}" : e.Message, e);
+            throw new ReadException(ReadProblem.Damaged, e.LineNumber is { } line ? $"line {line + 1}" : e.Message, e) { Line = e.LineNumber + 1 };
         }
     }
 
