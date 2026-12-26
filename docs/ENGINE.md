@@ -126,6 +126,9 @@ What a profile speaks of and the file or the library does not have is named in `
 a value to compare with, are in `IdleRules`, and shared steps that speak of another column in `IdleSteps`. A rule for rows without its column does nothing, a field with a missing saved rule
 is an error in every row.
 
+Profiles, targets and outputs are stored as JSON through `Profile.Json`. The names in it may come back in any order. A part that has to be there and is missing is a `JsonException`, so
+half a step never runs.
+
 ## Writing
 
 Settings that cannot work are an `OutputException` before the first byte: a field that is listed and gone, the same technical name twice in JSON or XML, a date pattern with letters that mean

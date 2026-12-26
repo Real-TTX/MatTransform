@@ -94,8 +94,8 @@ public sealed record RoundTo(int Places) : NumberStep
     }
 }
 
-/// <summary>A smaller number becomes the minimum, a bigger one the maximum.</summary>
-public sealed record KeepBetween(decimal? Minimum, decimal? Maximum) : NumberStep
+/// <summary>A smaller number becomes the minimum, a bigger one the maximum. Null for no limit on that side.</summary>
+public sealed record KeepBetween(decimal? Minimum = null, decimal? Maximum = null) : NumberStep
 {
     private protected override Outcome Change(decimal number, StepContext context) => Value.Of(number < Minimum ? Minimum.Value : number > Maximum ? Maximum.Value : number);
 }
