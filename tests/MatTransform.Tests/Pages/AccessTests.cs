@@ -4,6 +4,7 @@ using MatTransform.Core.Rights;
 using MatTransform.Tests.Structure;
 using MatTransform.Tests.Support;
 using MatTransform.Web.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Tests.Pages;
 
@@ -65,6 +66,26 @@ public sealed class AccessTests(TestApp app) : IClassFixture<TestApp>
                 {
                     wrong.Add($"{address} for {who}: {(int)answer.Status} instead of {status}");
                 }
+            }
+        }
+
+        Repository.Clean(wrong);
+    }
+
+    [DbFact]
+    public async Task Between_the_password_and_the_code_only_what_is_open_to_everybody_opens()
+    {
+        var person = await app.AddPersonAsync("Half", AppRole.Administrator);
+        await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.TwoFactorAt, DateTime.UtcNow)));
+        using var browser = await app.BrowserAsync(person);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/login/code")).Status);
+        var wrong = new List<string>();
+        foreach (var page in Built.Pages.Where(page => !page.Model.IsDefined(typeof(OpenToAllAttribute), true) && page.Address != "/login/code"))
+        {
+            var answer = await browser.GetAsync(Real(page.Address, person.Id));
+            if (answer.Location?.StartsWith("/login/code", StringComparison.Ordinal) != true)
+            {
+                wrong.Add($"{page.Address}: {answer.Status} {answer.Location}");
             }
         }
 

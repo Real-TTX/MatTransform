@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.RegularExpressions;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Tests.Support;
@@ -9,15 +8,15 @@ using Microsoft.Extensions.DependencyInjection;
 namespace MatTransform.Tests.Pages;
 
 [Collection(DatabaseCollection.Name)]
-public sealed partial class SecondFactorPageTests(TestApp app) : IClassFixture<TestApp>
+public sealed class SecondFactorPageTests(TestApp app) : IClassFixture<TestApp>
 {
-    private const string Page = "/account/two-factor";
+    private const string Page = SecondFactor.Page;
 
     [DbFact]
     public async Task It_is_set_up_with_the_app_and_the_recovery_codes_are_shown_once()
     {
         using var browser = await app.BrowserAsync(await app.AddPersonAsync("Setup"));
-        var (key, codes) = await TurnOnAsync(browser);
+        var (key, codes) = await SecondFactor.TurnOnAsync(app, browser);
         Assert.Equal(10, codes.Count);
         Assert.Matches("^[A-Z2-7]{32}$", key);
         var page = await browser.GetAsync(Page);
@@ -26,7 +25,7 @@ public sealed partial class SecondFactorPageTests(TestApp app) : IClassFixture<T
         Assert.DoesNotContain("data:image", (await browser.GetAsync(Page + "?setup=true")).Html, StringComparison.Ordinal); // the key is never shown again
 
         await browser.PressAsync(Page, "Neue Codes erstellen");
-        var renewed = Codes(await browser.GetAsync(Page));
+        var renewed = SecondFactor.CodesOn(await browser.GetAsync(Page));
         Assert.Empty(renewed.Intersect(codes));
 
         Assert.Equal(Page, (await browser.PostAsync(Page + "?handler=TurnOff", await browser.TokenAsync(Page))).Location);
@@ -50,7 +49,7 @@ public sealed partial class SecondFactorPageTests(TestApp app) : IClassFixture<T
     {
         var person = await app.AddPersonAsync("Between", AppRole.Administrator);
         using var first = await app.BrowserAsync(person);
-        var (key, codes) = await TurnOnAsync(first);
+        var (key, codes) = await SecondFactor.TurnOnAsync(app, first);
 
         using var browser = app.Browser();
         Assert.Equal("/about", (await browser.FillAsync("/login?returnUrl=%2Fabout", ("Email", person.Email), ("Password", TestApp.Password), ("Persistent", "true"))).Location);
@@ -63,7 +62,7 @@ public sealed partial class SecondFactorPageTests(TestApp app) : IClassFixture<T
         var half = browser.Cookie(SessionCookie.Name)!;
         Assert.Contains("Der Code stimmt nicht.", (await browser.FillAsync(page, ("Code", "000000"))).Text, StringComparison.Ordinal);
         app.Clock.Move(TimeSpan.FromSeconds(30));
-        var answer = await browser.FillAsync(page, ("Code", CodeOf(key)));
+        var answer = await browser.FillAsync(page, ("Code", SecondFactor.CodeOf(app, key)));
         Assert.Equal("/about", answer.Location);
         Assert.Contains("max-age", answer.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith(SessionCookie.Name, StringComparison.Ordinal)), StringComparison.OrdinalIgnoreCase); // still what was ticked before
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/about")).Status);
@@ -85,7 +84,7 @@ public sealed partial class SecondFactorPageTests(TestApp app) : IClassFixture<T
     {
         var person = await app.AddPersonAsync("Back");
         using var first = await app.BrowserAsync(person);
-        await TurnOnAsync(first);
+        await SecondFactor.TurnOnAsync(app, first);
         using var browser = app.Browser();
         await browser.FillAsync("/login", ("Email", person.Email), ("Password", TestApp.Password));
         var half = browser.Cookie(SessionCookie.Name)!;
@@ -93,26 +92,4 @@ public sealed partial class SecondFactorPageTests(TestApp app) : IClassFixture<T
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/")).Status);
         Assert.Null(await app.WithAsync(sp => sp.GetRequiredService<SessionService>().FindHalfAsync(half)));
     }
-
-    /// <summary>Sets it up the way a person does, with the key that stands on the page.</summary>
-    private async Task<(string Key, IReadOnlyList<string> Codes)> TurnOnAsync(Browser browser)
-    {
-        Assert.Equal(Page + "?setup=true", (await browser.PressAsync(Page, "Einrichten")).Location);
-        var setup = await browser.GetAsync(Page + "?setup=true");
-        Assert.Contains("src=\"data:image/png;base64,", setup.Html, StringComparison.Ordinal);
-        var key = Key().Match(setup.Html).Groups[1].Value;
-        Assert.Contains("Der Code stimmt nicht.", (await browser.FillAsync(Page + "?setup=true", ("Code", "000000"))).Text, StringComparison.Ordinal);
-        Assert.Equal(Page, (await browser.FillAsync(Page + "?setup=true", ("Code", CodeOf(key)))).Location);
-        return (key, Codes(await browser.GetAsync(Page)));
-    }
-
-    private string CodeOf(string key) => Totp.CodeAt(key, Totp.StepOf(app.Clock.GetUtcNow().UtcDateTime));
-
-    private static IReadOnlyList<string> Codes(Answer page) => [.. Code().Matches(page.Html).Select(match => match.Groups[1].Value)];
-
-    [GeneratedRegex("data-copy=\"([A-Z2-7]{32})\"")]
-    private static partial Regex Key();
-
-    [GeneratedRegex("<li><code>([^<]+)</code></li>")]
-    private static partial Regex Code();
 }
