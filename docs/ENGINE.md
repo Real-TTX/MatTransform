@@ -47,7 +47,7 @@ counts, then one with numbers of its own, then the one with the most values.
 An object that occurs only once is an article like any other and is in `Lists` as well.
 
 The choice depends on what is in the file, and the next one may hold less. So a profile for JSON and XML should keep the list it was made with in `Reading.List`: when that one is missing,
-the file is refused with `ListMissing` and nothing else goes out in its place.
+the file is refused with `ListMissing` and nothing else goes out in its place. The lists the file has instead stand in `ReadException.Lists`, also when the chosen one is `TooWide`.
 
 **JSON.** Nested values stay as text. A name that occurs twice in one object gives two columns, `price` and `price_2`.
 

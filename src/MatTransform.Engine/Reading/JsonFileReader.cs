@@ -36,7 +36,7 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         }
         else if (options.List is not null && !lists.Exists(node => node.Repeats && node.Path == List))
         {
-            throw new ReadException(ReadProblem.ListMissing, options.List);
+            throw new ReadException(ReadProblem.ListMissing, options.List) { Lists = Lists };
         }
     }
 

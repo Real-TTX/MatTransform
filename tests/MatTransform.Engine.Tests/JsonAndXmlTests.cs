@@ -44,6 +44,17 @@ public sealed class JsonAndXmlTests
     }
 
     [Fact]
+    public void A_missing_list_names_the_ones_there_are()
+    {
+        var chosen = new ReadOptions { List = "shop/items" };
+        var json = Assert.Throws<ReadException>(() => Make.Json("""{ "articles": [ { "sku": "A1" }, { "sku": "A2" } ], "stores": [ { "id": 1 } ] }""", chosen));
+        Assert.Equal([("articles", 2), ("stores", 1)], json.Lists.Select(list => (list.Id, list.Rows)));
+        var xml = Assert.Throws<ReadException>(() => Make.Xml("<shop><article><nr>1</nr></article><article><nr>2</nr></article></shop>", chosen));
+        Assert.Equal([("shop/article", 2)], xml.Lists.Select(list => (list.Id, list.Rows)));
+        Assert.Empty(Assert.Throws<ReadException>(() => Make.Json("[")).Lists);
+    }
+
+    [Fact]
     public void Broken_json_names_the_line()
     {
         var error = Assert.Throws<ReadException>(() => Make.Json("[\n{ \"a\": 1 },\n{ \"a\": }\n]"));
@@ -248,7 +259,9 @@ public sealed class JsonAndXmlTests
         Assert.Equal(("shop/category/item", 20_001), (table.List, table.RowCount));
 
         // the categories as rows are too wide, and that is not the fault of the file
-        Assert.Equal(ReadProblem.TooWide, Assert.Throws<ReadException>(() => Make.Xml($"<shop><category>{items}</category></shop>", new ReadOptions { List = "shop/category" })).Problem);
+        var tooWide = Assert.Throws<ReadException>(() => Make.Xml($"<shop><category>{items}</category></shop>", new ReadOptions { List = "shop/category" }));
+        Assert.Equal(ReadProblem.TooWide, tooWide.Problem);
+        Assert.Contains(tooWide.Lists, list => list.Id == "shop/category/item");
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
     }
 

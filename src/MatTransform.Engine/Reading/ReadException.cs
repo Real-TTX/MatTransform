@@ -29,4 +29,7 @@ public sealed class ReadException(ReadProblem problem, string? detail = null, Ex
     public ReadProblem Problem { get; } = problem;
 
     public string? Detail { get; } = detail;
+
+    /// <summary>The lists there are instead, for <see cref="ReadProblem.ListMissing"/> and <see cref="ReadProblem.TooWide"/>. Empty for the other problems.</summary>
+    public IReadOnlyList<SourceList> Lists { get; init; } = [];
 }

@@ -270,7 +270,9 @@ public sealed class ExcelTests
     public void Another_sheet_can_be_chosen()
     {
         Assert.Equal(["B1|Locher"], Make.File(TwoSheets, "list.xlsx", new ReadOptions { List = "alt" }).Lines());
-        Assert.Equal(ReadProblem.ListMissing, Make.Fails(TwoSheets, "list.xlsx", new ReadOptions { List = "Januar" }));
+        var error = Assert.Throws<ReadException>(() => Make.File(TwoSheets, "list.xlsx", new ReadOptions { List = "Januar" }));
+        Assert.Equal(ReadProblem.ListMissing, error.Problem);
+        Assert.Equal(Make.File(TwoSheets, "list.xlsx").Lists, error.Lists);
     }
 
     [Fact]

@@ -47,7 +47,7 @@ internal sealed class ExcelFileReader : RawReader
 
         if (_sheet < 0)
         {
-            throw new ReadException(ReadProblem.ListMissing, options.List);
+            throw new ReadException(ReadProblem.ListMissing, options.List) { Lists = Lists };
         }
 
         List = sheets[_sheet].Name;

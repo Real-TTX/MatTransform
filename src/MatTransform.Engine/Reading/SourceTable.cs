@@ -109,7 +109,7 @@ public sealed class SourceTable : IDisposable
             {
                 if (raw.Cells.Length > MostColumns)
                 {
-                    throw new ReadException(ReadProblem.TooWide, reader.List);
+                    throw new ReadException(ReadProblem.TooWide, reader.List) { Lists = reader.Lists };
                 }
 
                 while (scouts.Count < raw.Cells.Length)
