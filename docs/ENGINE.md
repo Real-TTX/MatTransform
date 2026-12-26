@@ -128,6 +128,9 @@ What a profile speaks of and the file or the library does not have is named in `
 a value to compare with, are in `IdleRules`, and shared steps that speak of another column in `IdleSteps`. A rule for rows without its column does nothing, a field with a missing saved rule
 is an error in every row.
 
+`Transformation.Rows(rows)` takes some rows of the table as if they were the whole file, for a look at a part of it, and `Rows()` takes the file. With the same rows both give the same, and they
+may run in turns. `RunReport.RuleHit` hears of every hit of a rule with the number of the row.
+
 Profiles, targets and outputs are stored as JSON through `Profile.Json`. The names in it may come back in any order. A part that has to be there and is missing is a `JsonException`, so
 half a step never runs.
 

@@ -50,6 +50,9 @@ public sealed class RunReport
     public IReadOnlyList<Finding> Findings =>
         [.. _groups.Select(group => group.Value.ToFinding(group.Key)).OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows)];
 
+    /// <summary>Hears of every hit while the rows run: the number of the row, and the place of the rule. For whoever wants to show what a rule does and to which rows.</summary>
+    public Action<int, Stage, int>? RuleHit { get; set; }
+
     /// <summary>How many rows a rule has left out, changed or reported.</summary>
     /// <param name="rule">The place of the rule in its list.</param>
     public int HitsOf(Stage stage, int rule) => _hits.GetValueOrDefault((stage, rule));
@@ -65,7 +68,11 @@ public sealed class RunReport
 
     internal void CountDropped() => Dropped++;
 
-    internal void CountHit(Stage stage, int rule) => _hits[(stage, rule)] = HitsOf(stage, rule) + 1;
+    internal void CountHit(int row, Stage stage, int rule)
+    {
+        _hits[(stage, rule)] = HitsOf(stage, rule) + 1;
+        RuleHit?.Invoke(row, stage, rule);
+    }
 
     internal void Take(ResultRow row)
     {

@@ -8,18 +8,17 @@ namespace MatTransform.Engine.Running;
 /// <param name="Index">The place in the list of the profile.</param>
 /// <param name="Places">The columns or fields the rule speaks of.</param>
 /// <param name="Slot">The place in the memory of a run.</param>
-internal sealed record RulePlan(RowRule Rule, Stage Stage, int Index, int[] Places, int Slot)
-{
-    /// <summary>For every number the last row that has it. Only for rules that keep the last one.</summary>
-    public Dictionary<string, int> LastRows { get; } = new(StringComparer.Ordinal);
-}
+internal sealed record RulePlan(RowRule Rule, Stage Stage, int Index, int[] Places, int Slot);
 
 /// <summary>What the rules remember from row to row.</summary>
-internal sealed class RuleMemory(int rules)
+/// <param name="lastRows">For every rule that keeps the last one: the last row with each number. It is learned before the rows run.</param>
+internal sealed class RuleMemory(int rules, IReadOnlyDictionary<int, Dictionary<string, int>> lastRows)
 {
     private readonly HashSet<string>?[] _seen = new HashSet<string>?[rules];
 
     public Value[] Above { get; } = new Value[rules];
+
+    public Dictionary<string, int> LastRows(int slot) => lastRows[slot];
 
     public HashSet<string> Seen(int slot) => _seen[slot] ??= new HashSet<string>(StringComparer.Ordinal);
 }
@@ -49,14 +48,14 @@ internal sealed class RuleRun(
     {
         if (Counts(plan))
         {
-            plan.LastRows[Number(plan)] = row;
+            memory.LastRows(plan.Slot)[Number(plan)] = row;
         }
     }
 
     /// <summary>A row with an error does not go out, so it must not take the place of a good one with the same number, and two #N/A are not the same number.</summary>
     private bool Counts(RulePlan plan) => values[plan.Places[0]] is { IsBlank: false, Kind: not ValueKind.Error } && !problems.Exists(problem => problem.Problem.Blocks);
 
-    private bool Stays(RulePlan plan, Occurrence keep) => keep == Occurrence.First ? memory.Seen(plan.Slot).Add(Number(plan)) : plan.LastRows[Number(plan)] == row;
+    private bool Stays(RulePlan plan, Occurrence keep) => keep == Occurrence.First ? memory.Seen(plan.Slot).Add(Number(plan)) : memory.LastRows(plan.Slot)[Number(plan)] == row;
 
     private string Number(RulePlan plan) => values[plan.Places[0]].AsText().Trim();
 
@@ -188,7 +187,7 @@ internal sealed class RuleRun(
 
     private bool Hit(RulePlan plan, bool goesOn)
     {
-        report?.CountHit(plan.Stage, plan.Index);
+        report?.CountHit(row, plan.Stage, plan.Index);
         return goesOn;
     }
 

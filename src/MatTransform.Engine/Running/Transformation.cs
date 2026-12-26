@@ -22,7 +22,9 @@ public sealed class Transformation
     private readonly List<RulePlace> _idleRules = [];
     private readonly SortedSet<string> _idleSteps = new(StringComparer.Ordinal);
     private readonly TimeZoneInfo? _zone;
-    private bool _prepared;
+
+    /// <summary>What <see cref="LastRows"/> has found out about the file, so that it is asked only once.</summary>
+    private IReadOnlyDictionary<int, Dictionary<string, int>>? _lastRows;
 
     /// <exception cref="TimeZoneNotFoundException">The time zone of the profile does not exist.</exception>
     public Transformation(SourceTable table, IReadOnlyList<TargetField> fields, Profile profile, RuleLibrary? library = null)
@@ -65,12 +67,25 @@ public sealed class Transformation
 
     /// <summary>All rows that no rule has left out, those with an error among them: see <see cref="ResultRow.HeldBack"/>.</summary>
     /// <param name="report">Starts anew and is complete after the last row.</param>
-    public IEnumerable<ResultRow> Rows(RunReport? report = null)
+    public IEnumerable<ResultRow> Rows(RunReport? report = null) => Run(_table.Rows(), isWholeFile: true, report);
+
+    /// <summary>
+    /// The same with these rows as the file, for a look at a part of it. Several of these may run at the same time and in turns: they share nothing. Rules that compare rows know of
+    /// no others, so of three rows with one number the first or the last one of these stays.
+    /// </summary>
+    /// <param name="rows">Rows of the table this was made with. They are gone through once, and once more for every rule that keeps the last one of several.</param>
+    /// <param name="report">Starts anew and is complete after the last row.</param>
+    public IEnumerable<ResultRow> Rows(IEnumerable<SourceRow> rows, RunReport? report = null)
     {
-        Prepare();
+        ArgumentNullException.ThrowIfNull(rows);
+        return Run(rows, isWholeFile: false, report);
+    }
+
+    private IEnumerable<ResultRow> Run(IEnumerable<SourceRow> rows, bool isWholeFile, RunReport? report)
+    {
         report?.Reset();
-        var memory = NewMemory();
-        foreach (var row in _table.Rows())
+        var memory = NewMemory(isWholeFile ? _lastRows ??= LastRows(rows) : LastRows(rows));
+        foreach (var row in rows)
         {
             report?.CountRow();
             if (Run(row, memory, report, stopAt: null) is not { } result)
@@ -282,26 +297,23 @@ public sealed class Transformation
     }
 
     /// <summary>Which of several rows with the same number is the last one is only known after all rows were seen.</summary>
-    private void Prepare()
+    private Dictionary<int, Dictionary<string, int>> LastRows(IEnumerable<SourceRow> rows)
     {
-        if (_prepared)
-        {
-            return;
-        }
-
+        var found = new Dictionary<int, Dictionary<string, int>>();
         foreach (var plan in _rowRules.Concat(_resultRules).Where(plan => plan.Rule is DropRepeated { Keep: Occurrence.Last }))
         {
-            var memory = NewMemory();
-            foreach (var row in _table.Rows())
+            found.Add(plan.Slot, new Dictionary<string, int>(StringComparer.Ordinal));
+            var memory = NewMemory(found);
+            foreach (var row in rows)
             {
                 Run(row, memory, report: null, stopAt: plan);
             }
         }
 
-        _prepared = true;
+        return found;
     }
 
-    private RuleMemory NewMemory() => new(_rowRules.Count + _resultRules.Count);
+    private RuleMemory NewMemory(IReadOnlyDictionary<int, Dictionary<string, int>> lastRows) => new(_rowRules.Count + _resultRules.Count, lastRows);
 
     /// <summary>One row from the cells to the fields, null when a rule leaves it out.</summary>
     /// <param name="stopAt">Only to find out which row is the last one for this rule: the row ends there.</param>
