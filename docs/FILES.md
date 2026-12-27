@@ -87,8 +87,22 @@ A file that has gone out is never replaced by itself. When the profile has chang
 At the first start the database gets a number (`Setting.Installation`), and the same number stands in `/data/installation`. When the two differ the app does not start: with another database all files would look
 left over, and new deliveries would get the numbers of old ones. The log says what to do.
 
+A delivery whose files are gone from the disk stays in the list and says so; the original and the files are not offered then.
+
 A backup of the database that is older than the files fits, but does not know the youngest of them. They are not deleted: after a day, or when a new delivery gets the same number, a file moves to
 `/data/left/{number}-{time}` and stays there for 30 days. The log says how many moved. To bring one back, move its folder to `/data/files/{number / 1000}/{number}`.
+
+## How long a delivery stays
+
+Of each supplier the newest 50 finished deliveries stay with their files; the number can be chosen under Settings, Backup. `DeliveryClearer` deletes the others once an hour, 200 in one transaction, the rows first and
+the files after them, so a program that dies on the way leaves files without a row, and those are set aside as above. It never takes
+
+- a delivery that waits for somebody, or is being read or calculated,
+- the last two that the profile of the supplier has written: the next list is compared with the last one, and with the one before when the last one is taken away,
+- one whose newest result has not gone out,
+- one with which somebody is changing a profile at the moment.
+
+"The same file has gone out before" needs the fingerprint of the list and the day. Both stay in `PastList`, some 100 bytes for each list, until the profile is deleted. A list that nobody could read goes after 30 days.
 
 ## Files that are too much for the server
 
@@ -114,13 +128,13 @@ One stray cell at the far right makes every row of a sheet 16,384 cells wide. Ab
 
 ## How long Excel takes
 
-`MATTRANSFORM_SPEED=1 dotnet test tests/MatTransform.Tests -c Release --filter "FullyQualifiedName~Speed" --logger "console;verbosity=detailed"` measures it with made workbooks of 20 columns. On a developer's
-computer, with the heap limited to 512 MB:
+`MATTRANSFORM_SPEED=1 dotnet test tests/MatTransform.Tests -c Release --filter "FullyQualifiedName~.Speed." --logger "console;verbosity=detailed"` measures it with made workbooks of 20 columns. On a developer's
+computer that had other work to do as well, with the heap limited to 512 MB:
 
 | Rows | File | Opening | One more pass | The first ten rows | Memory of the process |
 |---|---|---|---|---|---|
 | 50,000 | 9 MB | 1.0 s | 0.6 s | 0.3 s | |
-| 200,000 | 36 MB | 6.3 s | 2.3 s | 0.9 s | 232 MB |
+| 200,000 | 36 MB | 5.1 s | 3.1 s | 1.1 s | 216 MB |
 
 A pass over 50,000 rows stays far below two seconds. So the rows of a workbook are read again from the file each time and are not kept in memory. Even the first ten rows cost something, because the list of texts
 is read before them.
@@ -131,16 +145,26 @@ The same command measures 200,000 rows with 20 columns into the three files of t
 
 | File | All three files | Memory of the process |
 |---|---|---|
-| CSV | 6.8 s | 342 MB |
-| XLSX | 9.9 s | 330 MB |
+| CSV | 9 s | 418 MB |
+| XLSX | 14 s | 418 MB |
+
+Three rules for rows (leave out, one row per number, report a price that is too high) make it 17 s and 25 s.
 
 The next list of a known supplier is judged before anything is written, which takes one more pass:
 
 | File | Read and recognised | Judged and all three files | Memory of the process |
 |---|---|---|---|
-| CSV | 0.4 s | 8.6 s | 418 MB |
-| XLSX | 3.3 s | 16.3 s | 343 MB |
+| CSV | 0.6 s | 13 s | 426 MB |
+| XLSX | 4.0 s | 25 s | 327 MB |
 
 The articles that are kept for the comparison with the next list take 57 KB of the database for such a list. They are never more than about 1,000, however long the list is.
 
-A busy disk adds to it: every file is on the disk for good before the delivery says that it is done.
+A busy disk adds to it: every file is on the disk for good before the delivery says that it is done. With all processors busy the times have doubled.
+
+## How long the night takes
+
+| | Time | Memory of the process |
+|---|---|---|
+| Backup of 300 profiles with 20 versions each, 28 MB | 4 s, once 12 s on a busy computer | 450 MB |
+| Looking at it and restoring it into an empty installation | 6 s | the same |
+| 5,000 deliveries of one supplier, until 50 are left | 4 s | 208 MB |

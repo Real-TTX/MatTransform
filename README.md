@@ -3,14 +3,22 @@
 Price lists and article lists arrive in every shape: CSV with a semicolon, Excel with three title rows, JSON, XML, prices as `1.249,00 €` or `1,249.00`.
 MatTransform turns them into your own fields, cleans and checks the values, and writes CSV, JSON or XML the way your shop or till wants it. One of the Mat apps, for your own server.
 
-> **State:** in development. The calculation core `MatTransform.Engine` is here and tested. The web app can be installed, people can be invited and get one of four roles, and targets with
-> their fields and files as well as saved rules can be built and tried out. Price lists arrive by hand and are read in the background. In the workbench
-> their columns become fields: with steps, a preview of every value and the errors of all rows. Rules leave rows out, one article per number for example, and an error
-> that can be solved comes with the button that solves it. The result is saved as a profile with versions and goes out as files to download, and the next list of the
-> supplier is recognised and goes out without a click, as long as it is like the last one: with half of the articles, other prices or a new kind of error it waits and says why. A column with a new
-> name is asked for once. Every version of a profile can be compared and restored. What does not work yet: lists that arrive by themselves, and sending the files on.
+![The start page: drop a price list, see what waits for you and what has gone out](docs/images/start.webp)
+
+- **Bring a list and name the supplier once.** MatTransform proposes which column is which field.
+- **See what happens.** Every value shows its way from the cell to the result. An error comes with the button that solves it.
+- **The next list goes out by itself**, as long as it is like the last one. With half of the articles, other prices or a new kind of error it waits and says why.
+- **Files the way you need them:** your own names, order, decimal sign and encoding, as CSV, JSON or XML, inside your own template if you like.
+- **Nothing gets lost.** Every version of a profile can be compared and restored, and every night there is a backup.
+- **For a team:** four roles, a second factor, a log of who did what. German and English, light and dark, on the computer and on the phone.
+
+| Columns become fields | What waits, and why |
+| --- | --- |
+| ![A column on its way into a field, with its steps and the values before and after](docs/images/workbench.webp) | ![A delivery that waits because half of the articles are missing](docs/images/check.webp) |
 
 ## Run
+
+You need Docker with Compose and nothing else. Put [`docker-compose.yml`](docker-compose.yml) into a folder of its own and start it there:
 
 ```
 docker compose up -d
@@ -39,8 +47,7 @@ An upload may be 200 MB large, so a proxy with a limit of its own has to let tha
 Address and mail server can also be entered in the app, under Settings. What a variable says counts more and is only shown there. Without a mail server everything works too: an invitation or a new password is
 then a link that an administrator hands over.
 
-Back up both volumes together: `db-data` (the database) and `web-data` (keys and price lists). The app does not start with files that belong to another database. An older version does not start
-with the database of a newer one, so make a backup before an update.
+Updates, backups of the whole machine, a reverse proxy and all limits: [docs/OPERATING.md](docs/OPERATING.md).
 
 ## What the engine does
 
