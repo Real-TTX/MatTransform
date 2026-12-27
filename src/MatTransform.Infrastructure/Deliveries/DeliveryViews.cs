@@ -82,6 +82,9 @@ public sealed record ProfileChoice(long Id, string FileName, FileKind Kind, int 
     /// <summary>What else is in the file; nothing when everything is read.</summary>
     public OtherLists? Others { get; init; }
 
+    /// <summary>It belongs to a supplier already, and somebody looks for another one.</summary>
+    public bool HasProfile { get; init; }
+
     /// <summary>The profiles that know most of the columns, when they know more than half of their own. Of several that are just as good the name of the file decides.</summary>
     public IReadOnlyList<ProfileMatch> Likely
     {

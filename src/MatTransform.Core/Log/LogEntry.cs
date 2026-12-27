@@ -90,6 +90,9 @@ public enum LogAction
     ProfileBegun,
     ProfileChosen,
     ProfileReleased,
+
+    /// <summary>The profile of a list was deleted.</summary>
+    ProfileGone,
     ProfileSaved,
     ProfileRecognised,
     ColumnMissing,

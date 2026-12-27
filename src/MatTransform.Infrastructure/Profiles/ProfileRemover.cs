@@ -61,7 +61,7 @@ public sealed class ProfileRemover(AppDbContext db, FileStore store, Counter cou
         foreach (var delivery in open)
         {
             (delivery.State, delivery.Reason, delivery.ProfileId, delivery.Supplier, delivery.RunId, delivery.Answers) = (DeliveryState.Choosing, null, null, null, delivery.WrittenRunId, []);
-            log.AddProfile(LogAction.ProfileReleased, actor, delivery.Id, id, profile.Name);
+            log.AddProfile(LogAction.ProfileGone, actor, delivery.Id, id, profile.Name);
         }
 
         foreach (var delivery in lists.Except(open))

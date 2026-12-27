@@ -72,26 +72,38 @@ public sealed class NewVersionTests(SampleApp app) : IClassFixture<SampleApp>
         var delivery = await app.CalculateAsync(person, wrong.Profile, "liste.csv");
         Assert.True((await app.DeliveriesAsync(service => service.GetAsync(person, delivery))).CanRelease);
         var draft = await app.ReopenAsync(person, delivery);
-        await ReleaseAsync(person, delivery);
-        await ReleaseAsync(person, delivery); // a second click
-        var free = await app.DeliveryAsync(delivery);
-        Assert.Equal((DeliveryState.Choosing, null, null, null), (free.State, free.ProfileId, free.Supplier, free.RunId));
-        Assert.False(await app.WithDbAsync(db => db.Runs.AnyAsync(x => x.DeliveryId == delivery)));
-        Assert.Null((await app.WithDbAsync(db => db.Drafts.SingleAsync(x => x.Id == draft))).DeliveryId); // the changes stay, without the list
-        Assert.Single((await app.LogAsync()).Where(line => line.DeliveryId == delivery), line => line.Action == LogAction.ProfileReleased);
+        var choice = await ChoicesAsync(person, delivery);
+        Assert.True(choice!.HasProfile);
+        Assert.DoesNotContain(choice.Profiles, one => one.Id == wrong.Profile);
+        Assert.Contains(choice.Profiles, one => one.Id == right.Profile);
+        await app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, wrong.Profile)); // nothing else was chosen
+        var same = await app.DeliveryAsync(delivery);
+        Assert.Equal((DeliveryState.Check, wrong.Profile), (same.State, same.ProfileId));
 
+        var useless = same.RunId;
         await app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, right.Profile));
+        await app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, right.Profile)); // a second click
+        var free = await app.DeliveryAsync(delivery);
+        Assert.Equal((DeliveryState.Calculating, right.Profile, "Falkner " + person.Id, null), (free.State, free.ProfileId, free.Supplier, free.RunId));
+        Assert.False(await app.WithDbAsync(db => db.Runs.AnyAsync(x => x.Id == useless)));
+        Assert.Null((await app.WithDbAsync(db => db.Drafts.SingleAsync(x => x.Id == draft))).DeliveryId); // the changes stay, without the list
+        var lines = (await app.LogAsync()).Where(line => line.DeliveryId == delivery).ToList();
+        Assert.Single(lines, line => line.Action == LogAction.ProfileReleased);
+        Assert.Equal(2, lines.Count(line => line.Action == LogAction.ProfileChosen)); // the wrong one and the right one
+        Assert.Null(await ChoicesAsync(person, delivery)); // not while it is being calculated
+        await Assert.ThrowsAsync<ConflictException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, wrong.Profile)));
         await app.WorkAsync("files");
         var run = (await app.ResultAsync(person, delivery)).Run!;
         await app.OrdersAsync(orders => orders.PutOutAsync(person, delivery, run.Id, Keys(run)));
-        await Assert.ThrowsAsync<ConflictException>(() => ReleaseAsync(person, delivery)); // not while it is being written
+        await Assert.ThrowsAsync<ConflictException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, wrong.Profile))); // not while it is being written
         await app.WorkAsync("files");
         var written = await app.DeliveryAsync(delivery);
-        await ReleaseAsync(person, delivery);
+        var begun = await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery, "Lindvogel " + person.Id, target)); // it is a new supplier after all
         free = await app.DeliveryAsync(delivery);
-        Assert.Equal((DeliveryState.Choosing, null, written.WrittenRunId, written.WrittenRunId), (free.State, free.ProfileId, free.RunId, free.WrittenRunId));
+        Assert.Equal((DeliveryState.Drafting, null, written.WrittenRunId, written.WrittenRunId), (free.State, free.ProfileId, free.RunId, free.WrittenRunId));
+        Assert.Equal(delivery, (await app.WithDbAsync(db => db.Drafts.SingleAsync(x => x.Id == begun))).DeliveryId);
         Assert.NotEmpty((await app.ResultAsync(person, delivery)).Files);
-        await Assert.ThrowsAsync<ForbiddenException>(async () => await ReleaseAsync(await app.AddPersonAsync("Looks" + person.Id), delivery));
+        await Assert.ThrowsAsync<ConflictException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, wrong.Profile)));
     }
 
     [DbFact]
@@ -129,7 +141,7 @@ public sealed class NewVersionTests(SampleApp app) : IClassFixture<SampleApp>
         await app.WorkAsync("files");
     }
 
-    private Task ReleaseAsync(Person person, long delivery) => app.WithAsync(sp => sp.GetRequiredService<OtherProfile>().ReleaseAsync(person, delivery));
+    private Task<ProfileChoice?> ChoicesAsync(Person person, long delivery) => app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().GetAsync(person, delivery));
 
     private async Task<(Person Person, string Target)> BeginAsync() =>
         (await app.AddPersonAsync("New" + Guid.NewGuid().ToString("N")[..8], AppRole.Editor), await app.TargetAsync(new CsvFormat()));

@@ -100,7 +100,8 @@ public sealed class PutOutTests(SampleApp app) : IClassFixture<SampleApp>
         var open = await app.ReadAsync(person, "offen.csv", Lists.Csv());
         Assert.Equal("Rule.ProfileMissing", (await Assert.ThrowsAsync<RuleException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, open.Id, 4711)))).Key);
         Assert.Equal("Rule.ProfileMissing", (await Assert.ThrowsAsync<RuleException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, open.Id, null)))).Key);
-        await Assert.ThrowsAsync<ConflictException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, saved.Profile)));
+        Assert.Equal("Rule.ProfileMissing", (await Assert.ThrowsAsync<RuleException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, 4711)))).Key);
+        Assert.Equal(saved.Profile, (await app.DeliveryAsync(delivery)).ProfileId); // it still belongs to the one it had
     }
 
     [DbFact]

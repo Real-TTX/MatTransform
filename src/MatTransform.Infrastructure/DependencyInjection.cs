@@ -87,6 +87,7 @@ public static class DependencyInjection
         services.AddScoped<ProfileRemover>();
         services.AddScoped<QuestionService>();
         services.AddScoped<Learning>();
+        services.AddScoped<Unlearning>();
         services.AddScoped<Recognition>();
         services.AddScoped<OrderService>();
         services.AddScoped<OtherProfile>();

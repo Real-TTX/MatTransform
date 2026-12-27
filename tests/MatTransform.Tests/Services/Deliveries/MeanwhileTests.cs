@@ -158,15 +158,12 @@ public sealed class MeanwhileTests(TestApp app) : IClassFixture<TestApp>
         var known = await Known.BeginAsync(app, AppRole.Editor, null, new Engine.Writing.CsvFormat(), new Engine.Writing.JsonFormat());
         var other = await known.ProfilesAsync(service => service.CopyAsync(known.Person, known.Profile));
         var second = await known.SendAsync();
-        await app.WithAsync(sp => sp.GetRequiredService<OtherProfile>().ReleaseAsync(known.Person, second.Id));
-        Assert.Equal((DeliveryState.Choosing, second.WrittenRunId), await StateAsync(second.Id));
         await app.OrdersAsync(orders => orders.ChooseAsync(known.Person, second.Id, other));
         await app.WorkAsync("files");
         Assert.Equal((DeliveryState.Check, second.WrittenRunId), await StateAsync(second.Id));
         await app.WithAsync(sp => sp.GetRequiredService<OtherProfile>().KeepWrittenAsync(known.Person, second.Id));
         Assert.Equal(known.Profile, (await app.DeliveryAsync(second.Id)).ProfileId); // it belongs to the supplier again whose files are there
 
-        await app.WithAsync(sp => sp.GetRequiredService<OtherProfile>().ReleaseAsync(known.Person, second.Id));
         await app.OrdersAsync(orders => orders.ChooseAsync(known.Person, second.Id, other));
         await app.WorkAsync("files");
         var run = await known.RunAsync(second.Id);

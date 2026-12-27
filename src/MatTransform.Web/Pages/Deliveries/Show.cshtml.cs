@@ -105,18 +105,6 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
         return Page();
     }
 
-    /// <summary>It was the wrong supplier: the list goes back to where one is chosen.</summary>
-    public async Task<IActionResult> OnPostReleaseAsync(long id)
-    {
-        if (await TryAsync(() => others.ReleaseAsync(Person, id, Ct)))
-        {
-            return Redirect($"/import/{id}");
-        }
-
-        await LoadAsync(id, all: false);
-        return Page();
-    }
-
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
         if (await TryAsync(() => deliveries.DeleteAsync(Person, id, Ct)))

@@ -15,10 +15,12 @@ internal static class LogSentence
         : TextCatalog.Get(language, "Log." + action, [.. values.Select((value, place) => Word(action, place, value, language))]) + LeftOut("Log.LeftOut", action, values, language);
 
     /// <summary>The same on the page of the delivery it is about, where nobody needs the name of the file.</summary>
-    public static string InHistory(LogAction action, IReadOnlyList<string> values, string language)
+    /// <param name="isAlone">No person has done it.</param>
+    public static string InHistory(LogAction action, IReadOnlyList<string> values, string language, bool isAlone = false)
     {
+        var name = action == LogAction.FilesWritten && isAlone ? "WrittenAlone" : action.ToString();
         var single = action is LogAction.FileRead or LogAction.Calculated or LogAction.FilesWritten && values[1] == "1" ? ".One" : "";
-        return TextCatalog.Get(language, $"History.{action}{single}", [.. values.Select((value, place) => Word(action, place, value, language))]) + LeftOut("History.LeftOut", action, values, language);
+        return TextCatalog.Get(language, $"History.{name}{single}", [.. values.Select((value, place) => Word(action, place, value, language))]) + LeftOut("History.LeftOut", action, values, language);
     }
 
     /// <summary>The rows that a rule has left out. Lines from before there were rules say nothing about them.</summary>

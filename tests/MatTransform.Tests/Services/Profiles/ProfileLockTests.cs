@@ -75,7 +75,8 @@ public sealed class ProfileLockTests(TestApp app) : IClassFixture<TestApp>
         var known = await Known.BeginAsync(app);
         await known.ChangeAsync(content => ProfileEdit.AddStep(content, "name", new PutInFront("Neu: "), out _));
         var lists = new List<long>();
-        for (var i = 0; i < 4; i++)
+        var other = await known.ProfilesAsync(service => service.CopyAsync(known.Person, known.Profile));
+        for (var i = 0; i < 6; i++)
         {
             lists.Add((await known.SendAsync(Known.List(known.Tag, heading: i % 2 == 0 ? "price" : "price net"))).Id);
         }
@@ -85,7 +86,8 @@ public sealed class ProfileLockTests(TestApp app) : IClassFixture<TestApp>
             TryAsync(() => app.WorkAsync("files")),
             TryAsync(async () => await known.VersionsAsync(async service => await service.RestoreAsync(known.Person, known.Profile, (round % 2) + 1, await known.VersionAsync()))),
             TryAsync(() => known.AnswerAsync(lists[1 + (round % 2 * 2)], new TypedAnswer("price", AnswerKind.Always, "price net"))),
-            TryAsync(() => app.WithAsync(sp => sp.GetRequiredService<OtherProfile>().ReleaseAsync(known.Person, lists[round % 4]))),
+            TryAsync(() => app.OrdersAsync(orders => orders.ChooseAsync(known.Person, lists[round % 4], other))),
+            TryAsync(() => app.DeliveriesAsync(service => service.DeleteAsync(known.Person, lists[4 + (round % 2)]))),
             TryAsync(() => app.OrdersAsync(orders => orders.ChooseAsync(known.Person, lists[round % 4], known.Profile))),
             TryAsync(() => known.PutOutAsync(lists[round % 4])),
             TryAsync(() => app.WithAsync(sp => sp.GetRequiredService<OtherProfile>().KeepWrittenAsync(known.Person, lists[round % 4]))),
@@ -93,7 +95,7 @@ public sealed class ProfileLockTests(TestApp app) : IClassFixture<TestApp>
         }));
         await app.WorkAsync("files");
         await app.WithAsync(sp => sp.GetRequiredService<ProfileRemover>().DeleteAsync(known.Person, known.Profile));
-        Assert.All(await app.WithDbAsync(db => db.Deliveries.AsNoTracking().Where(x => lists.Contains(x.Id)).ToListAsync()), delivery => Assert.True(delivery.State is DeliveryState.Choosing or DeliveryState.Done));
+        Assert.All(await app.WithDbAsync(db => db.Deliveries.AsNoTracking().Where(x => lists.Contains(x.Id)).ToListAsync()), delivery => Assert.True(delivery.State is DeliveryState.Choosing or DeliveryState.Done || delivery.ProfileId == other));
 
         static async Task TryAsync(Func<Task> work)
         {

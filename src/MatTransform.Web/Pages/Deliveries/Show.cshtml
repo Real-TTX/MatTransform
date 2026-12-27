@@ -187,7 +187,7 @@ else if (waits.Count > 0)
   }
   @if (Model.MayWork && one.CanRelease)
   {
-    <button type="submit" class="mat-btn mat-btn--secondary" id="release" formaction="@Model.Here?handler=Release">@UiHtml.Icon("refresh")<span>@T["Delivery.Release"]</span></button>
+    <a class="mat-btn mat-btn--secondary" id="release" href="/import/@one.Id">@UiHtml.Icon("refresh")<span>@T["Delivery.Release"]</span></a>
   }
   <a class="mat-btn mat-btn--secondary @(alone ? "" : "mat-btn--collapse")" href="@Model.Here/original" download aria-label="@T["Delivery.Original"]">@UiHtml.Icon("download")<span>@T["Delivery.Original"]</span></a>
   @if (Model.MayDelete)

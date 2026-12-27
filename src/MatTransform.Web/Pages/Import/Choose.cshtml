@@ -10,7 +10,10 @@
 <form class="mat-card tf-file" method="post" action="@Model.Here?handler=Discard" asp-antiforgery="true">
   <span class="mat-item__tile mat-item__tile--info" aria-hidden="true">@UiHtml.Icon("table")</span>
   <span class="tf-file__text"><a href="/deliveries/@Model.Choice.Id">@Model.Choice.FileName</a><span>@EngineText.Of(PageTexts.Language, Model.Choice.Kind), @T.Size(Model.Choice.Rows, Model.Choice.Columns)</span></span>
+  @if (!Model.Choice.HasProfile)
+  {
   <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" data-confirm-title="@T["Choose.Discard"]" data-confirm="@T["Delivery.Delete.Then"]" data-confirm-ok="@T["Choose.Discard.Ok"]" data-confirm-danger>@UiHtml.Icon("upload")<span>@T["Choose.OtherFile"]</span></button>
+  }
 </form>
 @if (Model.Choice.Others is { } others)
 {

@@ -16,7 +16,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MatTransform.Infrastructure.Deliveries;
 
 /// <summary>The files that arrive. They are read by a job, see <see cref="ReadHandler"/>.</summary>
-public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter log, FileStore store, OpenFiles open, Counter counter, OrderService orders, QuestionService questions, TimeProvider clock)
+public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter log, FileStore store, OpenFiles open, Counter counter, OrderService orders, QuestionService questions, Unlearning unlearning, TimeProvider clock)
 {
     private const int HistoryLines = 100;
 
@@ -140,7 +140,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         var lines = await db.Log.AsNoTracking().Where(x => x.DeliveryId == id).OrderByDescending(x => x.Id).Take(HistoryLines).ToListAsync(cancel);
         var draft = one.State == DeliveryState.Drafting ? (await DraftLines.OfAsync(db, [id], cancel)).GetValueOrDefault(id) : null;
         return new DeliveryView(one.Id, one.FileName, one.Size, one.State, one.Reason, one.Kind, one.Rows, one.ColumnCount, one.Found, one.CreateDate, one.PersonName, before,
-            [.. lines.Select(line => new HistoryLine(line.CreateDate, line.Level, LogSentence.InHistory(line.Action, line.Values, actor.Language), line.ActorName))], draft)
+            [.. lines.Select(line => new HistoryLine(line.CreateDate, line.Level, LogSentence.InHistory(line.Action, line.Values, actor.Language, isAlone: line.ActorName is null), line.ActorName))], draft)
         {
             Supplier = await db.Profiles.Where(profile => profile.Id == one.ProfileId).Select(profile => profile.Name).SingleOrDefaultAsync(cancel) ?? one.Supplier ?? draft?.Supplier,
             ProfileId = one.ProfileId,
@@ -203,6 +203,11 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
             await StillAllowed.DemandAsync(db, actor, Right.EditProfiles, cancel);
             counter.Forget(draft.Id);
             db.Drafts.Remove(draft);
+        }
+
+        if (await db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {delivery.ProfileId} for update""").SingleOrDefaultAsync(cancel) is { } profile)
+        {
+            await unlearning.ForgetAsync(actor, delivery, profile, isWrong: false, cancel);
         }
 
         open.Forget(id);

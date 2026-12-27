@@ -71,14 +71,14 @@ public sealed class PutOutSafetyTests(SampleApp app) : IClassFixture<SampleApp>
     public async Task Whoever_has_lost_the_right_decides_nothing_any_more()
     {
         var (person, target) = await BeginAsync(new CsvFormat());
-        var saved = await app.PutOutAsync(person, target, "Pellin " + person.Id);
+        var (saved, other) = (await app.PutOutAsync(person, target, "Pellin " + person.Id), await app.PutOutAsync(person, target, "Falkner " + person.Id));
         var delivery = await app.CalculateAsync(person, saved.Profile, "zwei.csv");
         var open = await app.ReadAsync(person, "drei.csv", Lists.Csv());
         var run = (await app.ResultAsync(person, delivery)).Run!;
         await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Role, AppRole.Viewer)));
         await Assert.ThrowsAsync<ForbiddenException>(() => app.OrdersAsync(orders => orders.PutOutAsync(person, delivery, run.Id, Keys(run))));
         await Assert.ThrowsAsync<ForbiddenException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, open.Id, saved.Profile)));
-        await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<OtherProfile>().ReleaseAsync(person, delivery)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, other.Profile)));
         Assert.Equal((DeliveryState.Check, DeliveryState.Choosing), ((await app.DeliveryAsync(delivery)).State, (await app.DeliveryAsync(open.Id)).State));
     }
 
