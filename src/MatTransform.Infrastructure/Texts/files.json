@@ -71,6 +71,7 @@
   "Check.NoOutput": { "de": "Das Profil hat keine Ausgabe.", "en": "The profile has no output." },
   "Check.OutputBroken": { "de": "Die Ausgabe „{0}“ geht so nicht: {1}", "en": "The output “{0}” does not work like this: {1}" },
   "Check.NoRowGood": { "de": "Keine Zeile ist fehlerfrei.", "en": "No row is free of errors." },
+  "Check.NoRowLeft": { "de": "Deine Regeln lassen alle Zeilen weg.", "en": "Your rules leave out every row." },
   "Check.FieldsGone": { "de": "Diese Felder gibt es nicht mehr: {0}.", "en": "These fields no longer exist: {0}." },
   "Check.FieldsGone.One": { "de": "Das Feld „{0}“ gibt es nicht mehr.", "en": "The field “{0}” no longer exists." },
   "Check.DamagedCharacters": { "de": "Unlesbare Zeichen in der Datei: {0}.", "en": "Unreadable characters in the file: {0}." },

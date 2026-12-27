@@ -32,6 +32,10 @@
           {
             <a class="mat-item__main" href="/workbench/@view.Draft.Id/reading" data-fetch><partial name="_Reason" model="hint" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></a>
           }
+          else if (hint.Code == CheckCode.NoRowLeft && left is [.., var last])
+          {
+            <a class="mat-item__main" href="/workbench/@view.Draft.Id/@last.Place" data-fetch><partial name="_Reason" model="hint" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></a>
+          }
           else
           {
             <div class="mat-item__main"><partial name="_Reason" model="hint" /></div>

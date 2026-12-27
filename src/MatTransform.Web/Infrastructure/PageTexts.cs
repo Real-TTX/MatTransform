@@ -20,6 +20,13 @@ public sealed class PageTexts
 
     public static string CountOf(int number, string key) => Get(number == 1 ? key + ".One" : key, UiHtml.Number(number));
 
+    /// <summary>What has become of the rows, like "42 Zeilen: 6 durch Regeln weggelassen, 2 mit Fehler".</summary>
+    public string Rows(int read, int dropped, int heldBack)
+    {
+        var parts = string.Join(", ", new[] { dropped > 0 ? Count(dropped, "Rows.LeftOut") : null, heldBack > 0 ? Count(heldBack, "Rows.Wrong") : null }.OfType<string>());
+        return parts.Length == 0 ? Count(read, "Deliveries.Rows") : $"{Count(read, "Deliveries.Rows")}: {parts}";
+    }
+
     /// <summary>How large a list is, like "8.211 Zeilen, 24 Spalten".</summary>
     public string Size(int? rows, int? columns) => $"{CountOf(rows ?? 0, "Deliveries.Rows")}, {CountOf(columns ?? 0, "Deliveries.Columns")}";
 

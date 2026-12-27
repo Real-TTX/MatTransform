@@ -1,3 +1,4 @@
+using MatTransform.Core.Bench;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Profiles;
 using MatTransform.Engine.Mapping;
@@ -20,7 +21,8 @@ public static class BlockedText
     }
 
     /// <summary>Where somebody begins to put it right.</summary>
-    public static string? PlaceOf(IEnumerable<CheckReason> reasons, RunInput input)
+    /// <param name="rules">What the rules have done.</param>
+    public static string? PlaceOf(IEnumerable<CheckReason> reasons, RunInput input, IReadOnlyList<RuleTally> rules)
     {
         ArgumentNullException.ThrowIfNull(reasons);
         ArgumentNullException.ThrowIfNull(input);
@@ -30,6 +32,7 @@ public static class BlockedText
             { Code: CheckCode.ListMissing or CheckCode.HeaderMissing or CheckCode.Unreadable } => WorkPlace.Reading,
             { Code: CheckCode.ColumnsMissing } missing when missing.Values.SelectMany(column => FieldsOf(input, column)).FirstOrDefault() is { } field => WorkPlace.Of(field.Id),
             { Code: CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.RuleFieldsGone or CheckCode.RuleIdle } => LacksOf(all, input) is [var first, ..] ? WorkPlace.Of(first.Place) : null,
+            { Code: CheckCode.NoRowLeft } => RowRuleLook.LeftOut(input, rules) is [.., var last] ? last.Place : null, // it has left nothing over
             _ => null,
         };
     }

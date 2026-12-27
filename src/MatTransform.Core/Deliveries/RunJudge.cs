@@ -46,6 +46,9 @@ public enum CheckCode
     ReplacedCharacters,
     AlwaysAsk,
     FirstTime,
+
+    /// <summary>The rules of the profile leave out every row, and none of them is wrong.</summary>
+    NoRowLeft,
 }
 
 /// <param name="Values">What goes into the places of the sentence.</param>
@@ -56,7 +59,7 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
 
     /// <summary>Nothing can go out before it is solved.</summary>
     public bool Blocks => Code is CheckCode.ListMissing or CheckCode.HeaderMissing or CheckCode.Unreadable or CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.RuleFieldsGone or CheckCode.RuleIdle
-        or CheckCode.NoOutput or CheckCode.OutputBroken or CheckCode.NoRowGood;
+        or CheckCode.NoOutput or CheckCode.OutputBroken or CheckCode.NoRowGood or CheckCode.NoRowLeft;
 
     /// <summary>Somebody should know it before the files go out. It stops nothing.</summary>
     public bool IsHint => Code is CheckCode.FieldsGone or CheckCode.OtherLists or CheckCode.DamagedCharacters or CheckCode.ReplacedCharacters;
@@ -123,6 +126,9 @@ public sealed record Examined(int Good, IReadOnlyList<string> MissingColumns, IR
     /// <summary>A rule or a step can do nothing where it stands.</summary>
     public bool IsIdle { get; init; }
 
+    /// <summary>The rules leave out every row.</summary>
+    public bool IsAllLeftOut { get; init; }
+
     /// <summary>What else is in the file; nothing when everything is read.</summary>
     public OtherLists? Lists { get; init; }
 
@@ -142,7 +148,7 @@ public static class RunJudge
         var reasons = Blocking(run).ToList();
         if (reasons.Count == 0 && run.Good == 0)
         {
-            reasons.Add(new CheckReason(CheckCode.NoRowGood));
+            reasons.Add(new CheckReason(run.IsAllLeftOut ? CheckCode.NoRowLeft : CheckCode.NoRowGood));
         }
 
         if (run.GoneFields.Count > 0)

@@ -55,7 +55,7 @@
       }
       @if (Model.MayOpen)
       {
-        <form class="mat-alert__actions" method="post" action="@Model.Here?handler=Open" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--primary mat-btn--sm" name="Place" value="@BlockedText.PlaceOf(stopped, run!.Input)">@UiHtml.Icon("edit")<span>@T["Rows.Fix"]</span></button></form>
+        <form class="mat-alert__actions" method="post" action="@Model.Here?handler=Open" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--primary mat-btn--sm" name="Place" value="@BlockedText.PlaceOf(stopped, run!.Input, run.Rules)">@UiHtml.Icon("edit")<span>@T["Rows.Fix"]</span></button></form>
       }
       else if (!Model.MayEdit)
       {
@@ -83,7 +83,7 @@ else if (one.State == DeliveryState.Check && run?.Reasons.FirstOrDefault(reason 
       <partial name="_Calculating" model="Model" />
       break;
     case DeliveryState.Check when run is not null:
-      @if (run.Read > 0 && (stopped.Count == 0 || run.Findings.Count > 0))
+      @if (run.Read > 0 && (stopped.Count == 0 || run.Findings.Count + run.Dropped > 0))
       {
         <partial name="_Hints" model="Model" />
       }

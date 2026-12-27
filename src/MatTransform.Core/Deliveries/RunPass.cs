@@ -20,6 +20,7 @@ public sealed class RunPass
     private readonly RuleHits _hits;
     private readonly List<ResultRow> _first = [];
     private readonly List<HeldRow> _held = [];
+    private readonly List<HeldRow> _left = [];
 
     /// <summary>The row that is being calculated, as it stands in the file: a rule may have changed the one in the result.</summary>
     private SourceRow? _original;
@@ -33,7 +34,7 @@ public sealed class RunPass
     {
         ArgumentNullException.ThrowIfNull(input);
         (_table, _input, _progress) = (table, input, progress);
-        (_run, _good, _hits, _rounds) = (input.On(table), new GoodRows(input.Fields), new RuleHits(Report), input.Rounds());
+        (_run, _good, _hits, _rounds) = (input.On(table), new GoodRows(input.Fields), new RuleHits(Report) { OnLeftOut = Leave }, input.Rounds());
     }
 
     public RunReport Report { get; } = new();
@@ -88,7 +89,15 @@ public sealed class RunPass
         run.Findings = _input.Relevant([.. _values.Of(Report), .. _good.WithoutPrice.Where(finding => !HasLostItsColumn(finding.Field!))]);
         run.Rules = _hits.Result(_input.Profile);
         run.Sample = ResultSample.Of(_input.Fields, _first);
-        run.Held = HeldRows.Of(Columns, _held);
+        run.Held = HeldRows.Of(Columns, _held, _left);
+    }
+
+    private void Leave(ResultRow row, RulePlace by, bool isFirst)
+    {
+        if (_left.Count < HeldRows.Most)
+        {
+            _left.Add(HeldRow.Of(_original!, by));
+        }
     }
 
     /// <summary>Then its column is what somebody has to hear of, and not that each article lacks a price.</summary>

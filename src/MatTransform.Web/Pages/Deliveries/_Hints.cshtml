@@ -8,16 +8,16 @@
   var findings = run.Findings.OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows).ToList();
   var shown = Model.ShowsAll ? findings : findings.Take(ShowModel.FirstHints).ToList();
   var fields = run.Input.Fields.ToDictionary(field => field.Id, field => (field.Name, IsFilled: run.Input.Profile.Fields.FirstOrDefault(mapping => mapping.FieldId == field.Id) is { } mapping && ProfileEdit.IsFilled(mapping)));
-  var hasRows = run.Held.Rows.Count > 0;
+  var hasRows = run.Held.Rows.Count > 0 || run.Held.Left is not null;
   var left = RowRuleLook.LeftOut(run.Input, run.Rules);
 }
 <section class="mat-card tf-lines">
-  <div class="mat-card__head"><h2 class="mat-card__title">@T["Bench.Hints"]</h2><p class="mat-card__sub">@T.Count(run.Read, "Deliveries.Rows")@(run.Dropped > 0 ? ", " + T.Count(run.Dropped, "Out.Dropped") : "")</p></div>
-  @if (reasons.Count + findings.Count == 0)
+  <div class="mat-card__head"><h2 class="mat-card__title">@T["Bench.Hints"]</h2><p class="mat-card__sub">@T.Rows(run.Read, run.Dropped, run.HeldBack)</p></div>
+  @if (reasons.Count + findings.Count == 0 && !run.IsBlocked)
   {
     <p class="tf-clear">@UiHtml.Icon("check-circle")<span>@T["Bench.Hints.None"]</span></p>
   }
-  else
+  else if (reasons.Count + findings.Count > 0)
   {
     <form method="post" action="@Model.Here?handler=Open" asp-antiforgery="true">
       <ul class="mat-itemlist tf-hints">

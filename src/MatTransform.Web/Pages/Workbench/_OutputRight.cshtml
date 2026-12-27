@@ -4,7 +4,7 @@
   var view = Model.View;
   var part = view.Output!;
   var (draft, saved, tally) = (view.Draft, view.Draft.Saved, view.Count.Tally);
-  var (good, heldBack) = (tally?.Good ?? 0, tally?.HeldBack ?? 0);
+  var good = tally?.Good ?? 0;
   var block = view.IsCounting || view.Failure is not null || draft.Delivery is null ? null : part.Block;
   var ready = view.Count.IsExact && view.IsOpen && block is null && good > 0;
   var isSame = saved is { Changes: 0 };
@@ -18,10 +18,10 @@
   <input type="hidden" name="Seen" value="@part.Seen" />
   @if (view.IsOpen)
   {
-    <p class="tf-big @(view.IsCounting ? "is-old" : "")"><strong>@(tally is null ? "…" : articles)</strong><span>@(tally is null ? T["Bench.Opening"] : heldBack == 0 ? T[good == 1 ? "Out.Ready.One" : "Out.Ready"] : T[good == 1 ? "Out.ReadyBut.One" : "Out.ReadyBut", T.Count(heldBack, "Out.StayOut")])</span></p>
-    @if (tally is { Dropped: > 0 and var dropped })
+    <p class="tf-big @(view.IsCounting ? "is-old" : "")"><strong>@(tally is null ? "…" : articles)</strong><span>@(tally is null ? T["Bench.Opening"] : T[good == 1 ? "Out.Ready.One" : "Out.Ready"])</span></p>
+    @if (tally is not null && tally.Read > good)
     {
-      <p class="mat-muted">@T.Count(dropped, "Out.Dropped")</p>
+      <p class="mat-muted">@T.Rows(tally.Read, tally.Dropped, tally.HeldBack)</p>
     }
   }
   <fieldset class="mat-fieldset">

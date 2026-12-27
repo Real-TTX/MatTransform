@@ -4,6 +4,7 @@ using System.Text;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Rights;
+using MatTransform.Engine.Rules;
 using MatTransform.Engine.Writing;
 using MatTransform.Tests.Services.Targets;
 using MatTransform.Tests.Support;
@@ -23,7 +24,7 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         await app.OutputAsync(person, draft);
         using var browser = await app.BrowserAsync(person);
         var station = await browser.GetAsync($"/workbench/{draft}/output");
-        Assert.Contains("5 Artikel bereit, 1 Zeile bleibt draußen", station.Text, StringComparison.Ordinal);
+        Assert.Contains("5 Artikel bereit 6 Zeilen: 1 mit Fehler", station.Text, StringComparison.Ordinal);
         Assert.Contains("Speichern und 5 ausgeben", station.Text, StringComparison.Ordinal);
 
         var saved = await SaveAsync(browser, station, putOut: true);
@@ -251,7 +252,7 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         using var browser = await app.BrowserAsync(person);
         Assert.Contains($"href=\"{here}/rows\"", (await browser.GetAsync(here)).Html, StringComparison.Ordinal);
         var rows = await browser.GetAsync(here + "/rows");
-        Assert.Contains("1 Zeile bleibt draußen.", rows.Text, StringComparison.Ordinal);
+        Assert.Contains("6 Zeilen: 1 mit Fehler", rows.Text, StringComparison.Ordinal);
         Assert.Contains("5 Preis netto: „auf Anfrage“ ist keine Zahl Beheben 10004 =Zange auf Anfrage 0,5 1 ja", rows.Text, StringComparison.Ordinal);
         var file = (await app.ResultAsync(person, delivery)).Rest!;
         Assert.Equal((HttpStatusCode.OK, file.FileName), ((await browser.GetAsync($"{here}/files/{file.Id}")).Status, (await browser.GetAsync($"{here}/files/{file.Id}")).File));
@@ -262,6 +263,60 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         var seen = await viewer.GetAsync(here + "/rows");
         Assert.Contains("„auf Anfrage“ ist keine Zahl", seen.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("Beheben", seen.Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task What_the_rules_leave_out_is_looked_at_beside_the_errors()
+    {
+        var (person, target) = await BeginAsync();
+        var draft = await app.BeginAsync(person, target, "Pellin " + person.Id);
+        await app.ChangeAsync(person, draft, content => content with { Profile = content.Profile with { RowRules = [new DropWhen(new Condition("sku", Comparison.Is, "10001"))] } });
+        var delivery = (await app.SaveAsync(person, draft)).Delivery!.Value;
+        await app.WorkAsync("files");
+        using var browser = await app.BrowserAsync(person);
+        var here = $"/deliveries/{delivery}";
+        Assert.Contains("6 Zeilen: 1 durch eine Regel weggelassen, 1 mit Fehler", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
+        var wrong = await browser.GetAsync(here + "/rows");
+        Assert.Contains("ist keine Zahl", wrong.Text, StringComparison.Ordinal);
+        Assert.Contains($"href=\"{here}/rows?left=true\"", wrong.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Zeile weglassen, wenn", wrong.Text, StringComparison.Ordinal);
+        var left = await browser.GetAsync(here + "/rows?left=true");
+        Assert.Contains("Zeile weglassen, wenn sku „10001“ ist", left.Text, StringComparison.Ordinal);
+        Assert.Contains("value=\"rows?row=2\"", left.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ist keine Zahl", left.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"all\"", left.Html, StringComparison.Ordinal); // that file holds the errors
+
+        using var viewer = await app.BrowserAsync(await app.AddPersonAsync("Views" + person.Id));
+        Assert.DoesNotContain("Regel öffnen", (await viewer.GetAsync(here + "/rows?left=true")).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>No row has an error, and still nothing can go out. Every page has to say why.</summary>
+    [DbTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task When_rules_leave_out_everything_every_page_says_so(bool inResult)
+    {
+        var (person, target) = await BeginAsync();
+        var draft = await app.BeginAsync(person, target, "Tannhof " + person.Id);
+        await app.ChangeAsync(person, draft, content => content with
+        {
+            Profile = inResult ? content.Profile with { ResultRules = [new KeepWhen(new Condition("name", Comparison.Is, "nichts"))] } : content.Profile with { RowRules = [new DropWhen(new Condition("name", Comparison.IsNotEmpty))] },
+        });
+        const string Why = "Deine Regeln lassen alle Zeilen weg.";
+        var output = await app.OutputAsync(person, draft);
+        Assert.Equal(CheckCode.NoRowLeft, output.Output!.Block!.Code);
+        using var browser = await app.BrowserAsync(person);
+        var station = await browser.GetAsync($"/workbench/{draft}/output");
+        Assert.Contains(Why, station.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Keine Hinweise", station.Text, StringComparison.Ordinal);
+        Assert.Contains($"tf-station  is-bad\" id=\"station-{(inResult ? 3 : 1)}\"", station.Html, StringComparison.Ordinal);
+
+        var delivery = (await app.SaveAsync(person, draft, putOut: false)).Delivery!.Value;
+        await app.WorkAsync("files");
+        var page = await browser.GetAsync($"/deliveries/{delivery}");
+        Assert.Contains(Why, page.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Keine Hinweise", page.Text, StringComparison.Ordinal);
+        Assert.Contains($"name=\"Place\" value=\"{(inResult ? "result" : "rows")}\"", page.Html, StringComparison.Ordinal);
     }
 
     /// <summary>There are changes from another list in the workbench, and nobody should take them for this one.</summary>

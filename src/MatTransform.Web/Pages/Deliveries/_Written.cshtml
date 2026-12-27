@@ -13,7 +13,7 @@
     @foreach (var file in Model.Result.Files)
     {
       var stays = file.Kind == OutputFileKind.HeldBack;
-      var name = stays ? T["Out.HeldBack"] : file.Name;
+      var name = stays ? T["Rows.Show.Wrong"] : file.Name;
       var isOlder = file.WrittenAt < written.EndedAt;
       <li class="mat-item"><a class="mat-item__main" href="@Model.Here/files/@file.Id" download="@file.FileName" aria-label="@T["Out.Download", name]">
         <span class="mat-item__lead"><span class="mat-item__tile @(stays ? "mat-item__tile--warn" : "mat-item__tile--ok")">@UiHtml.Icon(stays ? "alert" : "check")</span></span>

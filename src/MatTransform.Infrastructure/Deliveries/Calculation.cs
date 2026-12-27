@@ -65,7 +65,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
             }
 
             pass.Fill(run);
-            var reasons = RunJudge.Of(examined with { Good = run.Good, Replaced = pass.Replaced });
+            var reasons = RunJudge.Of(examined with { Good = run.Good, IsAllLeftOut = run.Read > 0 && run.Dropped == run.Read, Replaced = pass.Replaced });
             run.Reasons = news is null ? reasons : [news, .. reasons];
             return (run, pass.Columns);
 

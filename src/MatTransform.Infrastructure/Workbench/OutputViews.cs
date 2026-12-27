@@ -18,6 +18,7 @@ internal static class OutputViews
             return prepared.Examine(content with { AlwaysAsk = false }, run.MissingColumns, run.MissingRules, table.DamagedCharacters, isFirst: false) with
             {
                 Good = source.Known.Good,
+                IsAllLeftOut = source.Known.TakesAll,
                 Lists = OtherLists.Of(table, content),
                 Replaced = input.Replaced(source.Known.Signs),
             };

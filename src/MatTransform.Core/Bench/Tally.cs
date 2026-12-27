@@ -22,6 +22,9 @@ public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadO
 
     public TimeSpan Took { get; init; }
 
+    /// <summary>The rules leave out every row.</summary>
+    public bool TakesAll => Read > 0 && Dropped == Read;
+
     /// <summary>How many rows the rules of a stage have left out.</summary>
     public int DroppedBy(Stage stage) => Rules.Where(rule => rule.Stage == stage).Sum(rule => rule.Dropped);
 
