@@ -44,6 +44,7 @@ public sealed partial class WorkbenchService
     /// <summary>Takes back the last change, wherever it was made.</summary>
     /// <param name="revision">The state that the change has made.</param>
     /// <exception cref="ConflictException">Something else was changed since then.</exception>
+    /// <exception cref="RuleException">MatTransform was started anew and does not know any more how it was before.</exception>
     public Task UndoAsync(Person actor, long id, int revision, CancellationToken cancel = default)
     {
         Check(actor);

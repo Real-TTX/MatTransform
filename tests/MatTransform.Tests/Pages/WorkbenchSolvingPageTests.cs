@@ -4,8 +4,10 @@ using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Rules;
+using MatTransform.Infrastructure.Workbench;
 using MatTransform.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MatTransform.Tests.Pages;
 
@@ -36,6 +38,25 @@ public sealed partial class WorkbenchSolvingPageTests(TestApp app) : IClassFixtu
         Assert.Contains(Later, Said(await PostAsync("/rows", "Undo", 2, ("undo", "2"))).Text, StringComparison.Ordinal);
 
         Task<Answer> PostAsync(string place, string handler, int revision, (string, string) field) => browser.PostAsync($"{bench}{place}?handler={handler}", token, ("Revision", $"{revision}"), field);
+    }
+
+    /// <summary>What was before is only in the memory of the program.</summary>
+    [DbFact]
+    public async Task After_a_restart_undo_says_that_it_is_too_late()
+    {
+        var (browser, bench, id, token) = await BeginAsync("1;A;;1,00;;;;\n2;B;;2,00;;;;\n");
+        using var _ = browser;
+        await browser.PostAsync(bench + "/rows?handler=RulePut", token, ("Revision", "1"), ("Offer", nameof(DropWhen)), ("Of", "name"), ("Comparison", nameof(Comparison.Is)), ("Value", "B"));
+        var memory = await app.WithAsync(sp => Task.FromResult(sp.GetRequiredService<ChangeMemory>()));
+        var content = await ContentAsync(id);
+        for (var other = 0; other < 200; other++)
+        {
+            memory.Keep(-1 - other, 1, 1, content);
+        }
+
+        var late = await browser.PostAsync(bench + "/rows?handler=Undo", token, ("Revision", "2"), ("undo", "2"));
+        Assert.Equal(("Das lässt sich nicht mehr zurücknehmen.", ""), Said(late));
+        Assert.Single((await ContentAsync(id)).Profile.RowRules);
     }
 
     [DbFact]

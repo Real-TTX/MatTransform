@@ -59,7 +59,7 @@ public sealed partial class IndexModel
         var page = await DoAsync(() => bench.UndoAsync(Person, Draft, undo, Ct));
         if (!WasLost)
         {
-            Said = Overtaken ? new Said(T("Bench.Undone.Not"), IsWarning: true) : new Said(T("Bench.Undone"));
+            Said = Overtaken ? new Said(T("Bench.Undone.Not"), IsWarning: true) : ModelState[""]?.Errors is [{ ErrorMessage: var why }, ..] ? new Said(why, IsWarning: true) : new Said(T("Bench.Undone"));
             ModelState.Clear(); // the note says it all
         }
 

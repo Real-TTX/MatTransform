@@ -85,10 +85,15 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs, ChangeMemory m
     /// <summary>Takes the last change back.</summary>
     /// <param name="revision">The one that the change has made.</param>
     /// <exception cref="ConflictException">Something else was changed since then.</exception>
-    internal Task UndoAsync(Person actor, long id, int revision, CancellationToken cancel)
+    /// <exception cref="RuleException">Nobody knows any more how it was before.</exception>
+    internal async Task UndoAsync(Person actor, long id, int revision, CancellationToken cancel)
     {
-        var before = memory.Before(id, actor.Id, revision) ?? throw new ConflictException();
-        return ChangeAsync(actor, id, revision, draft =>
+        if (memory.Before(id, actor.Id, revision) is not { } before)
+        {
+            throw (await FindAsync(actor, id, cancel)).Revision == revision ? new RuleException("Rule.UndoForgotten") : new ConflictException();
+        }
+
+        await ChangeAsync(actor, id, revision, draft =>
         {
             draft.Content = before.Target == draft.Content.Target ? before : throw new ConflictException(); // nobody holds the other target
             return Task.CompletedTask;

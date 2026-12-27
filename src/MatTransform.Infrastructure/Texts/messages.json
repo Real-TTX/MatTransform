@@ -53,6 +53,7 @@
   "Rule.WhichRule": { "de": "Wähle eine Regel.", "en": "Choose a rule." },
   "Rule.NoColumns": { "de": "Wähle mindestens eine Spalte.", "en": "Choose at least one column." },
   "Rule.TierHalf": { "de": "Zu jeder Menge gehört ein Preis.", "en": "Every quantity needs a price." },
+  "Rule.UndoForgotten": { "de": "Das lässt sich nicht mehr zurücknehmen.", "en": "This can no longer be undone." },
   "Rule.TiersMissing": { "de": "Wähle mindestens zwei Staffeln.", "en": "Choose at least two tiers." },
   "Rule.TierTwice": { "de": "Ein Feld kommt zweimal vor.", "en": "A field is there twice." },
   "Rule.NoRowRule": { "de": "Füge zuerst eine Regel hinzu.", "en": "Add a rule first." },

@@ -176,7 +176,7 @@ public sealed class SolvingTests(TestApp app) : IClassFixture<TestApp>
         await Assert.ThrowsAsync<ConflictException>(() => app.BenchAsync(service => service.UndoAsync(person, draft, solved)));
         await Assert.ThrowsAsync<ConflictException>(() => app.BenchAsync(service => service.UndoAsync(person, draft, solved + 5)));
         var other = await app.AddPersonAsync("Other" + person.Id, AppRole.Editor);
-        await Assert.ThrowsAsync<ConflictException>(() => app.BenchAsync(service => service.UndoAsync(other, draft, solved + 1))); // the change was not theirs
+        Assert.Equal("Rule.UndoForgotten", (await Assert.ThrowsAsync<RuleException>(() => app.BenchAsync(service => service.UndoAsync(other, draft, solved + 1)))).Key); // the change was not theirs
         var after = (await app.OutputAsync(person, draft)).Content;
         Assert.Single(after.Profile.RowRules);
         Assert.Contains(new TidySpaces(), ProfileEdit.StepsOf(after, "name"));
