@@ -141,4 +141,6 @@ The next list of a known supplier is judged before anything is written, which ta
 | CSV | 0.4 s | 8.6 s | 418 MB |
 | XLSX | 3.3 s | 16.3 s | 343 MB |
 
+The articles that are kept for the comparison with the next list take 57 KB of the database for such a list. They are never more than about 1,000, however long the list is.
+
 A busy disk adds to it: every file is on the disk for good before the delivery says that it is done.
