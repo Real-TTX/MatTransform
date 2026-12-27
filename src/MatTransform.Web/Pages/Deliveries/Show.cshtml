@@ -32,6 +32,10 @@
     </div>
   </form>
 }
+@if (!one.HasOriginal || Model.Result.Gone.Count > 0)
+{
+  <div class="mat-alert mat-alert--warning" role="status" id="gone">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Delivery.Gone"]</div></div>
+}
 @if (one.Before is { } before)
 {
   <div class="mat-alert mat-alert--info">@UiHtml.Icon("copy")<div class="mat-alert__body">@T["Delivery.Before"] <a href="/deliveries/@before.Id">@T.When(before.At)</a>.</div></div>
@@ -194,7 +198,10 @@ else if (waits.Count > 0)
   {
     <a class="mat-btn mat-btn--secondary" id="release" href="/import/@one.Id">@UiHtml.Icon("refresh")<span>@T["Delivery.Release"]</span></a>
   }
-  <a class="mat-btn mat-btn--secondary @(alone ? "" : "mat-btn--collapse")" href="@Model.Here/original" download aria-label="@T["Delivery.Original"]">@UiHtml.Icon("download")<span>@T["Delivery.Original"]</span></a>
+  @if (one.HasOriginal)
+  {
+    <a class="mat-btn mat-btn--secondary @(alone ? "" : "mat-btn--collapse")" href="@Model.Here/original" download aria-label="@T["Delivery.Original"]">@UiHtml.Icon("download")<span>@T["Delivery.Original"]</span></a>
+  }
   @if (Model.MayDelete)
   {
     <span class="mat-btn-row__spacer"></span>

@@ -87,18 +87,21 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     public Task<Answer> SubmitAsync(string path, Answer page) => PostAsync(path, With([], Forms(page).First(form => ActionOf(form) == path)));
 
     /// <summary>Opens the page and sends files with the form on it that takes some.</summary>
-    public async Task<Answer> UploadAsync(string path, params (string Name, byte[] Content)[] files)
+    public Task<Answer> UploadAsync(string path, params (string Name, byte[] Content)[] files) => UploadToAsync(path, "files", files);
+
+    /// <param name="field">What the field is called that takes them.</param>
+    public async Task<Answer> UploadToAsync(string path, string field, params (string Name, byte[] Content)[] files)
     {
         var form = Forms(await OpenAsync(path)).First(form => form.Contains("type=\"file\"", StringComparison.Ordinal));
         using var content = new MultipartFormDataContent();
-        foreach (var (name, value) in Fields(form).Where(field => field.Name != "files"))
+        foreach (var (name, value) in Fields(form).Where(there => there.Name != field))
         {
             content.Add(new StringContent(value), name);
         }
 
         foreach (var (name, bytes) in files)
         {
-            content.Add(new ByteArrayContent(bytes), "files", name);
+            content.Add(new ByteArrayContent(bytes), field, name);
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(ActionOf(form), UriKind.Relative)) { Content = content };

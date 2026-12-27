@@ -52,5 +52,5 @@ public sealed class VersionModel(VersionService versions) : PersonPage
 
     private static string NameOf(VersionSide side) => T("Profiles.Number", side.Line.Number);
 
-    private static string SubOf(VersionSide side) => $"{PageTexts.TimeOf(side.Line.At)}, {side.Line.AuthorName}";
+    private static string SubOf(VersionSide side) => $"{PageTexts.TimeOf(side.Line.At)}, {PageTexts.AuthorOf(side.Line.AuthorName)}";
 }

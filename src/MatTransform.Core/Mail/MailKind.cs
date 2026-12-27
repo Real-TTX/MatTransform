@@ -9,4 +9,5 @@ public enum MailKind
     PasswordChanged,
     EmailChanged,
     TwoFactorOff,
+    BackupFailed,
 }

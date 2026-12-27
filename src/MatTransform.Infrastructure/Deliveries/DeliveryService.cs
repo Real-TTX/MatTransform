@@ -152,6 +152,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         {
             Supplier = await db.Profiles.Where(profile => profile.Id == one.ProfileId).Select(profile => profile.Name).SingleOrDefaultAsync(cancel) ?? one.Supplier ?? draft?.Supplier,
             ProfileId = one.ProfileId,
+            HasOriginal = store.Has(id),
             HasChoice = one.State == DeliveryState.Choosing && await db.Profiles.AnyAsync(cancel),
             CanRelease = OtherProfile.IsPossible(one.State, one.ProfileId is not null),
             CanKeep = OtherProfile.CanKeep(one.State, one.WrittenRunId is not null, one.RunId == one.WrittenRunId),

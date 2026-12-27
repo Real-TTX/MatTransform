@@ -53,6 +53,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/profiles"] = [Away, Ok, Ok, Ok, Ok],
         ["/profiles/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
         ["/profiles/{id:long}/details"] = [Away, No, No, Ok, Ok],
+        ["/profiles/{id:long}/file"] = [Away, No, No, Ok, Ok],
         ["/profiles/{id:long}/versions"] = [Away, Ok, Ok, Ok, Ok],
         ["/profiles/{id:long}/versions/{number:int}"] = [Away, Ok, Ok, Ok, Ok],
         ["/register"] = [Away, Away, Away, Away, Away],
@@ -60,6 +61,9 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/rules"] = [Away, Ok, Ok, Ok, Ok],
         ["/rules/{rule}"] = [Away, No, No, Ok, Ok],
         ["/settings"] = [Away, No, No, No, Away],
+        ["/settings/backup"] = [Away, No, No, No, Ok],
+        ["/settings/backup/file/{name}"] = [Away, No, No, No, 404], // there is no backup yet
+        ["/settings/backup/restore"] = [Away, No, No, No, Away], // nothing is chosen
         ["/settings/connections"] = [Away, No, No, No, Ok],
         ["/settings/connections/mail"] = [Away, No, No, No, Ok],
         ["/settings/log"] = [Away, No, No, No, Ok],

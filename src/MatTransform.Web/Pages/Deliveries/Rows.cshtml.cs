@@ -48,7 +48,7 @@ public sealed class RowsModel(ResultService results, DeliveryService deliveries)
         var delivery = await deliveries.GetAsync(Person, id, Ct);
         (Id, FileName, Run) = (id, delivery.FileName, run);
         ShowsLeft = run.Held.Left is not null && (left || run.Held.Rows.Count == 0);
-        Whole = ShowsLeft ? null : result.Rest;
+        Whole = ShowsLeft || result.Rest is not { } rest || result.Gone.Contains(rest.Id) ? null : rest;
         Names = run.Input.Fields.ToDictionary(field => field.Id, field => field.Name);
         MayOpen = Person.Can(Right.Deliver) && Person.Can(Right.EditProfiles) && delivery.ProfileId is not null && DeliveryStates.Calculable.Contains(delivery.State);
         return Page();

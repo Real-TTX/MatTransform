@@ -82,5 +82,19 @@
   "Role.Viewer": { "de": "Betrachter", "en": "Viewer" },
   "Role.Checker": { "de": "Prüfer", "en": "Checker" },
   "Role.Editor": { "de": "Bearbeiter", "en": "Editor" },
-  "Role.Administrator": { "de": "Verwalter", "en": "Administrator" }
+  "Role.Administrator": { "de": "Verwalter", "en": "Administrator" },
+  "Rule.BackupFailed": { "de": "Es gibt keine neue Sicherung. {0}", "en": "There is no new backup. {0}" },
+  "Rule.BackupTooLarge": { "de": "Die Datei ist größer als {0} MB.", "en": "The file is larger than {0} MB." },
+  "Rule.BackupForeign": { "de": "Das ist keine Sicherung von MatTransform. Wähle eine andere Datei.", "en": "This is not a backup of MatTransform. Choose another file." },
+  "Rule.BackupNewer": { "de": "Die Sicherung ist aus einer neueren Fassung. Aktualisiere zuerst MatTransform.", "en": "The backup is from a newer version. Update MatTransform first." },
+  "Rule.BackupDamaged": { "de": "Die Sicherung ist beschädigt. Nimm eine andere.", "en": "The backup is damaged. Take another one." },
+  "Rule.BackupExpired": { "de": "Das ist zu lange her. Wähle die Datei noch einmal.", "en": "That was too long ago. Choose the file again." },
+  "Rule.RestoreBackup": { "de": "Nichts wurde geändert, denn die Sicherung vorher ging nicht. {0}", "en": "Nothing was changed, because the backup before it failed. {0}" },
+  "Rule.RestoreNothing": { "de": "Wähle wenigstens eine Zeile.", "en": "Choose at least one row." },
+  "Rule.RestoreField": { "de": "Das Feld „{0}“ gibt es in „{1}“ schon. Benenn es dort zuerst um.", "en": "The field “{0}” already exists in “{1}”. Rename it there first." },
+  "Rule.RestoreOutput": { "de": "Die Ausgabe „{0}“ gehört hier zu einem anderen Ziel. Lösche sie dort zuerst.", "en": "The output “{0}” belongs to another target here. Delete it there first." },
+  "Rule.RestoreNeeds.Targets": { "de": "Zu „{0}“ fehlt das Ziel oder ein Feld. Nimm „Ziele“ dazu.", "en": "“{0}” lacks its target or a field. Add “Targets”." },
+  "Rule.RestoreNeeds.Outputs": { "de": "Zu „{0}“ fehlt eine Ausgabe. Nimm „Ausgaben“ dazu.", "en": "“{0}” lacks an output. Add “Outputs”." },
+  "Rule.RestoreNeeds.Rules": { "de": "Zu „{0}“ fehlt eine Regel. Nimm „Regeln“ dazu.", "en": "“{0}” lacks a rule. Add “Rules”." },
+  "Rule.Keep": { "de": "Wähle, wie viele bleiben.", "en": "Choose how many stay." }
 }

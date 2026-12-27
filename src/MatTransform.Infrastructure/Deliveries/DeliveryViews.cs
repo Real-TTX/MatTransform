@@ -68,6 +68,9 @@ public sealed record DeliveryView(long Id, string FileName, long Size, DeliveryS
     /// <summary>The profile it is calculated with; nothing when that is gone.</summary>
     public long? ProfileId { get; init; }
 
+    /// <summary>The file as it came is still there.</summary>
+    public bool HasOriginal { get; init; }
+
     /// <summary>There is a profile that somebody could choose for it.</summary>
     public bool HasChoice { get; init; }
 

@@ -9,9 +9,12 @@ namespace MatTransform.Web.Infrastructure;
 /// Refuses an upload that does not fit on the disk, before the form is read and written there. It comes behind the check of the access, and in front of the check of the form, which
 /// reads it.
 /// </summary>
+/// <param name="back">The page that says so.</param>
 [AttributeUsage(AttributeTargets.Class)]
-public sealed class RoomForUploadAttribute : Attribute, IAsyncAuthorizationFilter, IOrderedFilter
+public sealed class RoomForUploadAttribute(string back) : Attribute, IAsyncAuthorizationFilter, IOrderedFilter
 {
+    public string Back { get; } = back;
+
     public int Order => 0;
 
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
@@ -27,6 +30,6 @@ public sealed class RoomForUploadAttribute : Attribute, IAsyncAuthorizationFilte
         var note = services.GetRequiredService<ITempDataDictionaryFactory>().GetTempData(context.HttpContext);
         note[UiPageModel.FlashErrorKey] = PageTexts.Get("Rule.DiskFull");
         note.Save(); // the filter that usually does it is left out once a request is refused
-        context.Result = new LocalRedirectResult("/import");
+        context.Result = new LocalRedirectResult(Back);
     }
 }

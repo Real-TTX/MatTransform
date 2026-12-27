@@ -161,7 +161,7 @@ public sealed class ReadingTests(TestApp app) : IClassFixture<TestApp>
         await app.WithDbAsync(db => db.Deliveries.Where(x => x.Id == gone).ExecuteDeleteAsync());
         await CareAsync();
         await CareAsync(); // one job is enough
-        Assert.Equal(id, Assert.Single(await app.WithDbAsync(db => db.Jobs.Select(x => x.Subject).ToListAsync())));
+        Assert.Equal(id, Assert.Single(await app.WithDbAsync(db => db.Jobs.Where(x => x.Kind == "read").Select(x => x.Subject).ToListAsync())));
         await Store.Open(gone).DisposeAsync(); // it may be a file that is arriving right now
 
         var received = await Store.ReceiveAsync(new MemoryStream(Lists.Csv()), 1000, CancellationToken.None);

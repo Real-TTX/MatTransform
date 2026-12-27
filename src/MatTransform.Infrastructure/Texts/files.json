@@ -152,5 +152,6 @@
   "VersionOrigin.Restored": { "de": "Fassung {0} zurückgeholt", "en": "Version {0} restored" },
   "VersionOrigin.Renamed": { "de": "{0}: „{1}“ statt „{2}“", "en": "{0}: “{1}” instead of “{2}”" },
   "VersionOrigin.Answered": { "de": "„{0}“ statt „{1}“", "en": "“{0}” instead of “{1}”" },
-  "VersionOrigin.Answered.Many": { "de": "{0} Spalten heißen anders", "en": "{0} columns have other names" }
+  "VersionOrigin.Answered.Many": { "de": "{0} Spalten heißen anders", "en": "{0} columns have other names" },
+  "VersionOrigin.Backup": { "de": "Aus der Sicherung vom {0}", "en": "From the backup of {0}" }
 }

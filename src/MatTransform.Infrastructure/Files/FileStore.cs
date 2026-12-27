@@ -145,6 +145,10 @@ public sealed class FileStore
     internal FileStream Open(long delivery, string name) =>
         new(Path.Combine(FolderOf(delivery), name), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 64 * 1024);
 
+    /// <summary>Whether a file is still there. Somebody may have brought back an old folder with a newer database.</summary>
+    /// <param name="name">Nothing for the file as it came.</param>
+    internal bool Has(long delivery, string? name = null) => File.Exists(Path.Combine(FolderOf(delivery), name ?? Original));
+
     internal void Delete(long delivery, IEnumerable<string> names)
     {
         foreach (var name in names)

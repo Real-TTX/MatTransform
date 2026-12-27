@@ -7,8 +7,10 @@ using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
 using MatTransform.Engine.Writing;
+using MatTransform.Infrastructure.Files;
 using MatTransform.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MatTransform.Tests.Pages;
 
@@ -70,6 +72,7 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await TargetsAndRulesAsync(ada);
         await DeliveriesAsync(ada);
         await ResultsAsync(ada);
+        await BackupsAsync(ada);
 
         Assert.Empty(Enum.GetValues<LogAction>().Except((await app.LogAsync()).Select(line => line.Action)));
     }
@@ -149,6 +152,30 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await PressAsync(ada, "/profiles/" + copy, "Delete");
         await ChooseAsync(ada, list, profile);
         await KnownAsync(ada, list, id);
+    }
+
+    private async Task BackupsAsync(Browser ada)
+    {
+        const string Here = "/settings/backup";
+        var person = await app.WithDbAsync(db => db.Accounts.Where(x => x.Name == "Ada").Select(x => new Person(x.Id, x.Name, x.Email, x.Language, x.Theme, x.Role)).SingleAsync());
+        var saved = await app.PutOutAsync(person, await app.TargetAsync(new CsvFormat()), "Pellin");
+        await ada.GetAsync($"/profiles/{saved.Profile}/file");
+        await HandleAsync(ada, Here, "Make");
+        var backup = app.BackupFiles()[0].Name;
+        await ada.FillAsync(Here, ("Keep", "10"));
+        await ada.SendAsync(await ada.GetAsync($"{Here}/restore?name={backup}"));
+        await HandleAsync(ada, Here, "Delete", ("name", backup));
+        await app.CopyAsync(saved.Delivery!.Value, 12);
+        await app.WithDbAsync(db => db.Settings.ExecuteUpdateAsync(set => set.SetProperty(x => x.KeepDeliveries, 10)));
+        await app.CareAsync();
+        await app.WithAsync(async sp =>
+        {
+            var store = sp.GetRequiredService<FileStore>();
+            var free = store.Free;
+            store.Free = () => 0;
+            await HandleAsync(ada, Here, "Make");
+            store.Free = free;
+        });
     }
 
     private async Task ChooseAsync(Browser ada, string list, string profile)

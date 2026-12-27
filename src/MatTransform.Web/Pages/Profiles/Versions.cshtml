@@ -13,7 +13,7 @@
         <tr>
           <td data-label="@T["Profiles.Version"]" class="mat-table__primary">@if (Model.Lines.Total > 1) { <a href="@Model.Here/versions/@line.Number">@T["Profiles.Number", line.Number]</a> } else { @T["Profiles.Number", line.Number] }</td>
           <td data-label="@T["Profiles.What"]">@line.Title.Text(PageTexts.Language)</td>
-          <td data-label="@T["Profiles.Who"]">@line.AuthorName</td>
+          <td data-label="@T["Profiles.Who"]">@T.By(line.AuthorName)</td>
           <td data-label="@T["Profiles.When"]">@T.At(line.At)</td>
         </tr>
       }

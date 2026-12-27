@@ -63,5 +63,8 @@
   "Profiles.Deleted": { "de": "Profil gelöscht.", "en": "Profile deleted." },
   "Profiles.Delete.Then": { "de": "Profil und Fassungen werden gelöscht. Die Lieferungen bleiben.", "en": "The profile and its versions will be deleted. The deliveries stay." },
   "Profiles.Delete.Open": { "de": "{0} offene Lieferungen brauchen dann ein anderes Profil.", "en": "{0} open deliveries will need another profile." },
-  "Profiles.Delete.Open.One": { "de": "1 offene Lieferung braucht dann ein anderes Profil.", "en": "1 open delivery will need another profile." }
+  "Profiles.Delete.Open.One": { "de": "1 offene Lieferung braucht dann ein anderes Profil.", "en": "1 open delivery will need another profile." },
+  "Profiles.FromBackup": { "de": "aus einer Sicherung", "en": "from a backup" },
+  "Profiles.ToFile": { "de": "Als Datei sichern", "en": "Save as a file" },
+  "Profiles.ToFile.Name": { "de": "Profil {0}", "en": "Profile {0}" }
 }

@@ -67,6 +67,11 @@ public static class Limits
     /// <summary>The same with what a browser writes around the files.</summary>
     public const long UploadRequest = Upload + Megabyte;
 
+    /// <summary>A backup, and how many versions of each profile are in it. It lies in memory as a whole while it is read.</summary>
+    public const long Backup = 100 * Megabyte;
+    public const long BackupRequest = Backup + Megabyte;
+    public const int VersionsInABackup = 20;
+
     /// <summary>What has to stay free on the disk beside an upload.</summary>
     public const long FreeSpace = 500 * Megabyte;
 

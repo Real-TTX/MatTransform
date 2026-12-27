@@ -160,8 +160,13 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
     {
         var same = await LastOutput.Of(db, profile, delivery.Id).Where(one => db.Deliveries.Any(x => x.Id == one.DeliveryId && x.Sha256 == delivery.Sha256))
             .OrderByDescending(one => one.EndedAt).ThenByDescending(one => one.Id).Select(one => new { one.Id, one.DeliveryId, one.EndedAt }).FirstOrDefaultAsync(cancel);
-        return same is null || same.Id == last.Id ? null
-            : CheckReason.Earlier(DateOnly.FromDateTime(settings.Local(same.EndedAt)), same.DeliveryId, DateOnly.FromDateTime(settings.Now(clock)));
+        if (same?.Id == last.Id)
+        {
+            return null;
+        }
+
+        var past = same is null ? await db.PastLists.Where(x => x.ProfileId == profile && x.Sha256 == delivery.Sha256).Select(x => (DateTime?)x.At).SingleOrDefaultAsync(cancel) : null; // its delivery was too old to be kept
+        return (same?.EndedAt ?? past) is { } at ? CheckReason.Earlier(DateOnly.FromDateTime(settings.Local(at)), same?.DeliveryId, DateOnly.FromDateTime(settings.Now(clock))) : null;
     }
 
     /// <summary>One pass over all rows. Waiting for the file does not count.</summary>

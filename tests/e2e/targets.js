@@ -30,7 +30,7 @@ async function fields(page) {
   await shoot(page, 'leave-de-1440-light', false);
   await page.locator('.mat-dialog .mat-btn--secondary').click();
   check(at(page).endsWith('/price_net') && await page.inputValue('[name=Name]') === 'EK netto', 'whoever leaves with something typed is asked and can stay');
-  await press(page, 'button.tf-next');
+  await press(page, 'button[formaction$=SaveNext]');
   check(at(page).endsWith('/currency') && await told(page, 'Feld gespeichert.'), 'save and next opens the next field');
   await press(page, 'a:has-text("Zurück")');
   check((await text(page)).includes('EK netto'), 'the new name stands in the list, and nothing asks when nothing was typed');

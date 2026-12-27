@@ -3,7 +3,7 @@
   <button type="submit" class="mat-btn mat-btn--primary">@UiHtml.Icon("save")<span>@T["Page.Save"]</span></button>
   @if (Model.Next)
   {
-    <button type="submit" class="mat-btn mat-btn--secondary tf-next" formaction="@Model.Here?handler=SaveNext">@T["Page.SaveNext"]</button>
+    <button type="submit" class="mat-btn mat-btn--secondary" formaction="@Model.Here?handler=SaveNext">@T["Page.SaveNext"]</button>
   }
   <a class="mat-btn mat-btn--secondary mat-btn--collapse" href="@Model.Back" aria-label="@T["Page.Back"]" data-tip="@T["Page.Back"]">@UiHtml.Icon("back")<span>@T["Page.Back"]</span></a>
   @if (Model.Delete is { } question)

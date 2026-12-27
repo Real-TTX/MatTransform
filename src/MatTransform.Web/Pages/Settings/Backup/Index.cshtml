@@ -1,0 +1,65 @@
+@page "/settings/backup"
+@using MatTransform.Core.Settings
+@using MatTransform.Infrastructure.Backup
+@model IndexModel
+@{
+  Layout = "_LayoutSettings";
+  ViewData["Title"] = T["Backup.Title"];
+  var (lines, view) = (Model.Lines, Model.View);
+}
+@if (view.Failure is { } failure && ViewData.ModelState.IsValid) @* otherwise the button has just said the same *@
+{
+  <div class="mat-alert mat-alert--danger" role="alert" id="failed">@UiHtml.Icon("x-circle")<div class="mat-alert__body"><strong>@T["Backup.Failed", T.When(failure.At)]</strong> @failure.Reason</div></div>
+}
+<partial name="_MatFormSummary" model="ViewData.ModelState" />
+<section class="mat-card" id="backups">
+  <div class="mat-card__head tf-head">
+    <div><h2 class="mat-card__title">@T["Backup.List"]</h2><p class="mat-card__sub">@T["Backup.When", BackupStore.KeepDays]</p></div>
+    <form method="post" action="/settings/backup?handler=Make" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--primary" id="make">@UiHtml.Icon("archive")<span>@T["Backup.Make"]</span></button></form>
+  </div>
+  @if (lines.Count == 0)
+  {
+    <partial name="_MatEmpty" model="@(new EmptyStateModel("archive", T["Backup.None"], T["Backup.What"], true))" />
+  }
+  else
+  {
+    <mat-table caption="@T["Backup.List"]" class="tf-backups">
+      <thead><tr><th scope="col">@T["Backup.At"]</th><th scope="col">@T["Backup.Size"]</th><th scope="col"><span class="mat-sr-only">@T["Page.Actions"]</span></th></tr></thead>
+      <tbody>
+        @foreach (var line in lines)
+        {
+          var at = IndexModel.At(line);
+          <tr>
+            <td data-label="@T["Backup.At"]" class="mat-table__primary"><span class="tf-name">@at</span><small class="tf-sub">@T["BackupOccasion." + line.Occasion]</small></td>
+            <td data-label="@T["Backup.Size"]" class="mat-table__keep-label">@UiHtml.Bytes(line.Size)</td>
+            <td data-label="@T["Page.Actions"]" class="mat-table__cell-actions">
+              <div class="mat-table__actions">
+                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/settings/backup/file/@line.Name" download aria-label="@T["Backup.Download.Of", at]" data-tip="@T["Backup.Download"]">@UiHtml.Icon("download")</a>
+                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/settings/backup/restore?name=@line.Name" aria-label="@T["Backup.Restore.Of", at]" data-tip="@T["Backup.Restore"]">@UiHtml.Icon("restore")</a>
+                <form method="post" action="/settings/backup?handler=Delete" asp-antiforgery="true"><input type="hidden" name="name" value="@line.Name" /><button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" aria-label="@T["Backup.Delete.Of", at]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Backup.Delete.Ask"]" data-confirm="@T["Backup.Delete.Then", at]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")</button></form>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </mat-table>
+    <div class="mat-card__foot tf-foot">
+      <p class="mat-muted">@T["Backup.What"]</p>
+      @if (view.Backups.Count > lines.Count)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--sm" id="all" href="/settings/backup?all=true">@T["Backup.All", view.Backups.Count]</a>
+      }
+    </div>
+  }
+</section>
+<section class="mat-card" id="restore">
+  <div class="mat-card__head"><div><h2 class="mat-card__title">@T["Backup.Restore"]</h2><p class="mat-card__sub">@T["Backup.Restore.Sub"]</p></div></div>
+  <div class="mat-card__body"><partial name="_Send" /></div>
+</section>
+<section class="mat-card" id="keep">
+  <div class="mat-card__head"><div><h2 class="mat-card__title">@T["Keep.Title"]</h2><p class="mat-card__sub">@T["Keep.Sub"]</p></div></div>
+  <form class="mat-card__body tf-keep" method="post" action="/settings/backup?handler=Keep" novalidate asp-antiforgery="true">
+    <mat-field name="Keep" kind="select" label="@T["Keep.Label"]" options="@IndexModel.KeepChoices" value="@Model.Keep" />
+    <button type="submit" class="mat-btn mat-btn--secondary">@UiHtml.Icon("check")<span>@T["Page.Save"]</span></button>
+  </form>
+</section>

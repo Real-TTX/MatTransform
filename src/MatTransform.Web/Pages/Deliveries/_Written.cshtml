@@ -15,7 +15,8 @@
       var stays = file.Kind == OutputFileKind.HeldBack;
       var name = stays ? T["Rows.Show.Wrong"] : file.Name;
       var isOlder = file.WrittenAt < written.EndedAt;
-      <li class="mat-item"><a class="mat-item__main" href="@Model.Here/files/@file.Id" download="@file.FileName" aria-label="@T["Out.Download", name]">
+      var isThere = !Model.Result.Gone.Contains(file.Id);
+      <li class="mat-item"><a class="mat-item__main" href="@(isThere ? $"{Model.Here}/files/{file.Id}" : null)" download="@(isThere ? file.FileName : null)" aria-label="@(isThere ? T["Out.Download", name] : null)">
         <span class="mat-item__lead"><span class="mat-item__tile @(stays ? "mat-item__tile--warn" : "mat-item__tile--ok")">@UiHtml.Icon(stays ? "alert" : "check")</span></span>
         <span class="mat-item__body">
           <span class="mat-item__title">@name</span>
@@ -34,7 +35,7 @@
             <span class="mat-item__text">@T["Out.Changed", string.Join(' ', signs.EnumerateRunes())]</span>
           }
         </span>
-        <span class="mat-item__end">@UiHtml.Icon("download")</span>
+        <span class="mat-item__end">@if (isThere) { @UiHtml.Icon("download") } else { <span class="mat-pill mat-pill--warn">@T["Out.Gone"]</span> }</span>
       </a></li>
     }
   </ul>

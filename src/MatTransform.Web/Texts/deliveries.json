@@ -136,5 +136,6 @@
   "Choose.Best": { "de": "{0}: {1} von {2} Spalten passen.", "en": "{0}: {1} of {2} columns fit." },
   "Choose.Match": { "de": "{0} von {1} Spalten passen.", "en": "{0} of {1} columns fit." },
   "Choose.Calculate": { "de": "Mit diesem Profil rechnen", "en": "Calculate with this profile" },
-  "Choose.TakenProfile": { "de": "Vorhandenes Profil nehmen", "en": "Use the existing profile" }
+  "Choose.TakenProfile": { "de": "Vorhandenes Profil nehmen", "en": "Use the existing profile" },
+  "Delivery.Gone": { "de": "Dateien dieser Lieferung sind nicht mehr auf dem Server.", "en": "Files of this delivery are no longer on the server." }
 }

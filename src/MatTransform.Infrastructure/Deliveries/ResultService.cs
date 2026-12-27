@@ -21,6 +21,9 @@ public sealed record DeliveryResult(DeliveryRun? Run, DeliveryRun? Written, IRea
     /// <summary>Why the files could not be written anew. The old ones are still there.</summary>
     public IReadOnlyList<CheckReason> Stopped => Run is not null && Run != Shown ? Run.Reasons : [];
 
+    /// <summary>Those of <see cref="Files"/> and <see cref="Rest"/> that the disk does not have any more.</summary>
+    public required IReadOnlySet<long> Gone { get; init; }
+
     internal static DeliveryRun? ShownOf(DeliveryRun? run, DeliveryRun? written) => run is { IsBlocked: true } && written is not null ? written : run;
 }
 
@@ -50,7 +53,7 @@ public sealed class ResultService(AppDbContext db, FileStore store, RunProgress 
             written,
             [.. files.Where(file => file.RunId == written?.Id).OrderBy(file => file.Kind).ThenBy(file => places.GetValueOrDefault(file.OutputKey ?? "", int.MaxValue))],
             files.Find(file => file.RunId == shown?.Id && file.Kind == OutputFileKind.HeldBack),
-            one.State == DeliveryState.Calculating ? progress.Of(delivery) : null);
+            one.State == DeliveryState.Calculating ? progress.Of(delivery) : null) { Gone = files.Where(file => !store.Has(delivery, file.StoredAs)).Select(file => file.Id).ToHashSet() };
     }
 
     /// <summary>A file that was written. The caller closes it.</summary>

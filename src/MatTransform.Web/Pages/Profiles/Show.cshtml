@@ -126,6 +126,7 @@
     @if (Model.MayEdit)
     {
       <button type="submit" class="mat-btn mat-btn--secondary" id="copy">@UiHtml.Icon("copy")<span>@T["Profiles.Copy"]</span></button>
+      <a class="mat-btn mat-btn--secondary mat-btn--collapse" id="file" href="@Model.Here/file" download aria-label="@T["Profiles.ToFile"]" data-tip="@T["Profiles.ToFile"]">@UiHtml.Icon("download")<span>@T["Profiles.ToFile"]</span></a>
       <span class="mat-btn-row__spacer"></span>
       <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" id="delete" formaction="@Model.Here?handler=Delete" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", profile.Name]" data-confirm="@Model.DeleteText" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
     }

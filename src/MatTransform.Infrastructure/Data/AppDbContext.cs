@@ -29,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Delivery> Deliveries => Set<Delivery>();
     public DbSet<DeliveryRun> Runs => Set<DeliveryRun>();
     public DbSet<OutputFile> Files => Set<OutputFile>();
+    public DbSet<PastList> PastLists => Set<PastList>();
     public DbSet<ProfileDraft> Drafts => Set<ProfileDraft>();
     public DbSet<SupplierProfile> Profiles => Set<SupplierProfile>();
     public DbSet<ProfileVersion> Versions => Set<ProfileVersion>();

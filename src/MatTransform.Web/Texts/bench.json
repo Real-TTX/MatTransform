@@ -320,5 +320,6 @@
   "Hint.StaysOut": { "de": "Die Zeilen bleiben draußen.", "en": "The rows stay out." },
   "Hint.StaysOut.One": { "de": "Die Zeile bleibt draußen.", "en": "The row stays out." },
   "Hint.GoesOut": { "de": "Die Zeilen werden trotzdem ausgegeben.", "en": "The rows are exported anyway." },
-  "Hint.GoesOut.One": { "de": "Die Zeile wird trotzdem ausgegeben.", "en": "The row is exported anyway." }
+  "Hint.GoesOut.One": { "de": "Die Zeile wird trotzdem ausgegeben.", "en": "The row is exported anyway." },
+  "Out.Gone": { "de": "Datei fehlt", "en": "File missing" }
 }

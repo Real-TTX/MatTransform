@@ -59,6 +59,11 @@ public sealed class PageTexts
     /// <summary>Today or yesterday.</summary>
     private static bool IsNear(DateTime time) => UiDates.Today.DayNumber - DateOnly.FromDateTime(UiDates.Local(time)).DayNumber is 0 or 1;
 
+    /// <summary>Who has made a version. A backup does not say it.</summary>
+    public string By(string author) => AuthorOf(author);
+
+    public static string AuthorOf(string author) => string.IsNullOrEmpty(author) ? Get("Profiles.FromBackup") : author;
+
     /// <summary>How long ago.</summary>
     public string Ago(DateTime time) => UiDates.Ago(time);
 }

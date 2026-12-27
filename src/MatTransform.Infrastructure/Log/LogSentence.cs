@@ -38,6 +38,9 @@ internal static class LogSentence
     {
         (LogAction.Invited or LogAction.RoleChanged, 1) => TextCatalog.Get(language, "Role." + value),
         (LogAction.MailFailed, 1) => TextCatalog.Get(language, "MailTrouble." + value),
+        (LogAction.BackupFailed, 0) => TextCatalog.Get(language, "BackupTrouble." + value),
+        (LogAction.BackupRestored, 0) => DateOnly.ParseExact(value, "O", CultureInfo.InvariantCulture).ToString(TextCatalog.Get(language, "Check.Day") + " yyyy", CultureInfo.GetCultureInfo(language)),
+        (LogAction.KeepChanged, 0) when value == "0" => TextCatalog.Get(language, "Log.KeepChanged.All"),
         (LogAction.ProfileSaved, 2) => EngineJson.Read<VersionTitle>(value).Text(language),
         (LogAction.FileRead, 1 or 2) or (LogAction.Calculated or LogAction.FilesWritten, 1 or 2 or 3 or 4) => int.Parse(value, CultureInfo.InvariantCulture).ToString("N0", CultureInfo.GetCultureInfo(language)),
         (LogAction.QuestionAnswered, 0) => string.Join(", ", EngineJson.Read<IReadOnlyList<ColumnAnswer>>(value).Select(answer => Answered(answer, language))),

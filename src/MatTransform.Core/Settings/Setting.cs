@@ -6,6 +6,9 @@ public class Setting
     /// <summary>The number of the one row.</summary>
     public const int Only = 1;
 
+    /// <summary>What can be chosen for <see cref="KeepDeliveries"/>.</summary>
+    public static readonly IReadOnlyList<int> KeepChoices = [10, 50, 100, 0];
+
     public int Id { get; set; } = Only;
 
     /// <summary>The folder with the files carries the same number, so that nobody joins it with another database.</summary>

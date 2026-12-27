@@ -1,5 +1,6 @@
 using MatTransform.Core;
 using MatTransform.Infrastructure.Accounts;
+using MatTransform.Infrastructure.Backup;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Files;
@@ -44,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<SampleMaker>();
         services.AddDeliveries();
         services.AddWorkbench();
+        services.AddBackup();
         services.AddAccounts();
         services.AddMail();
         services.AddJobs();
@@ -105,6 +107,19 @@ public static class DependencyInjection
         services.AddScoped<DraftOpener>();
         services.AddScoped<ProfileSaver>();
         services.AddScoped<WorkbenchService>();
+    }
+
+    private static void AddBackup(this IServiceCollection services)
+    {
+        services.AddSingleton<BackupStore>();
+        services.AddScoped<InstallationReader>();
+        services.AddScoped<BackupMaker>();
+        services.AddScoped<BackupService>();
+        services.AddScoped<RestoreWriter>();
+        services.AddScoped<RestoreService>();
+        services.AddScoped<BackupHandler>();
+        services.AddScoped<IJobHandler>(sp => sp.GetRequiredService<BackupHandler>());
+        services.AddScoped<DeliveryClearer>();
     }
 
     private static void AddJobs(this IServiceCollection services)

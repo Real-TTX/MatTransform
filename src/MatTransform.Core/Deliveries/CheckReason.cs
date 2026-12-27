@@ -238,7 +238,7 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
     public CheckReason WithoutDelivery() => this with { Values = [Values[0], "", .. Values.Skip(2)] };
 
     /// <param name="day">When the same file went out, and what day it is, both where the installation is.</param>
-    public static CheckReason Earlier(DateOnly day, long delivery, DateOnly today) => new(CheckCode.EarlierFile, Written(day), delivery.ToString(CultureInfo.InvariantCulture), Written(today));
+    public static CheckReason Earlier(DateOnly day, long? delivery, DateOnly today) => new(CheckCode.EarlierFile, Written(day), delivery?.ToString(CultureInfo.InvariantCulture) ?? "", Written(today));
 
     private static string Written(DateOnly day) => day.ToString("O", CultureInfo.InvariantCulture);
 

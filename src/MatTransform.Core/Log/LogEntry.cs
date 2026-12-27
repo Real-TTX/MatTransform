@@ -104,4 +104,13 @@ public enum LogAction
     Calculated,
     CalculationFailed,
     FilesWritten,
+    BackupMade,
+    BackupFailed,
+    BackupDeleted,
+    BackupRestored,
+    ProfileDownloaded,
+    KeepChanged,
+
+    /// <summary>Old deliveries were deleted, as it stands in the settings.</summary>
+    DeliveriesCleared,
 }

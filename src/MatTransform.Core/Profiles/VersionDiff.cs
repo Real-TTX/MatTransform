@@ -41,6 +41,10 @@ public sealed record VersionTitle(int Changes, VersionPart? Only = null, string?
     /// <param name="number">The version that holds again.</param>
     public static VersionTitle Back(int number) => new(0, Origin: VersionOrigin.Restored, Names: [number.ToString(CultureInfo.InvariantCulture)]);
 
+    /// <summary>What stood in a backup holds again.</summary>
+    /// <param name="made">The day on which the backup was made.</param>
+    public static VersionTitle FromBackup(DateOnly made) => new(0, Origin: VersionOrigin.Backup, Names: [made.ToString("O", CultureInfo.InvariantCulture)]);
+
     /// <summary>The supplier is called something else, and so are the fields that say who it is.</summary>
     public static VersionTitle Renamed(IReadOnlyList<string> fields, string name, string old) => new(1, Origin: VersionOrigin.Renamed, Names: [string.Join(", ", fields), name, old]);
 
@@ -65,7 +69,8 @@ public sealed record VersionTitle(int Changes, VersionPart? Only = null, string?
     }
 
     public string Text(string language) =>
-        Origin is { } origin ? TextCatalog.Get(language, $"VersionOrigin.{origin}{(origin == VersionOrigin.Answered && Names!.Count == 1 ? ".Many" : "")}", [.. Names!])
+        Origin == VersionOrigin.Backup ? TextCatalog.Get(language, "VersionOrigin.Backup", DateOnly.ParseExact(Names![0], "O", CultureInfo.InvariantCulture).ToString(TextCatalog.Get(language, "Check.Day") + " yyyy", CultureInfo.GetCultureInfo(language)))
+        : Origin is { } origin ? TextCatalog.Get(language, $"VersionOrigin.{origin}{(origin == VersionOrigin.Answered && Names!.Count == 1 ? ".Many" : "")}", [.. Names!])
         : Changes == 0 ? TextCatalog.Get(language, "Version.First")
         : Only is null || (Only == VersionPart.Field && string.IsNullOrEmpty(Field)) ? TextCatalog.Get(language, Changes == 1 ? "Version.Changes.One" : "Version.Changes", Changes)
         : TextCatalog.Get(language, $"VersionPart.{Only}{(Asks ? ".Asks" : "")}", Field);
@@ -78,6 +83,7 @@ public enum VersionOrigin
     Restored,
     Answered,
     Renamed,
+    Backup,
 }
 
 /// <summary>Compares two versions of a profile.</summary>

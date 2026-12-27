@@ -28,5 +28,13 @@
   "MailTrouble.Refused": { "de": "Der Mailserver hat die Mail abgelehnt.", "en": "The mail server has refused the mail." },
   "MailTrouble.Late": { "de": "Sie hat zu lange gewartet.", "en": "It has waited too long." },
   "MailTrouble.Off": { "de": "Mail wurde getrennt.", "en": "Mail was disconnected." },
-  "MailTrouble.Unreadable": { "de": "Der Schlüssel im Datenordner passt nicht mehr.", "en": "The key in the data folder no longer fits." }
+  "MailTrouble.Unreadable": { "de": "Der Schlüssel im Datenordner passt nicht mehr.", "en": "The key in the data folder no longer fits." },
+  "Mail.BackupFailed.Subject": { "de": "Die Sicherung ist fehlgeschlagen", "en": "The backup has failed" },
+  "Mail.BackupFailed.Text": { "de": "MatTransform konnte heute keine Sicherung machen. {0}", "en": "MatTransform could not make a backup today. {0}" },
+  "BackupTrouble.DiskFull": { "de": "Der Speicher ist voll. Lösche alte Sicherungen oder Lieferungen.", "en": "The storage is full. Delete old backups or deliveries." },
+  "BackupTrouble.Folder": { "de": "Der Ordner für Sicherungen lässt sich nicht beschreiben. Prüf den Datenordner.", "en": "The folder for backups cannot be written to. Check the data folder." },
+  "BackupTrouble.TooLarge": { "de": "Sie wäre größer als 100 MB.", "en": "It would be larger than 100 MB." },
+  "BackupTrouble.Unreadable": { "de": "Die Datei ließ sich nicht wieder lesen. Versuch es noch einmal.", "en": "The file could not be read again. Try once more." },
+  "BackupTrouble.Database": { "de": "Die Datenbank hat nicht geantwortet. Versuch es noch einmal.", "en": "The database did not answer. Try once more." },
+  "BackupTrouble.Other": { "de": "Etwas ist schiefgegangen. Versuch es noch einmal.", "en": "Something went wrong. Try once more." }
 }

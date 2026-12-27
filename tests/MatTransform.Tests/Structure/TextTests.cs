@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Backup;
 using MatTransform.Core.Bench;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
@@ -20,6 +21,7 @@ using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
 using MatTransform.Engine.Values;
 using MatTransform.Engine.Writing;
+using MatTransform.Infrastructure.Backup;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Tests.Support;
 using MatTransform.Web.Infrastructure;
@@ -71,6 +73,10 @@ public sealed partial class TextTests
         ["Role.*"] = Enum.GetNames<AppRole>,
         ["RoleText.*"] = Enum.GetNames<AppRole>,
         ["Log.*"] = Enum.GetNames<LogAction>,
+        ["BackupTrouble.*"] = Enum.GetNames<BackupTrouble>,
+        ["BackupOccasion.*"] = Enum.GetNames<BackupOccasion>,
+        ["RestoreArea.*"] = Enum.GetNames<RestoreArea>,
+        ["Rule.RestoreNeeds.*"] = () => [nameof(RestoreArea.Targets), nameof(RestoreArea.Outputs), nameof(RestoreArea.Rules)],
         ["FileTrouble.*"] = Enum.GetNames<FileTrouble>,
         ["FileTrouble.*.Do"] = Enum.GetNames<FileTrouble>,
         ["History.*"] = () => [.. OfDeliveries, .. new[] { nameof(LogAction.FileRead), nameof(LogAction.Calculated), nameof(LogAction.FilesWritten) }.Select(name => name + ".One"), "WrittenAlone", "WrittenAlone.One"],

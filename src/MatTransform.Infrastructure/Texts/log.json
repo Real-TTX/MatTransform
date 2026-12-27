@@ -73,5 +73,13 @@
   "LogFile.Level": { "de": "Art", "en": "Kind" },
   "LogFile.What": { "de": "Was", "en": "What" },
   "LogFile.Who": { "de": "Wer", "en": "Who" },
-  "LogFile.Email": { "de": "E-Mail", "en": "E-mail" }
+  "LogFile.Email": { "de": "E-Mail", "en": "E-mail" },
+  "Log.BackupMade": { "de": "Sicherung gemacht: {0}", "en": "Made the backup {0}" },
+  "Log.BackupFailed": { "de": "Sicherung fehlgeschlagen. {0}", "en": "The backup failed. {0}" },
+  "Log.BackupDeleted": { "de": "Sicherung gelöscht: {0}", "en": "Deleted the backup {0}" },
+  "Log.BackupRestored": { "de": "Sicherung vom {0} zurückgespielt, neu: {1}, geändert: {2}", "en": "Restored the backup of {0}, new: {1}, changed: {2}" },
+  "Log.ProfileDownloaded": { "de": "Profil als Datei gesichert: {0}", "en": "Saved the profile {0} as a file" },
+  "Log.KeepChanged": { "de": "Lieferungen je Lieferant: {0}", "en": "Deliveries for each supplier: {0}" },
+  "Log.KeepChanged.All": { "de": "alle", "en": "all" },
+  "Log.DeliveriesCleared": { "de": "Alte Lieferungen gelöscht: {0}", "en": "Deleted old deliveries: {0}" }
 }

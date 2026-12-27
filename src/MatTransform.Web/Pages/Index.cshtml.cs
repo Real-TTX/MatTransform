@@ -2,6 +2,7 @@ using MatTransform.Core.Accounts;
 using MatTransform.Core.Common;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Rights;
+using MatTransform.Infrastructure.Backup;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Web.Infrastructure;
 
@@ -9,7 +10,7 @@ namespace MatTransform.Web.Pages;
 
 /// <summary>The start page: what waits for somebody, and the place for the next price list.</summary>
 [SignedIn]
-public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) : PersonPage
+public sealed class IndexModel(DeliveryService deliveries, BackupService backups, TimeProvider clock) : PersonPage
 {
     /// <summary>The time where the people are.</summary>
     public DateTime Now { get; } = UiDates.Local(clock.GetUtcNow().UtcDateTime);
@@ -43,6 +44,9 @@ public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) :
     /// <summary>What has gone out last.</summary>
     public IReadOnlyList<WrittenLine> Written { get; private set; } = [];
 
+    /// <summary>There is no new backup, and this person may do something about it.</summary>
+    public bool BackupFailed { get; private set; }
+
     /// <summary>Nothing has ever arrived.</summary>
     public bool IsNew { get; private set; }
 
@@ -51,6 +55,7 @@ public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) :
         Waiting = await deliveries.WaitingAsync(Person, Ct);
         Written = await deliveries.WrittenAsync(Person, Ct);
         IsNew = Waiting.Total == 0 && await deliveries.CountAsync(Person, Ct) == 0;
+        BackupFailed = Person.Can(Right.Manage) && await backups.FailureAsync(Person, Ct) is not null;
     }
 
     internal static string GreetingAt(int hour) => hour switch

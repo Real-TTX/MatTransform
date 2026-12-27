@@ -10,7 +10,7 @@ namespace MatTransform.Web.Pages.Import;
 
 /// <summary>Where price lists come in.</summary>
 [Needs(Right.Deliver)]
-[RoomForUpload]
+[RoomForUpload("/import")]
 [RequestSizeLimit(Limits.UploadRequest)]
 [RequestFormLimits(MultipartBodyLengthLimit = Limits.UploadRequest)]
 [EnableRateLimiting(RateLimits.Upload)]

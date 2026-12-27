@@ -56,21 +56,6 @@
 .tf-link { align-self: stretch; padding: var(--mat-space-3); border-radius: var(--mat-radius); background: var(--mat-surface-2); font-size: var(--mat-fs-sm); overflow-wrap: anywhere; user-select: all; }
 @media (max-width: 600px) { .tf-once .mat-btn { align-self: stretch; } }
 
-/* ---- the lists of people: both with the same columns, and a long name takes no room from the others ---- */
-.tf-people .mat-avatar { width: 30px; height: 30px; font-size: var(--mat-fs-xs); }
-@media (min-width: 721px) {
-  .tf-people table { table-layout: fixed; }
-  .tf-people th:nth-child(2) { width: 150px; }
-  .tf-people th:nth-child(3) { width: 190px; }
-  .tf-people th:nth-child(4) { width: 136px; }
-  .tf-people td:nth-child(3) { white-space: nowrap; }
-}
-@media (max-width: 720px) { /* a card: what is known about the person stands in one line below the address */
-  .tf-people { --mat-table-pad-y: var(--mat-space-2); }
-  .tf-people td:nth-child(2) { margin-left: calc(30px + var(--mat-space-3)); }
-  .tf-people td:nth-child(2)::after { content: "·"; margin-left: var(--mat-space-3); }
-}
-
 /* ---- the second factor ---- */
 .tf-setup { display: grid; gap: var(--mat-space-5) var(--mat-space-6); }
 .tf-setup__key { display: grid; gap: var(--mat-space-2); align-content: start; }
@@ -95,17 +80,6 @@
 .tf-codes li::marker { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
 @media (max-width: 600px) {
   .tf-codes { column-gap: var(--mat-space-6); padding-left: 1.6em; }
-}
-
-/* ---- the settings ---- */
-.tf-settings { display: grid; gap: var(--mat-space-5); }
-.tf-settings__page { display: flex; flex-direction: column; gap: var(--mat-space-5); min-width: 0; }
-.tf-host { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: start; gap: var(--mat-space-4); }
-@media (min-width: 1000px) {
-  .tf-settings { grid-template-columns: 210px minmax(0, 1fr); align-items: start; gap: var(--mat-space-6); }
-}
-@media (max-width: 999px) { /* no room beside the page: the tabs lie above it as a row */
-  .tf-settings__tabs { flex-direction: row; padding-right: 0; border-right: 0; overflow-x: auto; }
 }
 
 /* on a phone all tabs of a row fit side by side */
