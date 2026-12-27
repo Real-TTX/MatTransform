@@ -8,8 +8,17 @@ What happens to a price list between the upload and the page that shows its colu
    room on the disk, the request is refused before it is read.
 2. A `Delivery` in the state `Reading` and a job `read` are written in one transaction. The file lies at `/data/files/{number / 1000}/{number}/original`; the name somebody has given it is only shown.
 3. `ReadHandler` opens the file once from start to end, always with `ReadOptions.Automatic`, and writes down the kind, the number of rows, and the first 1,000 columns with three samples each (`FoundList`).
+   A sample keeps its kind, and each person sees numbers and dates in their own way. Of a value with values inside, as in JSON, only the sample is made readable; the value itself stays as it is.
    `FoundList.List` is the sheet or the path of the list in JSON and XML. It belongs into `Profile.Reading.List`, otherwise the next file of the same supplier may be read at another place.
 4. What cannot be read becomes `Unreadable` with a `FileTrouble`, which has a heading and a way out. What went wrong for another reason becomes `Failed` and can be tried again.
+
+## Files and database belong together
+
+At the first start the database gets a number (`Setting.Installation`), and the same number stands in `/data/installation`. When the two differ the app does not start: with another database all files would look
+left over, and new deliveries would get the numbers of old ones. The log says what to do.
+
+A backup of the database that is older than the files fits, but does not know the youngest of them. They are not deleted: after a day, or when a new delivery gets the same number, a file moves to
+`/data/left/{number}-{time}` and stays there for 30 days. The log says how many moved. To bring one back, move its folder to `/data/files/{number / 1000}/{number}`.
 
 ## Files that are too much for the server
 
@@ -19,11 +28,14 @@ minutes. When that one dies too, the file is `TooLargeForServer` and nobody open
 | Limit | Value | Where |
 |---|---|---|
 | JSON | 50 MB, it lies in memory as a whole | `FileCheck`, before opening |
-| Workbook | 1 GB unpacked, 200 MB of it texts, 10,000 parts | `FileCheck`, from the sizes in the ZIP |
+| Workbook | 1 GB unpacked, 200 MB of it texts and formats, 10,000 parts | `FileCheck`, from the sizes in the ZIP; the relationships say which part is what |
 | Columns | 16,384 | engine |
-| Cells | 50 million | `ReadHandler`, after opening |
-| Time | 2 minutes for opening | `WatchedStream`, asked with every read |
+| Name of a column | 2,000 characters | `ReadHandler`, after opening |
+| Cells | 50 million | engine, counted while it reads |
+| Time | 2 minutes for opening | `SourceTable.Stop`, asked with every row, and `WatchedStream`, asked with every read |
 | One regular expression | 2 seconds | first line of `Program.cs` |
+
+One stray cell at the far right makes every row of a sheet 16,384 cells wide. Above 1,000 columns `RowWidths` looks into the XML first how far each row really reaches.
 
 `RunGate` has one place for the jobs and one for people. A heavy file (CSV, JSON or XML above 30 MB, a workbook above 300 MB unpacked) takes both, and open files that nobody uses are closed first.
 

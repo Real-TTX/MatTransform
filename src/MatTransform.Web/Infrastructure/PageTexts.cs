@@ -32,6 +32,13 @@ public sealed partial class PageTexts
     /// <summary>With the time, like "Heute, 08:12".</summary>
     public string At(DateTime time) => $"{UiDates.DayHeading(time)}, {UiDates.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture)}";
 
+    /// <summary>The same inside of a sentence, like "heute, 08:12" or "am 2. Jan. 2027, 08:12".</summary>
+    public string When(DateTime time)
+    {
+        var at = At(time);
+        return UiDates.Today.DayNumber - DateOnly.FromDateTime(UiDates.Local(time)).DayNumber is 0 or 1 ? char.ToLowerInvariant(at[0]) + at[1..] : Get("Date.On", at);
+    }
+
     /// <summary>How long ago.</summary>
     public string Ago(DateTime time) => UiDates.Ago(time);
 

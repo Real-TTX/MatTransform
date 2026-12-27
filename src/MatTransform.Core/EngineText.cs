@@ -1,4 +1,5 @@
 using System.Globalization;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
@@ -74,13 +75,30 @@ public static class EngineText
     {
         ValueKind.Empty => TextCatalog.Get(language, "Value.Empty"),
         ValueKind.Number => Grouped(language, value.Number),
-        ValueKind.Date => value.Date.ToString(TextCatalog.Get(language, value.Date.TimeOfDay == TimeSpan.Zero ? "Value.Date" : "Value.DateTime"), CultureInfo.GetCultureInfo(language)),
-        ValueKind.YesNo => TextCatalog.Get(language, value.YesNo ? "Value.Yes" : "Value.No"),
+        ValueKind.Date => Of(language, value.Date),
+        ValueKind.YesNo => Of(language, value.YesNo),
         _ => TextCatalog.Get(language, "Value.Text", Short(value.AsText())),
     };
 
+    /// <summary>A value of a file as an example, without quotes. A number may be one for an article, so its digits stand in no groups.</summary>
+    public static string Of(string language, FoundSample sample)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        return sample.Kind switch
+        {
+            ValueKind.Number when decimal.TryParse(sample.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) => Number(language, number)!,
+            ValueKind.Date when DateTime.TryParse(sample.Text, CultureInfo.InvariantCulture, out var date) => Of(language, date),
+            ValueKind.YesNo when bool.TryParse(sample.Text, out var yes) => Of(language, yes),
+            _ => sample.Text,
+        };
+    }
+
     /// <summary>A number for a field of a form.</summary>
     public static string? Number(string language, decimal? number) => number?.ToString("0" + Places, CultureInfo.GetCultureInfo(language));
+
+    private static string Of(string language, DateTime date) => date.ToString(TextCatalog.Get(language, date.TimeOfDay == TimeSpan.Zero ? "Value.Date" : "Value.DateTime"), CultureInfo.GetCultureInfo(language));
+
+    private static string Of(string language, bool yes) => TextCatalog.Get(language, yes ? "Value.Yes" : "Value.No");
 
     private static string Grouped(string language, decimal number) => number.ToString("#,##0" + Places, CultureInfo.GetCultureInfo(language));
 

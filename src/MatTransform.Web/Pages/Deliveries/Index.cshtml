@@ -22,7 +22,7 @@ else
   <mat-tabs label="@T["Nav.Deliveries"]">
     @foreach (var show in Enum.GetValues<DeliveryFilter>())
     {
-      <mat-tab href="@IndexModel.AddressOf(show)" active="@(show == Model.Show)">@T["Deliveries.Show." + show]@if (show == DeliveryFilter.Open && Model.Open > 0) { <span class="tf-count">@UiHtml.Number(Model.Open)</span> }</mat-tab>
+      <mat-tab href="@Model.AddressOf(show)" active="@(show == Model.Show)">@T["Deliveries.Show." + show]@if (show == DeliveryFilter.Open && Model.Open > 0) { <span class="tf-count">@UiHtml.Number(Model.Open)</span> }</mat-tab>
     }
   </mat-tabs>
   <div class="mat-list">
@@ -54,7 +54,7 @@ else
         <div class="mat-empty__title">@T[Model.Toolbar.SearchActive ? "Deliveries.NotFound" : Model.Show == DeliveryFilter.Open ? "Home.Clear" : "Deliveries.NoneHere"]</div>
         @if (Model.Toolbar.SearchActive)
         {
-          <a class="mat-btn mat-btn--secondary" href="@Model.Toolbar.UrlReset()">@UiHtml.Icon("refresh")<span>@T["Deliveries.ShowAll"]</span></a>
+          <a class="mat-btn mat-btn--secondary" href="@Model.Toolbar.UrlReset()">@UiHtml.Icon("refresh")<span>@T["Deliveries.Reset"]</span></a>
         }
       </div>
     }

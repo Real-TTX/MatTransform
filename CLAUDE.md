@@ -47,7 +47,8 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **Jobs:** what may fail or take long is a `Job`, written in the same transaction as what caused it. A runner leases it for two minutes and renews the lease; when a process dies, the next one takes the job over.
   A handler may therefore run twice and has to bear it. A mail keeps its message id. A mail that is given up stands in the log with its reason, never only in the log of the program.
 - **Files:** a file that nobody has read yet is opened in `ReadHandler` and nowhere else, because one that is too much ends the whole program and only a job survives that. Whatever opens a file later rents it
-  from `OpenFiles`. The name somebody has given a file is shown and never part of a path. It goes out only as a download. Limits stand in `Limits` and are explained in `docs/FILES.md`.
+  from `OpenFiles`. Files that the database does not know are set aside and never deleted at once, and the app does not start with files of another database (`FolderOwner`). The name somebody has given a
+  file is shown and never part of a path. It goes out only as a download. Limits stand in `Limits` and are explained in `docs/FILES.md`.
 - **Deliveries:** a state gets its look in `DeliveryLook` and says in `DeliveryStates.Waiting` whether it waits for somebody: the menu, the start page and the tab "to check" count these. What happens to a delivery is a
   `LogAction` with its number, which stands in its history with a sentence of its own (`History.*`). A new reason why a file cannot be read is a `FileTrouble` with a heading and a way out.
 - **Links in mails** begin with `MAT_PUBLIC_URL` or the address saved under System, never with one from the request; a form may suggest that one. In the database lies only the hash of a token.
@@ -86,7 +87,8 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
   that finds a number in a text), `ColumnStyle`.
 - `Reading/`: `SourceTable` is the way in. One `RawReader` per kind; `DelimitedParser` is the CSV parser, `RowShape` tells it a row from a line in a text, `RowLengths` finds lines with
   too many or too few cells (`CutPrices` those where the comma has cut 12,50), `HeaderFinder` looks for the names (`KnownNames` has the words), `ListChoice` for the list in JSON and XML
-  (in the tree of `ListNode`, `ValueName` says what a name means), `XmlColumns` names the values of an XML row. `CellScan` finds the cells ExcelDataReader misreads.
+  (in the tree of `ListNode`, `ValueName` says what a name means), `XmlColumns` names the values of an XML row. `CellScan` finds the cells ExcelDataReader misreads,
+  `RowWidths` where the rows of a very wide sheet end.
   Everything can be read more than once and row by row.
 - `Mapping/`: `TargetField`, `Profile` (stored as JSON through `Profile.Json`), `MappingSuggester`, `ColumnName` (names cut into words).
 - `Rules/`: `Step` and its kinds, `RowRule` and its kinds, `Condition`, `Comparer` (when two values are the same). A new kind needs a line in the `JsonDerivedType` list and never changes the name of an old one: profiles are stored.

@@ -5,7 +5,7 @@
   Layout = "_Document";
   var person = Visitor.Person ?? throw new InvalidOperationException("A page with the menu is only for somebody who is signed in.");
   var path = Context.Request.Path.Value ?? "/";
-  var menu = Menu.For(person, await Deliveries.CountOpenAsync(person, Context.RequestAborted));
+  var menu = Menu.For(person, person.Can(Right.Deliver) ? await Deliveries.CountOpenAsync(person, Context.RequestAborted) : 0); // for whoever may only look nothing waits
   var active = menu.Active(path);
   var title = ViewData["Title"] as string;
   var parents = ViewData["Parents"] as IReadOnlyList<Crumb> ?? [];

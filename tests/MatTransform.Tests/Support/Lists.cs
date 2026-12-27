@@ -104,26 +104,30 @@ internal static class Lists
 
     /// <summary>What Excel writes when somebody has set a password: the workbook lies encrypted in an envelope of the old kind.</summary>
     /// <param name="version">4 is what Excel writes.</param>
-    public static byte[] WithPassword(int version = 4)
+    /// <param name="keyBits">How long the key is; Excel takes 128.</param>
+    /// <param name="saltSize">16 in every whole file.</param>
+    public static byte[] WithPassword(int version = 4, int keyBits = 128, int saltSize = 16)
     {
         var provider = Encoding.Unicode.GetBytes("Microsoft Enhanced RSA and AES Cryptographic Provider\0");
         byte[] info =
         [
             .. U16(version), .. U16(2), .. U32(0x24), .. U32(32 + provider.Length),
-            .. U32(0x24), .. U32(0), .. U32(0x660E), .. U32(0x8004), .. U32(128), .. U32(0x18), .. U32(0), .. U32(0), .. provider, // AES with 128 bits
-            .. U32(16), .. new byte[16 + 16], .. U32(20), .. new byte[32], // what a password is compared with
+            .. U32(0x24), .. U32(0), .. U32(0x660E), .. U32(0x8004), .. U32(keyBits), .. U32(0x18), .. U32(0), .. U32(0), .. provider, // AES with 128 bits
+            .. U32(saltSize), .. new byte[16 + 16], .. U32(20), .. new byte[32], // what a password is compared with
         ];
         return Compound("EncryptedPackage", info, "EncryptionInfo");
     }
 
     /// <summary>A workbook with one part that is this large once it is unpacked. It is nothing but blanks, so the file itself stays small.</summary>
-    public static byte[] Bloated(string part, int megabytes)
+    /// <param name="kind">What the workbook says it is, for example <c>sharedStrings</c>.</param>
+    public static byte[] Bloated(string kind, string part, int megabytes)
     {
         using var target = new MemoryStream();
         using (var zip = new ZipArchive(target, ZipArchiveMode.Create, leaveOpen: true))
         {
             Part(zip, "xl/workbook.xml", "<workbook/>");
-            using var content = zip.CreateEntry(part, CompressionLevel.Fastest).Open();
+            Part(zip, "xl/_rels/workbook.xml.rels", $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="p1" Type="{Office}/{kind}" Target="{part}"/></Relationships>""");
+            using var content = zip.CreateEntry("xl/" + part, CompressionLevel.Fastest).Open();
             var blanks = new byte[1024 * 1024];
             Array.Fill(blanks, (byte)' ');
             for (var i = 0; i < megabytes; i++)

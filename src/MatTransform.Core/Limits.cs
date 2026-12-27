@@ -81,6 +81,9 @@ public static class Limits
     /// <summary>Columns of a price list that are kept and shown.</summary>
     public const int Columns = 1_000;
 
+    /// <summary>The longest name of a column. Whatever has a longer one is no list.</summary>
+    public const int ColumnName = 2_000;
+
     /// <summary>How long a price list may take to be looked at once, in seconds.</summary>
     public const int ReadingSeconds = 120;
 

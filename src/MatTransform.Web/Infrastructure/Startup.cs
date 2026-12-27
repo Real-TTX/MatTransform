@@ -1,5 +1,6 @@
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Files;
 using MatTransform.Infrastructure.Settings;
 using MatTransform.Infrastructure.Targets;
 
@@ -26,6 +27,7 @@ internal static class Startup
         {
             _ = app.Services.GetRequiredService<FixedSettings>(); // read now, so that a wrong one is noticed before the first mail
             await scope.ServiceProvider.GetRequiredService<DatabaseStarter>().StartAsync();
+            await scope.ServiceProvider.GetRequiredService<FolderOwner>().ClaimAsync();
             if (await scope.ServiceProvider.GetRequiredService<AccountService>().SeedAsync(app.Configuration[AdminEmail], app.Configuration[AdminPassword]))
             {
                 app.Logger.LogInformation("The first administrator is made from {Setting}.", AdminPassword);

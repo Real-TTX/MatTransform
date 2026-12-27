@@ -85,7 +85,7 @@ internal sealed class ReadHandler(AppDbContext db, FileStore store, RunGate gate
             }
 
             limit.CancelAfter(TimeSpan.FromSeconds(Limits.ReadingSeconds)); // waiting for a place does not count
-            return await Task.Run(() => Read(stream, delivery.FileName), cancel);
+            return await Task.Run(() => Read(stream, delivery.FileName, limit.Token), cancel);
         }
         catch (ReadException ex)
         {
@@ -102,12 +102,17 @@ internal sealed class ReadHandler(AppDbContext db, FileStore store, RunGate gate
         }
     }
 
-    private Action<Delivery> Read(Stream stream, string name)
+    private Action<Delivery> Read(Stream stream, string name, CancellationToken stop)
     {
-        using var table = SourceTable.Open(stream, name);
-        if ((long)table.RowCount * table.Columns.Count > Limits.Cells)
+        using var table = SourceTable.Open(stream, name, mostCells: Limits.Cells, stop: stop);
+        if (table.Columns.Any(column => column.Name.Length > Limits.ColumnName))
         {
-            throw new UnreadableException(FileTrouble.TooManyCells);
+            throw new UnreadableException(FileTrouble.NoList);
+        }
+
+        if (table.RowCount == 0 && table.Lists.Count < 2) // another sheet may have some
+        {
+            throw new UnreadableException(FileTrouble.NoRows);
         }
 
         var (kind, rows, columns, found) = (table.Kind, table.RowCount, table.Columns.Count, FoundList.Of(table));

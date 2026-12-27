@@ -1,10 +1,10 @@
-/* A page on which something is still going on looks every two seconds how it stands: <script data-again="...">. The server writes a word for the state into it, and only when that is
+/* A page on which something is still going on looks every two seconds how it stands: <script data-again="..." data-again-url="...">. The server writes a word for the state into it, and only when that is
    another one, or gone, the content is drawn anew. So nothing jumps or blinks, and nobody loses what they are doing. Without this script the browser loads the page again. */
 (function () {
   'use strict';
   var PAUSE = 2000;
   var PARTS = ['main', '.mat-crumbs', '.mat-nav__list'];
-  var here = window.location.pathname + window.location.search;
+  var here = document.currentScript.dataset.againUrl;
   var state = document.currentScript.dataset.again;
 
   // it stays while the content is exchanged, otherwise a screen reader would not read it out

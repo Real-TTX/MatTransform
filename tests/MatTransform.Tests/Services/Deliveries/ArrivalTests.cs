@@ -33,7 +33,7 @@ public sealed class ArrivalTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal((DeliveryState.Choosing, kind, 3, columns, name), (delivery.State, delivery.Kind!.Value, delivery.Rows!.Value, delivery.ColumnCount!.Value, delivery.FileName));
         Assert.Equal(columns, delivery.Found!.Columns.Count);
         Assert.All(delivery.Found.Columns, column => Assert.Equal(3, column.Filled));
-        Assert.Equal(["FK-10001", "FK-10002", "FK-10003"], delivery.Found.Columns[0].Samples);
+        Assert.Equal(["FK-10001", "FK-10002", "FK-10003"], delivery.Found.Columns[0].Samples.Select(sample => sample.Text));
 
         var view = await app.DeliveriesAsync(service => service.GetAsync(checker, delivery.Id));
         Assert.Equal(["3 Zeilen gelesen", "Von Hand importiert"], view.History.Select(line => line.Text));

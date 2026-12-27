@@ -6,16 +6,15 @@
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries") };
   ViewData["Pill"] = DeliveryLook.Of(one.State);
   ViewData["Sub"] = T["Delivery.Sub", T.At(one.At), one.PersonName];
-  ViewData["Narrow"] = one.State != DeliveryState.Choosing;
-  var alone = one.State is not (DeliveryState.Unreadable or DeliveryState.Failed); // without a main button beside it there is room for its word on a phone
+  var alone = !Model.MayWork || one.State is not (DeliveryState.Unreadable or DeliveryState.Failed); // without a main button beside it there is room for its word on a phone
   ViewData["Again"] = one.State == DeliveryState.Reading ? one.State.ToString() : null;
 }
 <partial name="_FormNotes" model="Model" />
 @if (one.Before is { } before)
 {
-  <div class="mat-alert mat-alert--info">@UiHtml.Icon("copy")<div class="mat-alert__body">@T["Delivery.Before"] <a href="/deliveries/@before.Id">@T.At(before.At)</a></div></div>
+  <div class="mat-alert mat-alert--info">@UiHtml.Icon("copy")<div class="mat-alert__body">@T["Delivery.Before"] <a href="/deliveries/@before.Id">@T.When(before.At)</a>.</div></div>
 }
-<div class="@(one.State == DeliveryState.Choosing ? "tf-split tf-split--wide" : "tf-groups")">
+<div class="tf-split tf-split--wide">
   @switch (one.State)
   {
     case DeliveryState.Reading:
@@ -62,6 +61,6 @@
   @if (Model.MayWork && one.State != DeliveryState.Reading)
   {
     <span class="mat-btn-row__spacer"></span>
-    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Delivery.Delete.Ask"]" data-confirm="@T["Delivery.Delete.Then"]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", one.FileName]" data-confirm="@T["Delivery.Delete.Then"]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
   }
 </form>

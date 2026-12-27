@@ -1,3 +1,4 @@
+using MatTransform.Core.Deliveries;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
 using MatTransform.Tests.Support;
@@ -7,6 +8,17 @@ namespace MatTransform.Tests.Core;
 /// <summary>What the engine says in codes, said in words.</summary>
 public sealed class EngineTextTests
 {
+    [Theory]
+    [InlineData("4006381333931", ValueKind.Number, "4006381333931", "4006381333931")]
+    [InlineData("-1250.5", ValueKind.Number, "-1250,5", "-1250.5")]
+    [InlineData("2027-02-01", ValueKind.Date, "01.02.2027", "Feb 1, 2027")]
+    [InlineData("1250.5", ValueKind.Text, "1250.5", "1250.5")]
+    public void A_sample_is_written_the_way_the_person_does_it(string text, ValueKind kind, string german, string english)
+    {
+        var sample = new FoundSample(text, kind);
+        Assert.Equal((german, english), (EngineText.Of("de", sample), EngineText.Of("en", sample)));
+    }
+
     static EngineTextTests() => AllTexts.Load();
 
     [Fact]

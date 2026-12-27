@@ -1,3 +1,4 @@
+using MatTransform.Core;
 using MatTransform.Engine.Reading;
 
 namespace MatTransform.Infrastructure.Files;
@@ -20,6 +21,12 @@ internal sealed class OpenFile : IDisposable
         Start = [.. table.Rows().Take(StartRows)];
     }
 
+    /// <summary>Asked with every row and with every piece of the file.</summary>
+    private CancellationToken Stop
+    {
+        set => (_stream.Stop, _table.Stop) = (value, value);
+    }
+
     /// <summary>The first rows below the header.</summary>
     public IReadOnlyList<SourceRow> Start { get; }
 
@@ -34,18 +41,14 @@ internal sealed class OpenFile : IDisposable
         SourceTable? table = null;
         try
         {
-            table = SourceTable.Open(watched, name, options);
-            return new OpenFile(watched, table);
+            table = SourceTable.Open(watched, name, options, Limits.Cells, stop);
+            return new OpenFile(watched, table) { Stop = CancellationToken.None };
         }
         catch
         {
             table?.Dispose();
             watched.Dispose();
             throw;
-        }
-        finally
-        {
-            watched.Stop = CancellationToken.None;
         }
     }
 
@@ -56,12 +59,12 @@ internal sealed class OpenFile : IDisposable
         await _reading.WaitAsync(cancel);
         try
         {
-            _stream.Stop = cancel;
+            Stop = cancel;
             return await Task.Run(() => read(_table), cancel);
         }
         finally
         {
-            _stream.Stop = CancellationToken.None;
+            Stop = CancellationToken.None;
             _reading.Release();
         }
     }

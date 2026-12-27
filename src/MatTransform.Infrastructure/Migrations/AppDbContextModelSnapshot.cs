@@ -541,6 +541,9 @@ namespace MatTransform.Infrastructure.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("Installation")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("KeepDeliveries")
                         .HasColumnType("integer");
 

@@ -1,6 +1,8 @@
 {
   "FileTrouble.Empty": { "de": "In der Datei steht nichts", "en": "There is nothing in the file" },
   "FileTrouble.Empty.Do": { "de": "Wähle eine andere Datei.", "en": "Choose another file." },
+  "FileTrouble.NoRows": { "de": "In der Liste stehen keine Zeilen", "en": "There are no rows in the list" },
+  "FileTrouble.NoRows.Do": { "de": "Wähle eine andere Datei.", "en": "Choose another file." },
   "FileTrouble.NoList": { "de": "Diese Datei ist keine Liste", "en": "This file is not a list" },
   "FileTrouble.NoList.Do": { "de": "Nimm Excel, CSV, JSON oder XML.", "en": "Use Excel, CSV, JSON or XML." },
   "FileTrouble.Pdf": { "de": "PDF kann MatTransform nicht lesen", "en": "MatTransform cannot read PDF" },

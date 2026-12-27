@@ -68,6 +68,7 @@
   "ReadProblem.PasswordProtected": { "de": "Die Datei hat ein Passwort. Speichere sie in Excel ohne Passwort.", "en": "The file has a password. Save it in Excel without one." },
   "ReadProblem.ListMissing": { "de": "Die Liste „{0}“ fehlt. Wähle eine andere.", "en": "The list “{0}” is missing. Choose another one." },
   "ReadProblem.HeaderRowMissing": { "de": "Zeile {0} gibt es nicht. Wähle eine andere für die Überschriften.", "en": "There is no row {0}. Choose another one for the headers." },
+  "ReadProblem.TooManyCells": { "de": "Zu viele Zellen. Teile die Liste in mehrere Dateien.", "en": "Too many cells. Split the list into several files." },
   "ReadProblem.TooWide": { "de": "Mehr als 16.384 Spalten. Wähle ein anderes Blatt oder eine andere Liste.", "en": "More than 16,384 columns. Choose another sheet or list." },
 
   "OutputProblem.TemplateInvalid": { "de": "Die Vorlage ist fehlerhaft. Prüfe sie.", "en": "The template has a mistake. Check it." },

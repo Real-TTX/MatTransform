@@ -88,6 +88,8 @@ public class TestApp(TestDatabases databases) : IAsyncLifetime
     /// <summary>Takes the database away while the app is running.</summary>
     internal Task LoseDatabaseAsync() => TestDatabases.DropAsync(_connection!);
 
+    internal string DataFolder => _data;
+
     internal IServiceScopeFactory Scopes => _factory!.Services.GetRequiredService<IServiceScopeFactory>();
 
     /// <summary>Runs something with the services of one request.</summary>

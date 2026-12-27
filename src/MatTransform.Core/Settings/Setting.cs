@@ -8,6 +8,9 @@ public class Setting
 
     public int Id { get; set; } = Only;
 
+    /// <summary>The folder with the files carries the same number, so that nobody joins it with another database.</summary>
+    public Guid? Installation { get; set; }
+
     /// <summary>The address for links in mails, for example https://prices.example.com.</summary>
     public string? PublicUrl { get; set; }
 

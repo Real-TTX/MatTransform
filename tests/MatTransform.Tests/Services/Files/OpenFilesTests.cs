@@ -17,7 +17,7 @@ public sealed class OpenFilesTests : IDisposable
 
     public OpenFilesTests()
     {
-        _store = new FileStore(new FixedSettings(null, null, null, _folder));
+        _store = new FileStore(new FixedSettings(null, null, null, _folder), _clock);
         _files = new OpenFiles(_store, _gate, _clock);
     }
 

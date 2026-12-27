@@ -15,10 +15,10 @@
 {
   <section class="mat-card tf-lines">
     <div class="mat-card__head">
-      <h2 class="mat-card__title">@T["Home.Waiting"]</h2>
+      <h2 class="mat-card__title">@T[Model.MayImport ? "Home.Waiting" : "Home.Open"]</h2>
       @if (!clear)
       {
-        <span class="mat-badge mat-badge--warn">@UiHtml.Number(Model.Waiting.Total)</span>
+        <span class="mat-badge @(Model.MayImport ? "mat-badge--warn" : "mat-badge--soft")">@UiHtml.Number(Model.Waiting.Total)</span>
       }
       <a class="mat-btn mat-btn--ghost mat-btn--sm" href="/deliveries">@T["Home.All"]</a>
     </div>

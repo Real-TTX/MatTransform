@@ -11,12 +11,15 @@ namespace MatTransform.Web.Pages.Deliveries;
 [SignedIn]
 public sealed class ShowModel(DeliveryService deliveries) : PersonPage
 {
-    private const int FirstColumns = 50;
+    private const int FirstColumns = 15;
 
     public DeliveryView Delivery { get; private set; } = null!;
 
     /// <summary>The columns that were found, at first only so many that the page stays short.</summary>
     public IReadOnlyList<FoundColumn> Columns { get; private set; } = [];
+
+    /// <summary>There are so many that they scroll in a frame of their own.</summary>
+    public bool ShowsAll { get; private set; }
 
     public string Here => $"/deliveries/{Delivery.Id}";
 
@@ -59,6 +62,7 @@ public sealed class ShowModel(DeliveryService deliveries) : PersonPage
     {
         Delivery = await deliveries.GetAsync(Person, id, Ct);
         var found = Delivery.Found?.Columns ?? [];
+        ShowsAll = all && found.Count > FirstColumns;
         Columns = all ? found : [.. found.Take(FirstColumns)];
     }
 }

@@ -121,7 +121,10 @@ public sealed class DeliveryPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("Das Lesen ist fehlgeschlagen.", failed.Text, StringComparison.Ordinal);
         Assert.Equal(here, (await browser.SendToAsync(here + "?handler=Retry", failed)).Location);
         Assert.Contains("gerade an anderer Stelle geändert", (await browser.SendToAsync(here + "?handler=Retry", failed)).Text, StringComparison.Ordinal);
-        Assert.Contains("Die Datei wird gerade gelesen.", (await browser.SendToAsync(here + "?handler=Delete", failed)).Text, StringComparison.Ordinal);
+        var refused = await browser.SendToAsync(here + "?handler=Delete", failed);
+        Assert.Contains("Die Datei wird gerade gelesen.", refused.Text, StringComparison.Ordinal);
+        Assert.Contains($"data-again=\"Reading\" data-again-url=\"{here}\"", refused.Html, StringComparison.Ordinal); // where the form went to nothing can be read
+        Assert.Contains($"content=\"3;url={here}\"", refused.Html, StringComparison.Ordinal);
         await app.WorkAsync("files");
         Assert.Contains("Profil wählen", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
     }
@@ -135,8 +138,9 @@ public sealed class DeliveryPageTests(TestApp app) : IClassFixture<TestApp>
         var second = await app.ReadAsync(person, "Zweimal anders.csv", Lists.Csv(7));
         var here = $"/deliveries/{second.Id}";
         var page = await browser.GetAsync(here);
-        Assert.Contains("Diese Datei gibt es schon: Heute", page.Text, StringComparison.Ordinal);
+        Assert.Contains("Diese Datei kam schon heute, ", page.Text, StringComparison.Ordinal);
         Assert.Contains($"href=\"/deliveries/{first.Id}\"", page.Html, StringComparison.Ordinal);
+        Assert.Contains("data-confirm-title=\"„Zweimal anders.csv“ löschen?\"", page.Html, StringComparison.Ordinal);
         Assert.Equal("/deliveries", (await browser.SendToAsync(here + "?handler=Delete", page)).Location);
         Assert.Contains("data-toast=\"Lieferung gelöscht.\"", (await browser.GetAsync("/deliveries")).Html, StringComparison.Ordinal);
         foreach (var gone in new[] { here, here + "/original", "/deliveries/999999", "/deliveries/999999/original", "/deliveries/abc" })
@@ -151,7 +155,11 @@ public sealed class DeliveryPageTests(TestApp app) : IClassFixture<TestApp>
         var sender = await app.AddPersonAsync("Sender", AppRole.Checker);
         var here = "/deliveries/" + await app.FailAsync(sender, "Tannhof.csv");
         using var viewer = await app.BrowserAsync(await app.AddPersonAsync("Looker"));
-        Assert.DoesNotContain("href=\"/import\"", (await viewer.GetAsync("/")).Html, StringComparison.Ordinal);
+        var start = await viewer.GetAsync("/");
+        Assert.DoesNotContain("href=\"/import\"", start.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("mat-nav__badge", start.Html, StringComparison.Ordinal);
+        Assert.Contains("Noch offen", start.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Wartet auf dich", start.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("type=\"file\"", (await viewer.GetAsync("/")).Html, StringComparison.Ordinal);
         var page = await viewer.GetAsync(here);
         Assert.Contains("Original", page.Text, StringComparison.Ordinal);
@@ -174,7 +182,7 @@ public sealed class DeliveryPageTests(TestApp app) : IClassFixture<TestApp>
         var here = $"/deliveries/{delivery.Id}";
         var some = await browser.GetAsync(here);
         Assert.Contains("Alle 1.000 Spalten zeigen", some.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Merkmal 51 ", some.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Merkmal 16 ", some.Text, StringComparison.Ordinal);
         var all = (await browser.GetAsync(here + "?all=true")).Text;
         Assert.Contains("Merkmal 1000 ", all, StringComparison.Ordinal);
         Assert.DoesNotContain("Merkmal 1001 ", all, StringComparison.Ordinal);
@@ -189,7 +197,7 @@ public sealed class DeliveryPageTests(TestApp app) : IClassFixture<TestApp>
         var bare = await app.ReadAsync(person, "Nackt.csv", Encoding.UTF8.GetBytes("4006381333931;12,50\n4006381333948;13,50\n4006381333955;14,50\n"));
         Assert.Contains("Spalte 1 3 4006381333931", (await browser.GetAsync($"/deliveries/{bare.Id}")).Text, StringComparison.Ordinal);
         var gap = await app.ReadAsync(person, "Lücke.csv", Encoding.UTF8.GetBytes("Artikel;;Preis\nA1;blau;1,50\nA2;rot;2,50\n"));
-        Assert.Contains("Ohne Namen 1 2 blau rot", (await browser.GetAsync($"/deliveries/{gap.Id}")).Text, StringComparison.Ordinal);
+        Assert.Contains("Unbenannte Spalte 1 2 blau rot", (await browser.GetAsync($"/deliveries/{gap.Id}")).Text, StringComparison.Ordinal);
     }
 
     private static byte[] Table(int columns)

@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddSingleton(sp => FixedSettings.Read(sp.GetRequiredService<IConfiguration>()));
         services.AddSingleton<Vault>();
         services.AddScoped<DatabaseStarter>();
+        services.AddScoped<FolderOwner>();
         services.AddScoped<LogWriter>();
         services.AddScoped<LogService>();
         services.AddScoped<SettingService>();

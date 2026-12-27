@@ -54,5 +54,6 @@ public sealed class IndexModel(DeliveryService deliveries) : PersonPage
         Pager = new PagerModel { Page = Lines.Page, PageSize = Lines.Size, Total = Lines.Total, Url = Toolbar.UrlWithPage };
     }
 
-    public static string AddressOf(DeliveryFilter show) => show == DeliveryFilter.All ? Address : $"{Address}?show={show}";
+    /// <summary>The same search in another tab.</summary>
+    public string AddressOf(DeliveryFilter show) => Address + QueryString.Create(new Dictionary<string, string?> { ["show"] = show == DeliveryFilter.All ? null : show.ToString(), ["q"] = Toolbar.Search }.Where(part => !string.IsNullOrEmpty(part.Value)));
 }

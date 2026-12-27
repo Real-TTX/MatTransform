@@ -7,6 +7,7 @@ namespace MatTransform.Core.Deliveries;
 public enum FileTrouble
 {
     Empty,
+    NoRows,
     NoList,
     Pdf,
     Zip,
@@ -35,6 +36,7 @@ public sealed record DeliveryReason(FileTrouble Trouble, params IReadOnlyList<st
             ReadProblem.Empty => new(FileTrouble.Empty),
             ReadProblem.PasswordProtected => new(FileTrouble.Password),
             ReadProblem.TooWide => new(FileTrouble.TooWide),
+            ReadProblem.TooManyCells => new(FileTrouble.TooManyCells),
             ReadProblem.Damaged => error.Line is { } line ? new(FileTrouble.DamagedAt, line.ToString(CultureInfo.InvariantCulture)) : new(FileTrouble.Damaged),
             _ => new(error.Detail switch
             {

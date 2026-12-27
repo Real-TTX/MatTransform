@@ -53,7 +53,9 @@ public sealed class DeliveryListPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.DoesNotContain("Pellin.pdf", open, StringComparison.Ordinal);
         Assert.Contains("1 Lieferung ", (await browser.GetAsync("/deliveries?show=Unreadable")).Text, StringComparison.Ordinal);
 
-        var found = (await browser.GetAsync("/deliveries?q=tann")).Text;
+        var search = await browser.GetAsync("/deliveries?q=tann");
+        Assert.Contains("href=\"/deliveries?show=Unreadable&amp;q=tann\"", search.Html, StringComparison.Ordinal); // another tab keeps the search
+        var found = search.Text;
         Assert.Contains("Tannhof.csv", found, StringComparison.Ordinal);
         Assert.DoesNotContain("Falkner", found, StringComparison.Ordinal);
         Assert.Contains("Nichts gefunden", (await browser.GetAsync("/deliveries?q=100%25")).Text, StringComparison.Ordinal);

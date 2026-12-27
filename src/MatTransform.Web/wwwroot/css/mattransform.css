@@ -286,24 +286,27 @@
 @media (max-width: 720px) { .mat-table td { overflow-wrap: anywhere; } } /* in other tables only where they stand as cards */
 
 /* ---- price lists come in ---- */
-.tf-drop { position: relative; }
+.tf-drop { display: grid; gap: var(--mat-space-4); }
 .tf-drop .mat-dropzone { flex-direction: row; gap: var(--mat-space-4); padding: var(--mat-space-4) var(--mat-space-5); border-color: color-mix(in srgb, var(--mat-accent) 45%, transparent); background: color-mix(in srgb, var(--mat-surface) 72%, transparent); text-align: left; }
-.tf-drop .mat-dropzone:is(:hover, .is-drag) { border-color: var(--mat-accent); background: var(--mat-surface); }
+.tf-drop .mat-dropzone:hover { border-color: var(--mat-accent); background: var(--mat-surface); }
 .tf-drop .mat-dropzone:focus-within { outline: 2px solid var(--mat-accent); outline-offset: 2px; }
 .tf-drop__icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); font-size: 1.3rem; }
 .tf-drop__text { flex: 1 1 auto; display: grid; min-width: 0; font-size: var(--mat-fs-sm); }
 .tf-drop__text strong { color: var(--mat-text); font-size: var(--mat-fs-md); }
 .tf-drop .mat-btn { flex: none; pointer-events: none; } /* the field lies over all of it */
-.tf-drop__busy { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; gap: var(--mat-space-3); border-radius: var(--mat-radius-lg); background: var(--mat-surface); }
-.tf-drop.is-busy .tf-drop__busy { display: flex; }
-.tf-drop.is-busy .mat-dropzone { visibility: hidden; }
+/* over the whole page while files hang above it or travel */
+.tf-veil { display: none; position: fixed; inset: 0; z-index: var(--mat-z-dialog); place-items: center; padding: var(--mat-space-4); background: color-mix(in srgb, var(--mat-bg) 88%, transparent); backdrop-filter: blur(4px); }
+.tf-drop:is([data-veil="over"], [data-veil="busy"]) .tf-veil { display: grid; }
+.tf-drop[data-veil="over"] .tf-veil::before { content: ""; position: absolute; inset: var(--mat-space-4); border: 2px dashed var(--mat-accent); border-radius: var(--mat-radius-lg); }
+.tf-veil__card { display: flex; align-items: center; gap: var(--mat-space-4); padding: var(--mat-space-5) var(--mat-space-6); border-radius: var(--mat-radius-lg); background: var(--mat-surface); box-shadow: var(--mat-shadow-2); font-size: var(--mat-fs-lg); }
+.tf-drop:not([data-veil="busy"]) .tf-veil .mat-spinner, .tf-drop[data-veil="busy"] .tf-veil .tf-drop__icon { display: none; }
 .tf-drop--large .mat-dropzone { flex-direction: column; padding: clamp(var(--mat-space-8), 9vh, 96px) var(--mat-space-5); text-align: center; }
 .tf-drop--large .tf-drop__icon { width: 68px; height: 68px; border-radius: 20px; font-size: 2rem; }
 .tf-drop--large .tf-drop__text { flex: none; gap: var(--mat-space-1); margin-bottom: var(--mat-space-3); font-size: var(--mat-fs-md); }
 .tf-drop--large .tf-drop__text strong { font-size: var(--mat-fs-xl); }
 @media (max-width: 700px) { /* nobody drops a file on a phone: the button is enough */
   .tf-drop:not(.tf-drop--large) .mat-dropzone { padding: 0; border: 0; background: none; }
-  .tf-drop:not(.tf-drop--large) :is(.tf-drop__icon, .tf-drop__text) { display: none; }
+  .tf-drop:not(.tf-drop--large) .mat-dropzone :is(.tf-drop__icon, .tf-drop__text) { display: none; }
   .tf-drop .mat-btn { width: 100%; }
 }
 .tf-refused { display: grid; gap: var(--mat-space-2); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
@@ -314,11 +317,22 @@
 .tf-title h1 { min-width: 0; overflow-wrap: anywhere; }
 .tf-lines { overflow: hidden; } /* the last line has the round corners of the card */
 .tf-lines .mat-card__head .mat-btn { margin-left: auto; }
-.tf-clear { display: flex; align-items: center; gap: var(--mat-space-3); margin: 0; padding: var(--mat-space-5) var(--mat-space-6); color: var(--mat-text-muted); }
+/* head, rows and foot of a card begin and end at the same lines, and so does the word of a button without a frame */
+.tf-lines, .tf-split--wide > .mat-card { --mat-card-pad: var(--mat-space-6); }
+@media (max-width: 600px) { .tf-lines, .tf-split--wide > .mat-card { --mat-card-pad: var(--mat-space-5); } }
+.tf-lines .mat-itemlist { --mat-item-pad: var(--mat-card-pad); --mat-item-lead: 36px; border-block: 0; }
+.tf-found { --mat-table-pad-x: var(--mat-card-pad); }
+.tf-lines .mat-card__head .mat-btn--ghost { margin-right: calc(var(--mat-space-3) * -1); }
+:is(.tf-lines, .tf-split--wide) .mat-card__foot .mat-btn--ghost { margin-left: calc(var(--mat-space-3) * -1); }
+.tf-clear { display: flex; align-items: center; gap: var(--mat-space-3); margin: 0; padding: var(--mat-space-5) var(--mat-card-pad); color: var(--mat-text-muted); }
 .tf-clear .mat-icon { color: var(--mat-success-text); font-size: 1.25rem; }
 .mat-timeline > li:last-child { padding-bottom: 0; }
 .tf-state { display: flex; align-items: center; gap: var(--mat-space-4); }
-.tf-samples { display: flex; flex-wrap: wrap; gap: 2px var(--mat-space-4); color: var(--mat-text-muted); overflow-wrap: anywhere; }
+.tf-samples { display: flex; flex-wrap: wrap; gap: var(--mat-space-1); text-align: left; }
+.tf-samples > span { padding: 1px var(--mat-space-2); border-radius: var(--mat-radius-sm); background: var(--mat-surface-2); font-size: var(--mat-fs-sm); overflow-wrap: anywhere; }
+.tf-found.mat-table-wrap--sticky { max-height: min(70vh, 44rem); }
+.tf-found:focus-visible { outline: 2px solid var(--mat-accent); outline-offset: -2px; }
+.tf-narrow { display: none; }
 @media (min-width: 1100px) { .tf-split--wide { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); } }
 @media (min-width: 721px) {
   .tf-deliveries table, .tf-found table { table-layout: fixed; }
@@ -326,11 +340,21 @@
   .tf-deliveries th:nth-child(3) { width: 110px; }
   .tf-deliveries th:nth-child(4) { width: 170px; }
   .tf-deliveries a, .tf-found td { overflow-wrap: anywhere; }
-  .tf-found th:nth-child(1) { width: 32%; }
+  .tf-found td:first-child { font-weight: 600; }
+  .tf-found th:nth-child(1) { width: 34%; }
   .tf-found th:nth-child(2) { width: 90px; }
+}
+@media (max-width: 720px) { /* how often a column is filled stands at the right of its name, and the examples have a line of their own */
+  .tf-found tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--mat-space-1) var(--mat-space-3); }
+  .tf-found td { flex: none; width: auto; padding: 0; }
+  .tf-found td:first-child { flex: 1 1 0; min-width: 0; font-weight: 600; text-align: left; }
+  .tf-found td:last-child { flex: 1 1 100%; justify-content: flex-start; }
+  .tf-found td:nth-child(2) { gap: var(--mat-space-1); color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+  .tf-found td:is(:first-child, :last-child)::before { content: none; }
 }
 @media (max-width: 700px) {
   .tf-wide { display: none; }
+  .tf-narrow { display: inline; }
   .tf-split--wide .mat-card__head { display: grid; gap: var(--mat-space-1); }
   .tf-split--wide .mat-card__sub { margin-left: 0; white-space: normal; }
 }

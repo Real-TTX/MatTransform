@@ -16,14 +16,24 @@ public sealed class FileStore
 {
     private const string Original = "original";
 
+    /// <summary>Younger files without a delivery may belong to something that is happening right now.</summary>
+    private static readonly TimeSpan Grace = TimeSpan.FromDays(1);
+
+    /// <summary>As long as somebody may notice that the database is an old one.</summary>
+    private static readonly TimeSpan Aside = TimeSpan.FromDays(30);
+
     private readonly string _files;
     private readonly string _temp;
+    private readonly string _left;
+    private readonly TimeProvider _clock;
 
-    public FileStore(FixedSettings settings)
+    public FileStore(FixedSettings settings, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        _clock = clock;
         _files = Directory.CreateDirectory(Path.Combine(settings.DataFolder, "files")).FullName;
         _temp = Directory.CreateDirectory(Path.Combine(settings.DataFolder, "tmp")).FullName; // on the same disk, so that a finished file only has to be moved
+        _left = Directory.CreateDirectory(Path.Combine(settings.DataFolder, "left")).FullName;
         Free = () => new DriveInfo(_files).AvailableFreeSpace;
     }
 
@@ -78,11 +88,16 @@ public sealed class FileStore
         }
     }
 
-    /// <summary>Gives a file to its delivery.</summary>
+    /// <summary>Gives a file to its delivery. After an older database came back there may be a file with this number already.</summary>
     internal void Keep(ReceivedFile file, long delivery)
     {
         ArgumentNullException.ThrowIfNull(file);
-        File.Move(file.Path, Path.Combine(Directory.CreateDirectory(FolderOf(delivery)).FullName, Original), overwrite: true);
+        if (Directory.Exists(FolderOf(delivery)))
+        {
+            SetAside(delivery);
+        }
+
+        File.Move(file.Path, Path.Combine(Directory.CreateDirectory(FolderOf(delivery)).FullName, Original));
     }
 
     /// <summary>Throws a file away that nobody has taken.</summary>
@@ -99,20 +114,30 @@ public sealed class FileStore
     /// <summary>Deletes the files of a delivery. What cannot be deleted now goes with <see cref="ClearAsync"/>.</summary>
     public void Delete(long delivery) => Delete(FolderOf(delivery));
 
-    /// <summary>Deletes what was left over: files that never came in completely, and those whose delivery is gone.</summary>
-    /// <param name="before">Younger ones may belong to something that is happening right now.</param>
+    /// <summary>
+    /// Deletes files that never came in completely. Those of a delivery that the database does not know are set aside for a month: the database may be an old one that somebody has
+    /// brought back.
+    /// </summary>
     /// <param name="existing">Which of these deliveries there are.</param>
-    public async Task ClearAsync(DateTime before, Func<IReadOnlyList<long>, Task<IReadOnlySet<long>>> existing)
+    /// <returns>How many were set aside.</returns>
+    public async Task<int> ClearAsync(Func<IReadOnlyList<long>, Task<IReadOnlySet<long>>> existing)
     {
         ArgumentNullException.ThrowIfNull(existing);
-        foreach (var file in new DirectoryInfo(_temp).EnumerateFiles().Where(file => file.LastWriteTimeUtc < before))
+        var now = _clock.GetUtcNow().UtcDateTime;
+        foreach (var file in new DirectoryInfo(_temp).EnumerateFiles().Where(file => file.LastWriteTimeUtc < now - Grace))
         {
             Try(file.Delete);
         }
 
+        foreach (var folder in new DirectoryInfo(_left).EnumerateDirectories().Where(folder => folder.LastWriteTimeUtc < now - Aside))
+        {
+            Delete(folder.FullName);
+        }
+
+        var aside = 0;
         foreach (var group in new DirectoryInfo(_files).EnumerateDirectories())
         {
-            var numbers = group.EnumerateDirectories().Where(folder => folder.LastWriteTimeUtc < before)
+            var numbers = group.EnumerateDirectories().Where(folder => folder.LastWriteTimeUtc < now - Grace)
                 .Select(folder => long.TryParse(folder.Name, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0).Where(number => number > 0).ToList();
             if (numbers.Count == 0)
             {
@@ -122,18 +147,33 @@ public sealed class FileStore
             var there = await existing(numbers);
             foreach (var number in numbers.Where(number => !there.Contains(number)))
             {
-                Delete(number);
+                Try(() =>
+                {
+                    SetAside(number);
+                    aside++;
+                });
             }
         }
+
+        return aside;
+    }
+
+    /// <summary>The folder begins with the number, and the time makes it the only one of its name.</summary>
+    private void SetAside(long delivery)
+    {
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var place = Path.Combine(_left, string.Create(CultureInfo.InvariantCulture, $"{delivery}-{now:yyyyMMddHHmmssfff}"));
+        Directory.Move(FolderOf(delivery), place);
+        Directory.SetLastWriteTimeUtc(place, now); // the month begins now
     }
 
     private static void Delete(string folder) => Try(() => Directory.Delete(folder, recursive: true));
 
-    private static void Try(Action delete)
+    private static void Try(Action change)
     {
         try
         {
-            delete();
+            change();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

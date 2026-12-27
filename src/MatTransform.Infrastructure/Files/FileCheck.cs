@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Xml;
 using MatTransform.Core;
 using MatTransform.Core.Deliveries;
 using MatTransform.Engine.Reading;
@@ -46,12 +47,42 @@ internal static class FileCheck
         {
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
             var size = zip.Entries.Sum(entry => entry.Length);
-            var texts = zip.Entries.Where(entry => entry.Name.StartsWith("sharedStrings", StringComparison.OrdinalIgnoreCase)).Sum(entry => entry.Length);
-            return size <= Limits.Unpacked && texts <= Limits.UnpackedTexts && zip.Entries.Count <= Limits.PackedParts ? size : throw new UnreadableException(FileTrouble.PackedTooTightly);
+            return size <= Limits.Unpacked && zip.Entries.Count <= Limits.PackedParts && InMemory(zip) <= Limits.UnpackedTexts ? size : throw new UnreadableException(FileTrouble.PackedTooTightly);
         }
         catch (Exception ex) when (ex is InvalidDataException or OverflowException)
         {
             throw new ReadException(ReadProblem.Damaged, ex.Message, ex);
         }
     }
+
+    /// <summary>The texts and formats of all cells lie in memory while a workbook is read. A program may name these parts as it likes, only the relationships say which they are.</summary>
+    private static long InMemory(ZipArchive zip)
+    {
+        var names = zip.Entries.Where(entry => entry.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)).SelectMany(Shared).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return zip.Entries.Where(entry => names.Contains(FileName(entry.FullName))).Sum(entry => entry.Length);
+    }
+
+    private static List<string> Shared(ZipArchiveEntry relationships)
+    {
+        var names = new List<string>();
+        try
+        {
+            using var reader = XmlReader.Create(relationships.Open(), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = true });
+            while (reader.Read())
+            {
+                if (reader.LocalName == "Relationship" && reader.GetAttribute("Type") is { } type && (type.EndsWith("/sharedStrings", StringComparison.Ordinal) || type.EndsWith("/styles", StringComparison.Ordinal)))
+                {
+                    names.Add(FileName(reader.GetAttribute("Target") ?? string.Empty));
+                }
+            }
+        }
+        catch (XmlException)
+        {
+            // the reader for Excel says what is wrong with it, when it matters
+        }
+
+        return names;
+    }
+
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
 }

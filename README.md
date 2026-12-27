@@ -36,7 +36,7 @@ An upload may be 200 MB large, so a proxy with a limit of its own has to let tha
 Address and mail server can also be entered in the app, under Settings. What a variable says counts more and is only shown there. Without a mail server everything works too: an invitation or a new password is
 then a link that an administrator hands over.
 
-Back up both volumes: `db-data` (the database) and `web-data` (keys and price lists). An older version does not start
+Back up both volumes together: `db-data` (the database) and `web-data` (keys and price lists). The app does not start with files that belong to another database. An older version does not start
 with the database of a newer one, so make a backup before an update.
 
 ## What the engine does

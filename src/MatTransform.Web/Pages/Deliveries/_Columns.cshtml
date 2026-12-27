@@ -1,3 +1,4 @@
+@using MatTransform.Core.Documents
 @model ShowModel
 @* What was found in the file. *@
 @{
@@ -10,15 +11,17 @@
     <h2 class="mat-card__title">@T["Delivery.Columns"]</h2>
     <p class="mat-card__sub" data-news>@string.Join(", ", about.OfType<string>())</p>
   </div>
-  <mat-table caption="@T["Delivery.Columns"]" class="tf-found">
+  <mat-table caption="@T["Delivery.Columns"]" class="tf-found @(Model.ShowsAll ? "mat-table-wrap--sticky" : "")" role="@(Model.ShowsAll ? "region" : null)" aria-label="@(Model.ShowsAll ? T["Delivery.Columns"] : null)" tabindex="@(Model.ShowsAll ? 0 : null)">
     <thead><tr><th scope="col">@T["Delivery.Column"]</th><th scope="col" class="mat-num">@T["Delivery.Filled"]</th><th scope="col">@T["Delivery.Samples"]</th></tr></thead>
     <tbody>
       @foreach (var column in columns)
       {
+        var name = T.Column(column.Name);
+        var shown = CleanText.Cut(name, 120);
         <tr>
-          <td data-label="@T["Delivery.Column"]" class="mat-table__primary">@T.Column(column.Name)</td>
-          <td data-label="@T["Delivery.Filled"]" class="mat-num mat-table__keep-label">@UiHtml.Number(column.Filled)</td>
-          <td data-label="@T["Delivery.Samples"]"><span class="tf-samples">@foreach (var sample in column.Samples) { <span>@sample</span> }</span></td>
+          <td data-label="@T["Delivery.Column"]" title="@(shown == name ? null : name)">@shown</td>
+          <td data-label="@T["Delivery.Filled"]" class="mat-num">@UiHtml.Number(column.Filled)</td>
+          <td data-label="@T["Delivery.Samples"]"><span class="tf-samples">@foreach (var sample in column.Samples) { <span>@EngineText.Of(PageTexts.Language, sample)</span> }</span></td>
         </tr>
       }
     </tbody>
