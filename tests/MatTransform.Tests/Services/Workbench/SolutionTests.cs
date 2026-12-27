@@ -20,7 +20,7 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     private const string Good = "9001;Hammer;4006381333931;12,50;1,5;10;31.01.2027;ja\n9002;Zange;4006381333931;13,50;2,5;20;30.01.2027;nein\n";
 
     [DbTheory]
-    [InlineData("price", "1;A;;auf Anfrage;;;;\n2;B;;auf Anfrage;;;;", ProblemCode.NotANumber, "EmptyWhen|DropWhen")] // the price may be empty here
+    [InlineData("price", "1;A;;auf Anfrage;;;;\n2;B;;auf Anfrage;;;;", ProblemCode.NotANumber, "DropWhen|EmptyWhen")] // the price may be empty here
     [InlineData("pack", "1;A;;1,00;;ab 12 Stk;;", ProblemCode.NotANumber, "FirstNumber|DropWhen")]
     [InlineData("pack", "1;A;;1,00;;ab 12 Stk;;\n2;B;;1,00;;auf Anfrage;;", ProblemCode.NotANumber, "EmptyWhen,FirstNumber")]
     [InlineData("pack", "1;A;;1,00;;2,5;;", ProblemCode.NotWhole, "RoundTo|Target")]
@@ -33,12 +33,12 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     [InlineData("weight", "1;A;;1,00;12.345,00.1;;;", ProblemCode.NotANumber, "DropWhen")]
     public async Task What_a_button_promises_comes_true(string field, string rows, ProblemCode code, string expected)
     {
-        var (person, draft) = await BeginAsync(Good + rows);
+        var (person, draft) = await app.BeginEveryAsync(Good + rows);
         var place = new BenchPlace(BenchStation.Fields, field);
         await app.ChangeAsync(person, draft, content => content with { Profile = content.Profile with { Fields = [.. content.Profile.Fields.Select(one => one with { Steps = [] })] } }); // without what was proposed
         var before = await app.CountedAsync(person, draft, place);
         var found = Assert.Single(before.Field!.Findings, one => one.Finding.Code == code);
-        Assert.Equal(expected, string.Join('|', found.Advice.Select(Name)));
+        Assert.Equal(expected, found.Names());
         foreach (var advice in found.Advice.Where(advice => advice.Solves))
         {
             var content = before.Content;
@@ -54,8 +54,8 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     [DbFact]
     public async Task What_lies_beyond_a_limit_is_left_out_unless_a_step_calculates()
     {
-        var (person, draft) = await BeginAsync(Good + "1;A;;0,10;;;;\n");
-        await PriceAsync(draft, field => field with { Minimum = 0.5m });
+        var (person, draft) = await app.BeginEveryAsync(Good + "1;A;;0,10;;;;\n");
+        await app.PriceAsync(draft, field => field with { Minimum = 0.5m });
         var place = new BenchPlace(BenchStation.Fields, "price");
         var advice = (await FoundAsync())[0];
         Assert.Equal(new DropWhen(new Condition("price", Comparison.IsLess, "0,5")), advice.Rule);
@@ -90,36 +90,37 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     [DbFact]
     public async Task What_only_puts_another_error_in_its_place_is_not_offered()
     {
-        var (person, draft) = await BeginAsync(Good + "1;A;;auf Anfrage;;;;\n");
-        await PriceAsync(draft, field => field with { Required = true });
+        var (person, draft) = await app.BeginEveryAsync(Good + "1;A;;auf Anfrage;;;;\n");
+        await app.PriceAsync(draft, field => field with { Required = true });
         var found = Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"))).Field!.Findings, one => one.Finding.Code == ProblemCode.NotANumber);
-        Assert.Equal(["DropWhen"], found.Advice.Select(Name));
+        Assert.Equal("DropWhen", found.Names());
     }
 
     /// <summary>An article that is wrong already does not get a second error either: whoever solves the first one has not asked for it.</summary>
     [DbFact]
     public async Task What_gives_another_article_a_new_error_is_not_offered()
     {
-        var (person, draft) = await BeginAsync("1;A;;1,249.50;;;;\n2;B;;0,10;;;;\n");
-        await PriceAsync(draft, field => field with { Minimum = 0.5m });
+        var (person, draft) = await app.BeginEveryAsync("1;A;;1,249.50;;;;\n2;B;;0,10;;;;\n");
+        await app.PriceAsync(draft, field => field with { Minimum = 0.5m });
         await app.ChangeAsync(person, draft, content => ProfileEdit.AddStep(content, "price", new ReadNumber(NumberStyle.German), out _));
         var found = Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"))).Field!.Findings, one => one.Finding.Code == ProblemCode.EnglishNumber);
         Assert.DoesNotContain(found.Advice, advice => advice.Solves && advice.Step is ReadNumber);
     }
 
-    /// <summary>The number of an article may stand in another column when this one is empty.</summary>
+    /// <summary>The number of an article may stand in another column when this one is empty, so only the result tells which row has none.</summary>
     [DbFact]
-    public async Task A_rule_for_an_empty_column_is_not_offered_when_a_second_one_fills_the_field()
+    public async Task A_rule_looks_at_the_result_when_a_second_column_fills_the_field()
     {
-        var (person, draft) = await BeginAsync(Good + ";A;4006381333931;1,00;;;;ja\n");
+        var (person, draft) = await app.BeginEveryAsync(Good + ";A;4006381333931;1,00;;;;ja\n");
         await app.ChangeAsync(person, draft, content => ProfileEdit.AddStep(content, "sku", new WhenEmptyColumn("weight"), out _));
-        Assert.All(Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "sku"))).Field!.Findings).Advice, advice => Assert.Null(advice.Rule));
+        var rule = (await app.FoundAsync(person, draft, "sku", ProblemCode.Missing)).Advice[0];
+        Assert.Equal((new DropWhen(new Condition("sku", Comparison.IsEmpty)), RuleStage.Result, true), (rule.Rule, rule.Stage, rule.Solves));
     }
 
     [DbFact]
     public async Task A_number_that_can_be_two_gets_a_button_for_each()
     {
-        var (person, draft) = await BeginAsync("1;A;;1,125;;;;\n2;B;;2,250;;;;\n");
+        var (person, draft) = await app.BeginEveryAsync("1;A;;1,125;;;;\n2;B;;2,250;;;;\n");
 
         var view = await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"));
         var unsure = view.Field!.Findings.FirstOrDefault(one => one.Finding.Code == ProblemCode.NumberUnsure);
@@ -131,10 +132,10 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     [DbFact]
     public async Task A_step_that_reads_the_wrong_way_is_put_right()
     {
-        var (person, draft) = await BeginAsync("1;A;;1,249.50;;;;\n2;B;;2,249.50;;;;\n");
+        var (person, draft) = await app.BeginEveryAsync("1;A;;1,249.50;;;;\n2;B;;2,249.50;;;;\n");
         await app.ChangeAsync(person, draft, content => ProfileEdit.AddStep(content, "price", new ReadNumber(NumberStyle.German), out _));
         var found = Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"))).Field!.Findings, one => one.Finding.Blocks);
-        Assert.Equal((ProblemCode.EnglishNumber, "ReadNumber"), (found.Finding.Code, Name(found.Advice[0])));
+        Assert.Equal((ProblemCode.EnglishNumber, "ReadNumber"), (found.Finding.Code, found.Names()));
         await app.ChangeAsync(person, draft, content => found.Advice[0].Apply(content, "price"));
         var after = await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"));
         Assert.Equal([new ReadNumber(NumberStyle.English)], ProfileEdit.StepsOf(after.Content, "price"));
@@ -144,7 +145,7 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     [DbFact]
     public async Task A_step_that_fails_can_be_opened_when_nothing_else_helps()
     {
-        var (person, draft) = await BeginAsync(Good + string.Concat("abcdefgh".Select((word, at) => $"{at};A;;{word};;;;\n")));
+        var (person, draft) = await app.BeginEveryAsync(Good + string.Concat("abcdefgh".Select((word, at) => $"{at};A;;{word};;;;\n")));
         await app.ChangeAsync(person, draft, content => ProfileEdit.AddStep(content, "price", new Calculate(Calculation.DividedBy, 10), out _));
         var found = Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"))).Field!.Findings, one => one.Finding.Blocks);
         var advice = Assert.Single(found.Advice);
@@ -156,35 +157,9 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     [DbFact]
     public async Task What_would_change_another_article_is_not_offered()
     {
-        var (person, draft) = await BeginAsync("1;A;;1.249,00;;;;\n2;B;;2.300,50;;;;\n3;C;;3.100,00;;;;\n4;D;;12.50;;;;\n");
+        var (person, draft) = await app.BeginEveryAsync("1;A;;1.249,00;;;;\n2;B;;2.300,50;;;;\n3;C;;3.100,00;;;;\n4;D;;12.50;;;;\n");
         var found = Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"))).Field!.Findings, one => one.Finding.Blocks);
         Assert.Equal(ProblemCode.EnglishNumber, found.Finding.Code);
         Assert.DoesNotContain(found.Advice, advice => advice.Solves && advice.Step is ReadNumber);
-    }
-
-    /// <summary>Asks something else of the price.</summary>
-    private Task<int> PriceAsync(long draft, Func<TargetField, TargetField> change) => app.WithDbAsync(async db =>
-    {
-        var key = db.Drafts.Single(x => x.Id == draft).Content.Target;
-        var target = db.Targets.Single(x => x.Key == key);
-        target.Fields = target.Fields with { Rows = [.. target.Fields.Rows.Select(row => row.Field.Id == "price" ? row with { Field = change(row.Field) } : row)] };
-        return await db.SaveChangesAsync();
-    });
-
-    private static string Name(Advice advice) => advice.Rule?.GetType().Name ?? (advice.Step is null ? advice.Place.ToString()
-        : string.Join(',', advice.More.Prepend(advice.Step).Select(step => step.GetType().Name).Distinct()) + (advice.Solves ? "" : "?"));
-
-    /// <summary>A profile for a list with every type of field. Only the number has to be there.</summary>
-    private async Task<(Person Person, long Draft)> BeginAsync(string rows)
-    {
-        var person = await app.AddPersonAsync("Solver" + Guid.NewGuid().ToString("N")[..8], AppRole.Editor);
-        var target = await app.TargetAsync(new CsvFormat());
-        await app.WithDbAsync(async db =>
-        {
-            var one = db.Targets.Single(x => x.Key == target);
-            one.Fields = one.Fields with { Rows = [.. one.Fields.Rows.Select(row => row with { Field = row.Field with { Required = row.Field.Id == "sku" } })] };
-            return await db.SaveChangesAsync();
-        });
-        return (person, await app.BeginAsync(person, target, "Falkner " + person.Id, "sku;name;gtin;price;weight;pack;since;active\n" + rows));
     }
 }

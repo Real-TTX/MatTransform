@@ -50,7 +50,7 @@ public sealed class WorkbenchReadingTests(SampleApp app) : IClassFixture<SampleA
     {
         var (person, id) = await BeginAsync("advice.csv", "Artikel-Nr.;Bezeichnung;Netto-EK\n" + string.Concat(Enumerable.Range(1, 9).Select(i => $"{(i == 6 ? "" : "T-" + i)};Hammer {i};{(i == 4 ? "auf Anfrage" : i + ",50 €")}\n")));
         var found = Assert.Single((await ExactAsync(person, id, "price_net")).Field!.Findings);
-        var advice = found.Advice[0];
+        var advice = found.Advice.First(one => one.Step is not null);
         Assert.Equal((AdvicePlace.Step, new EmptyWhen("auf Anfrage"), true), (advice.Place, advice.Step, advice.Solves));
 
         await WithAsync(service => service.ChangeAsync(person, id, 1, (content, fields) => ProfileEdit.AddStep(content, "price_net", advice.Step!, out _)));

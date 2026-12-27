@@ -4,6 +4,7 @@
 (function () {
   'use strict';
   var PAUSE = 2000;
+  var UNDO = 12000;
   var STACKED = window.matchMedia('(max-width: 1199px)');
   var field = place().dataset.field;
   var counting = false;
@@ -59,9 +60,30 @@
     if (over) { over.prepend(note); } else { document.querySelector('[data-part="message"]').before(note); }
   }
 
+  /** What was just done, once. Its button takes it back, so it stays longer than others. */
+  function announce() {
+    var said = document.querySelector('[data-said]');
+    if (!said) { return; }
+    said.remove();
+    var words = said.dataset;
+    document.querySelectorAll('.tf-undo').forEach(function (old) { old.closest('.mat-toast').querySelector('.mat-alert__close').click(); }); // it can only take back the last change
+    window.MatUi.toast(words.said, { tone: words.tone, timeout: words.undo ? UNDO : undefined });
+    if (!words.undo) { return; }
+    var toast = document.querySelector('.mat-toasts').lastElementChild;
+    var undo = document.createElement('button');
+    undo.className = 'mat-btn mat-btn--ghost mat-btn--sm tf-undo';
+    undo.textContent = words.undoText;
+    undo.name = 'undo';
+    undo.value = words.undo;
+    undo.setAttribute('form', 'undo');
+    undo.dataset.fetch = '';
+    toast.querySelector('.mat-alert__body').append(undo);
+  }
+
   document.addEventListener('tf:drawn', function (e) {
     note.remove();
     follow(e.detail.went);
+    announce();
   });
 
   document.addEventListener('tf:lost', function (e) {
@@ -95,4 +117,5 @@
   });
 
   follow('');
+  announce();
 })();

@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Bench;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
@@ -83,6 +84,8 @@ public sealed partial class TextTests
         ["Comparison.*.Sentence"] = Enum.GetNames<Comparison>,
         ["Effect.*"] = () => [nameof(RuleEffect.Drops), nameof(RuleEffect.Changes), nameof(RuleEffect.Reports)],
         ["Effect.*.One"] = () => [nameof(RuleEffect.Drops), nameof(RuleEffect.Changes), nameof(RuleEffect.Reports)],
+        ["Solve.Fault.*"] = Enum.GetNames<SolutionFault>,
+        ["Solve.Fault.*.One"] = Enum.GetNames<SolutionFault>,
         ["VersionPart.*"] = Enum.GetNames<VersionPart>,
         ["State.*"] = Enum.GetNames<DeliveryState>,
         ["Deliveries.Show.*"] = Enum.GetNames<DeliveryFilter>,

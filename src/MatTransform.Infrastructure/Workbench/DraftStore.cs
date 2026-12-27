@@ -18,7 +18,7 @@ namespace MatTransform.Infrastructure.Workbench;
 internal sealed record LoadedDraft(BenchDraft Draft, PreparedRun Run, KnownFile? File);
 
 /// <summary>Reads drafts and writes them back, one change after the other.</summary>
-public sealed class DraftStore(AppDbContext db, RunInputs inputs)
+public sealed class DraftStore(AppDbContext db, RunInputs inputs, ChangeMemory memory)
 {
     /// <exception cref="NotFoundException">There is no such draft.</exception>
     internal async Task<LoadedDraft> LoadAsync(Person actor, long id, CancellationToken cancel) => await LoadAsync(await FindAsync(actor, id, cancel), cancel);
@@ -63,6 +63,7 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs)
             throw new ConflictException();
         }
 
+        var before = draft.Content;
         await change(draft);
         draft.Content = ProfileCheck.Normalise(draft.Content);
         if (db.ChangeTracker.HasChanges())
@@ -73,7 +74,25 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs)
 
         await db.SaveSupplierAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
+        if (draft.Revision != revision)
+        {
+            memory.Keep(id, actor.Id, draft.Revision, before);
+        }
+
         db.ChangeTracker.Clear();
+    }
+
+    /// <summary>Takes the last change back.</summary>
+    /// <param name="revision">The one that the change has made.</param>
+    /// <exception cref="ConflictException">Something else was changed since then.</exception>
+    internal Task UndoAsync(Person actor, long id, int revision, CancellationToken cancel)
+    {
+        var before = memory.Before(id, actor.Id, revision) ?? throw new ConflictException();
+        return ChangeAsync(actor, id, revision, draft =>
+        {
+            draft.Content = before;
+            return Task.CompletedTask;
+        }, cancel);
     }
 
     private async Task<BenchSaved?> SavedAsync(ProfileDraft draft, CancellationToken cancel)

@@ -103,18 +103,21 @@ public static class BenchText
     {
         ArgumentNullException.ThrowIfNull(one);
         return one.IsHeading ? PageTexts.Get("Bench.Headings")
+            : one.Finding.Headings > 0 ? PageTexts.CountOf(one.Finding.Headings, "Bench.Headings.Some")
             : one.Advice.Any(advice => advice.Place == AdvicePlace.Step) ? null
             : EngineText.Advice(Language, new Problem(one.Finding.Code, null, one.Finding.Limit));
     }
 
     /// <summary>What the button does. A step that still has to be filled in has only its name.</summary>
+    /// <param name="rows">The rows that it is about.</param>
     /// <param name="type">The type of the field.</param>
-    public static string Button(Advice advice, IReadOnlyDictionary<string, RuleName> rules, FieldType type)
+    public static string Button(Advice advice, int rows, IReadOnlyDictionary<string, RuleName> rules, FieldType type)
     {
         ArgumentNullException.ThrowIfNull(advice);
         return advice switch
         {
-            { Rule: not null } => PageTexts.Get("Solve.LeaveOut"),
+            { Rule: not null } => PageTexts.Get(rows == 1 ? "Solve.LeaveOut.One" : "Solve.LeaveOut"),
+            { Step: FirstNumber, Meaning: { } first } => PageTexts.Get("Solve.Becomes", Line(advice.Step, rules, type), EngineText.Of(Language, first, type)),
             { Meaning: { } meaning } => PageTexts.Get("Solve.Means", EngineText.Of(Language, meaning, type)),
             { Step: WhenEmpty or Translate } => StepCatalog.Of(advice.Step).Name(Language),
             { Step: { } step, At: not null, Solves: false } => PageTexts.Get("Solve.Change", Line(step, rules, type)),

@@ -174,7 +174,7 @@ public sealed class WorkbenchRefusalTests(SampleApp app) : IClassFixture<SampleA
         using var _ = browser;
         var page = await browser.GetAsync(bench + Price);
         Assert.Contains("einmal keine Zahl, z. B. „auf Anfrage“", page.Text, StringComparison.Ordinal);
-        var advice = System.Text.RegularExpressions.Regex.Match(page.Html, "name=\"advice\" value=\"([^\"]+)\"").Groups[1].Value;
+        var advice = System.Text.RegularExpressions.Regex.Matches(page.Html, "name=\"advice\" value=\"([^\"]+)\"")[1].Groups[1].Value; // behind the rule that leaves the row out
         var late = await browser.PostAsync(bench + Price + "?handler=Advise", token, ("Revision", "0"), ("advice", advice));
         Assert.Contains("an anderer Stelle geändert", late.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(await StepsAsync(id), step => step is EmptyWhen);

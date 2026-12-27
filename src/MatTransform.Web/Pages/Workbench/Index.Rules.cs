@@ -29,7 +29,7 @@ public sealed partial class IndexModel
 
     public Task<IActionResult> OnPostRuleSortAsync() => ChangeAsync((content, _) => RuleEdit.Sort(content, RowStage, Order));
 
-    public Task<IActionResult> OnPostRuleRemoveAsync() => ChangeAsync((content, _) =>
+    public Task<IActionResult> OnPostRuleRemoveAsync() => RemoveAsync("Bench.Removed.Rule", (content, _) =>
     {
         var rules = RuleEdit.Of(content.Profile, RowStage);
         Cursor = rules.Count < 2 ? NewRule : $"rule-{Math.Min(StepKeys.Find(rules, At), rules.Count - 2)}"; // the next one, or the last one that is left
@@ -105,8 +105,6 @@ public sealed partial class IndexModel
         return KeepAsync("Kept", null, () => bench.KeepStepsAsync(Person, Draft, Revision, Field ?? throw new NotFoundException(), Name, Ct));
     }
 
-    /// <summary>What was just done, where the page does not show it.</summary>
-    public string? Said { get; private set; }
 
     /// <summary>Whoever works on the rules has a stage: the others have none of these buttons.</summary>
     private RuleStage RowStage => Place.Rules ?? throw new NotFoundException();
@@ -116,7 +114,7 @@ public sealed partial class IndexModel
         if (await TryAsync(keep, keepTyped: true))
         {
             ModelState.Clear();
-            Said = T("Bench.Kept");
+            Said = new Said(T("Bench.Kept"));
             return await ShowAsync();
         }
 

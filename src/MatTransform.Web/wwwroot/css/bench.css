@@ -236,3 +236,6 @@
 .tf-grid--rules .is-left td:not(.tf-stand) { color: var(--mat-text-muted); text-decoration: line-through; }
 .tf-stand small { display: block; max-width: 220px; overflow: hidden; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); text-overflow: ellipsis; }
 .tf-stand strong { font-size: inherit; }
+
+/* ---- a note with a button: unlike the rest of a toast it takes the tap ---- */
+.mat-toast .tf-undo { display: flex; margin: var(--mat-space-1) 0 calc(-1 * var(--mat-space-1)) calc(-1 * var(--mat-space-3)); color: var(--mat-accent-text); pointer-events: auto; }

@@ -82,21 +82,45 @@ public sealed class Transformation
         return Run(rows, areAll, report);
     }
 
-    private IEnumerable<ResultRow> Run(IEnumerable<SourceRow> rows, bool isWholeFile, RunReport? report)
+    /// <summary>For whoever goes over the rows of the file himself: so two profiles run side by side, and the file is read once.</summary>
+    /// <param name="rows">All rows of the file. They are gone through here once for every rule that keeps the last one of several, and otherwise not at all.</param>
+    /// <returns>Takes the rows, one after the other in the order of the file. Null for a row that a rule leaves out.</returns>
+    public Func<SourceRow, ResultRow?> Start(IEnumerable<SourceRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return Start(rows, isWholeFile: true, report: null);
+    }
+
+    private Func<SourceRow, ResultRow?> Start(IEnumerable<SourceRow> rows, bool isWholeFile, RunReport? report)
     {
         report?.Reset();
         var memory = NewMemory(isWholeFile ? _lastRows ??= LastRows(rows) : LastRows(rows));
-        foreach (var row in rows)
+        return row =>
         {
             report?.CountRow();
-            if (Run(row, memory, report, stopAt: null) is not { } result)
+            var result = Run(row, memory, report, stopAt: null);
+            if (result is null)
             {
                 report?.CountDropped();
-                continue;
+            }
+            else
+            {
+                report?.Take(result);
             }
 
-            report?.Take(result);
-            yield return result;
+            return result;
+        };
+    }
+
+    private IEnumerable<ResultRow> Run(IEnumerable<SourceRow> rows, bool isWholeFile, RunReport? report)
+    {
+        var next = Start(rows, isWholeFile, report);
+        foreach (var row in rows)
+        {
+            if (next(row) is { } result)
+            {
+                yield return result;
+            }
         }
     }
 

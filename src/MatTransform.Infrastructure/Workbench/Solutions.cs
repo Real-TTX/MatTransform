@@ -4,15 +4,14 @@ using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Mapping;
-using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
 
 namespace MatTransform.Infrastructure.Workbench;
 
 /// <summary>
-/// What helps with a finding in a field. A step or a rule is only offered when it was tried with the rows of the file (<see cref="SolutionTrial"/>): the finding is gone, nothing new is
-/// wrong, and no other value has changed.
+/// What helps with a finding in a field. A step or a rule is only offered when it was tried with some rows of the file (<see cref="SolutionTrial"/>): the finding is gone, nothing new is
+/// wrong, and no other value has changed. Before it is stored it is tried with all of them, see <see cref="WorkbenchService.SolveAsync"/>.
 /// </summary>
 internal static class Solutions
 {
@@ -22,21 +21,21 @@ internal static class Solutions
     public static AdvisedFinding Of(BenchSource source, string field, CountedFinding finding)
     {
         var trial = new Lazy<SolutionTrial>(() => new SolutionTrial(source, field, finding));
-        if (finding is { Code: ProblemCode.Missing, Blocks: true } && finding.FirstRows.Select(source.Find).OfType<SourceRow>().All(IsHeading))
+        var rules = Rules(source, field, finding);
+        if (new AdvisedFinding(finding, []) is { IsHeading: true } headings)
         {
-            return new AdvisedFinding(finding, [.. Tried(Rules(source, field, finding))], IsHeading: true);
+            return headings with { Advice = Tried(rules) };
         }
 
+        // an article without its price is mostly one that nobody can order, so leaving it out comes first
         var steps = ProfileEdit.StepsOf(source.Draft.Content, field);
-        var solved = Tried(Steps(steps, finding).Concat(Rules(source, field, finding)));
+        var solved = Tried(source.Fields.Find(field)?.Field.Type == FieldType.Money ? rules.Concat(Steps(steps, finding)) : Steps(steps, finding).Concat(rules));
         solved = solved.Count > 0 ? solved : Tried(Together(finding));
         return new AdvisedFinding(finding, [.. solved.Concat(solved.Count > 0 ? [] : Settings(steps, trial.Value)).Concat(Forms(source, steps, finding)).Concat(Places(finding.Code)).Take(Most)]);
 
         List<Advice> Tried(IEnumerable<Advice> all) => [.. all.Select(trial.Value.Try).OfType<Advice>().DistinctBy(advice => advice.Id).Take(Most)];
     }
 
-    /// <summary>A heading fills one cell, or a few of many.</summary>
-    private static bool IsHeading(SourceRow row) => row.Cells.Count(cell => !cell.IsBlank) is var filled && (filled < 2 || filled * 4 <= row.Cells.Count);
 
     /// <summary>Steps that need nothing more to be filled in.</summary>
     private static IEnumerable<Advice> Steps(IReadOnlyList<Step> there, CountedFinding finding)
@@ -71,30 +70,37 @@ internal static class Solutions
     private static IEnumerable<Advice> Together(CountedFinding finding) =>
         finding.Code is ProblemCode.NotANumber or ProblemCode.NumberUnclear ? Words(finding).Select(advice => advice with { More = [.. advice.More, new FirstNumber()] }) : [];
 
-    /// <summary>Rules that leave the rows out. They look at the column, because a field with an error holds nothing. So they are only for a field that has its value from this column alone.</summary>
-    private static IEnumerable<Advice> Rules(BenchSource source, string field, CountedFinding finding)
+    /// <summary>
+    /// Rules that leave the rows out. A field with an error holds nothing, so they look at its column, and that is only right when nothing but the column makes the value. An empty field can be
+    /// seen in the result as well, whatever has emptied it.
+    /// </summary>
+    private static IReadOnlyList<Advice> Rules(BenchSource source, string field, CountedFinding finding)
     {
-        var steps = source.Input.StepsOf(field).ToList();
-        if (source.ColumnOf(field) is not { } column || steps.Exists(step => step is WhenEmptyColumn or AppendColumn))
+        if (source.ColumnOf(field) is not { } column || finding.Rows >= source.Known.Read) // that would leave nothing
         {
             return [];
         }
 
+        var steps = source.Input.AllStepsOf(field).ToList();
+        var isFilledByColumn = steps.TrueForAll(step => step is ReadNumber or ReadDate or TidySpaces or NumberStep);
         return finding switch
         {
-            { Code: ProblemCode.NotANumber or ProblemCode.NumberUnclear or ProblemCode.NotADate, HasMore: false, Values: [var only] } => [Drop(Comparison.Is, only.Text)],
-            { Code: ProblemCode.Missing, Blocks: true } => [Drop(Comparison.IsEmpty)],
+            { IsWithoutPrice: true } => [InResult()],
+            { Code: ProblemCode.Missing } => [isFilledByColumn ? Drop(Comparison.IsEmpty) : InResult()],
+            { Code: ProblemCode.NotANumber or ProblemCode.NumberUnclear or ProblemCode.NotADate, HasMore: false, Values: [var only] } when !steps.Exists(step => step is WhenEmptyColumn or AppendColumn) => [Drop(Comparison.Is, only.Text)],
             { Code: ProblemCode.BelowMinimum, Limit: { } limit } when IsAsInColumn() => [Drop(Comparison.IsLess, Number(limit))],
             { Code: ProblemCode.AboveMaximum, Limit: { } limit } when IsAsInColumn() => [Drop(Comparison.IsGreater, Number(limit))],
             _ => [],
         };
 
-        // a price that is divided by ten lies below the limit only afterwards
-        bool IsAsInColumn() => steps.TrueForAll(step => step is ReadNumber or TidySpaces or EmptyWhen or WhenEmpty);
+        // a price that is divided by ten lies below the limit only afterwards, and a 0 that a step empties is not below it
+        bool IsAsInColumn() => steps.TrueForAll(step => step is ReadNumber or TidySpaces);
 
         static string Number(decimal limit) => EngineText.Number(Languages.German, limit)!;
 
         Advice Drop(Comparison comparison, string value = "") => new(AdvicePlace.Step) { Rule = new DropWhen(new Condition(column, comparison, value)) };
+
+        Advice InResult() => new(AdvicePlace.Step) { Rule = new DropWhen(new Condition(field, Comparison.IsEmpty)), Stage = RuleStage.Result };
     }
 
     /// <summary>The step in which it goes wrong, when there is something to set in it.</summary>

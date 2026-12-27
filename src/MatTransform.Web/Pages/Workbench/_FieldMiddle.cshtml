@@ -44,7 +44,7 @@
 <div class="tf-pane__head"><h2 id="values-title">@T["Bench.Spellings"]</h2></div>
 @if (part.Findings.Count > 0 && !view.IsReadWrong)
 {
-  <div class="tf-stacked"><partial name="_Findings" model="view" /></div> @* one below the other, this comes before the rows *@
+  <div class="tf-stacked"><partial name="_Findings" model="Model" /></div> @* one below the other, this comes before the rows *@
 }
 @if (part.Mark.IsColumnGone)
 {

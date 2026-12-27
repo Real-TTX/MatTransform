@@ -92,6 +92,7 @@ public static class DependencyInjection
     {
         services.AddSingleton<Counter>();
         services.AddSingleton<BenchMemory>();
+        services.AddSingleton<ChangeMemory>();
         services.AddScoped<DraftStore>();
         services.AddScoped<DraftOpener>();
         services.AddScoped<ProfileSaver>();

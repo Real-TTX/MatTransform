@@ -28,7 +28,7 @@
   }
   @if (part.Findings.Count > 0 && mark.IsFilled && !mark.IsColumnGone)
   {
-    <div class="tf-beside"><partial name="_Findings" model="view" /></div>
+    <div class="tf-beside"><partial name="_Findings" model="Model" /></div>
   }
   <div class="tf-source">
     <div data-choose="@here?handler=Column"><mat-field name="Source" kind="@(isMany ? "picker" : "select")" label="@T["Bench.Column"]" value="@mark.Column" options="@columns" hint="@hint" /></div>

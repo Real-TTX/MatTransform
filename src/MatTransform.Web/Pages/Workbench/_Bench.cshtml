@@ -27,9 +27,12 @@
   {
     <partial name="_FormNotes" model="Model" />
   }
+</div>
+@* What was just done, for js/bench.js: it goes by itself and moves nothing. The form belongs to the button in it. *@
+<div data-part="said" hidden>
   @if (Model.Said is { } said)
   {
-    <div class="mat-alert mat-alert--success" role="status">@UiHtml.Icon("check-circle")<div class="mat-alert__body">@said</div></div>
+    <span data-said="@said.Text" data-tone="@(said.IsWarning ? "warning" : "success")" data-undo="@(said.CanUndo ? view.Draft.Revision : null)" data-undo-text="@T["Bench.Undo"]"></span>
   }
 </div>
 <div class="tf-notes" data-part="saving">
@@ -152,3 +155,4 @@
     <partial name="_KeepForm" model="keeping" />
   }
 </div>
+<form id="undo" method="post" action="@Model.Here?handler=Undo" asp-antiforgery="true"><input type="hidden" name="Revision" value="@view.Draft.Revision" data-now /></form>

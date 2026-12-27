@@ -97,7 +97,7 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
     public bool HasDialog => Dialog is not null || RowDialog is not null || Keeping is not null;
 
     /// <summary>The last change was not stored: whoever wanted to go on after it stays here.</summary>
-    public bool IsRefused => WasLost || Newer || !ModelState.IsValid;
+    public bool IsRefused => WasLost || Newer || Refused is not null || !ModelState.IsValid;
 
     /// <summary>The id of the button that has the cursor once the dialog is closed.</summary>
     public string Cursor { get; private set; } = NewStep;
@@ -159,7 +159,7 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
 
     public Task<IActionResult> OnPostSortAsync() => ChangeAsync((content, fields) => ProfileEdit.SortSteps(content, Demanded(fields), Order));
 
-    public Task<IActionResult> OnPostRemoveAsync() => ChangeAsync((content, fields) =>
+    public Task<IActionResult> OnPostRemoveAsync() => RemoveAsync("Bench.Removed.Step", (content, fields) =>
     {
         var steps = ProfileEdit.StepsOf(content, Demanded(fields));
         Cursor = steps.Count < 2 ? NewStep : $"step-{Math.Min(StepKeys.Find(steps, At), steps.Count - 2)}"; // the next one, or the last one that is left
@@ -202,31 +202,6 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
         return page;
     }
 
-    /// <summary>Does what was offered for an error. A step that still needs an answer is opened, filled in as far as possible.</summary>
-    public async Task<IActionResult> OnPostAdviseAsync(string advice)
-    {
-        var page = await ShowFieldAsync();
-        var chosen = View.Field?.Findings.SelectMany(finding => finding.Advice).FirstOrDefault(one => one.Id == advice);
-        if (chosen is { Solves: true })
-        {
-            page = await ChangeAsync((content, _) => chosen.Apply(content, View.Place.Field!));
-            Said = chosen.Rule is null || IsRefused ? null : T("Bench.Solved.Rule");
-            Cursor = chosen.Step is { } added && StepKeys.Of(Steps).ToList().IndexOf(StepKeys.Of([added])[0]) is var at and >= 0 ? $"step-{at}" : NewStep;
-            return page;
-        }
-
-        if (chosen is null && IsAgain)
-        {
-            WasLost = true; // it has been stored the first time
-        }
-
-        if (chosen is { Step: { } step })
-        {
-            await AskAsync(StepCatalog.Of(step), FormOf(step), chosen.At);
-        }
-
-        return page; // without the error there is nothing to do any more
-    }
 
     /// <summary>What the step makes of values from the file, with the settings that are typed right now.</summary>
     public async Task<IActionResult> OnPostTryAsync()

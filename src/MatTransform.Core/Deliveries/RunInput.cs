@@ -118,6 +118,14 @@ public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields
     /// <summary>The steps that run for a field, a saved rule with what stands behind its name. Those for all fields are not among them.</summary>
     public IEnumerable<Step> StepsOf(string field) => (Profile.Fields.LastOrDefault(mapping => mapping.FieldId == field)?.Steps ?? []).SelectMany(step => Steps(step, []));
 
+    /// <summary>The same with those for all fields, as far as they reach this one.</summary>
+    public IEnumerable<Step> AllStepsOf(string field)
+    {
+        var mapping = Profile.Fields.LastOrDefault(mapping => mapping.FieldId == field);
+        var isReached = mapping?.Column is not null && (Profile.SharedForAllFields || Fields.Any(one => one.Id == field && one.Type is FieldType.Text or FieldType.Gtin));
+        return (isReached ? Profile.SharedSteps.Where(shared => !mapping!.WithoutShared.Contains(shared.Id)).SelectMany(shared => Steps(shared.Step, [])) : []).Concat(StepsOf(field));
+    }
+
     /// <summary>The step, or what stands behind its name.</summary>
     private IEnumerable<Step> Steps(Step step, IReadOnlyList<string> callers) => step.Off ? []
         : step is SavedSteps saved && !callers.Contains(saved.Name) ? (Rules.GetValueOrDefault(saved.Name)?.Steps ?? []).SelectMany(inner => Steps(inner, [.. callers, saved.Name]))

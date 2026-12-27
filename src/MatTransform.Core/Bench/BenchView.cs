@@ -139,8 +139,11 @@ public sealed record FieldPart(FieldMark Mark, FieldMapping Mapping, Suggestion?
     public ExampleRow? Picked { get; init; }
 }
 
-/// <param name="IsHeading">It only happens in rows with a single cell: headings in between, which are to stay out.</param>
-public sealed record AdvisedFinding(CountedFinding Finding, IReadOnlyList<Advice> Advice, bool IsHeading = false);
+public sealed record AdvisedFinding(CountedFinding Finding, IReadOnlyList<Advice> Advice)
+{
+    /// <summary>It only happens in headings between the articles, which are to stay out.</summary>
+    public bool IsHeading => Finding.Headings > 0 && Finding.Headings == Finding.Rows;
+}
 
 /// <summary>Where the way out is.</summary>
 public enum AdvicePlace
@@ -161,10 +164,13 @@ public sealed record Advice(AdvicePlace Place, Step? Step = null, string? At = n
     /// <summary>More steps that are needed with it.</summary>
     public IReadOnlyList<Step> More { get; init; } = [];
 
-    /// <summary>A rule that leaves the rows of the file out, in place of a step.</summary>
+    /// <summary>A rule that leaves the rows out, in place of a step.</summary>
     public RowRule? Rule { get; init; }
 
-    /// <summary>It was tried with the rows, and the finding is gone with it: one click is enough. Otherwise the person still has to say something.</summary>
+    /// <summary>The list in which that rule belongs.</summary>
+    public RuleStage Stage { get; init; } = RuleStage.Rows;
+
+    /// <summary>It was tried with some rows, and the finding is gone with it: one click is enough, see <see cref="SolutionCheck"/>. Otherwise the person still has to say something.</summary>
     public bool Solves { get; init; }
 
     /// <summary>What the value means then, when that is the question.</summary>
@@ -179,7 +185,7 @@ public sealed record Advice(AdvicePlace Place, Step? Step = null, string? At = n
     {
         if (Rule is not null)
         {
-            return RuleEdit.Add(content, RuleStage.Rows, Rule, out _);
+            return RuleEdit.Add(content, Stage, Rule, out _);
         }
 
         var after = At is null ? ProfileEdit.AddStep(content, field, Step!, out _) : ProfileEdit.ChangeStep(content, field, At, Step!, out _);

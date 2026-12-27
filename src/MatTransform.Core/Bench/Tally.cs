@@ -41,7 +41,8 @@ public sealed record RuleTally(Stage Stage, int Rule, int Rows, int Dropped, IRe
 /// <param name="HasMore">There are other values too.</param>
 /// <param name="FirstRows">The numbers of the first rows.</param>
 /// <param name="Rule">The place of the rule that has found it.</param>
-public sealed record CountedFinding(Stage Stage, ProblemCode Code, bool Blocks, int Rows, IReadOnlyList<CountedValue> Values, bool HasMore, IReadOnlyList<int> FirstRows, string? Field = null, decimal? Limit = null, int? Rule = null)
+/// <param name="Headings">Of the rows without a value, those that look like a heading between the articles.</param>
+public sealed record CountedFinding(Stage Stage, ProblemCode Code, bool Blocks, int Rows, IReadOnlyList<CountedValue> Values, bool HasMore, IReadOnlyList<int> FirstRows, string? Field = null, decimal? Limit = null, int? Rule = null, int Headings = 0)
 {
     /// <summary>Nothing when no rule has found it.</summary>
     public RulePlace? By() => Rule is { } rule ? new RulePlace(Stage, rule) : null;

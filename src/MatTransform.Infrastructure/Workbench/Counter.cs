@@ -91,18 +91,25 @@ public sealed class Counter(OpenFiles files, RunGate gate, TimeProvider clock, I
         }
     }
 
+    /// <summary>Goes over all rows of a file for something else than the numbers, with the same limits.</summary>
+    /// <param name="opened">Gets the file before it waits for its turn.</param>
+    internal async Task<T> ReadAsync<T>(KnownFile known, ReadOptions options, Func<OpenFile, SourceTable, T> read, CancellationToken cancel, Action<OpenFile>? opened = null)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        using var rented = await files.RentAsync(known, options, stop.Token);
+        var file = rented.File;
+        opened?.Invoke(file);
+        using var place = await gate.EnterAsync(GatePlace.Person, file.IsHeavy, stop.Token);
+        stop.CancelAfter(TimeSpan.FromSeconds(Limits.ReadingSeconds)); // waiting for a place does not count
+        return await file.ReadAsync(table => read(file, table), stop.Token);
+    }
+
     private async Task RunAsync(CountJob job)
     {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(job.Stop.Token);
         try
         {
-            using var rented = await files.RentAsync(job.File, job.Input.Profile.Reading, stop.Token);
-            var file = rented.File;
-            job.Open(file.RowCount);
-            using var place = await gate.EnterAsync(GatePlace.Person, file.IsHeavy, stop.Token);
-            stop.CancelAfter(TimeSpan.FromSeconds(Limits.ReadingSeconds)); // waiting for a place does not count
             var fill = job.Input.FillHash();
-            job.End(await file.ReadAsync(table => Tallying.Run(table, job.Input, Watched(table.Rows(), job), (row, filled) => file.Kept.Add(row, filled, fill)), stop.Token));
+            job.End(await ReadAsync(job.File, job.Input.Profile.Reading, (file, table) => Tallying.Run(table, job.Input, Watched(table.Rows(), job), (row, filled) => file.Kept.Add(row, filled, fill)), job.Stop.Token, file => job.Open(file.RowCount)));
         }
         catch (Exception ex)
         {

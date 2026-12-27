@@ -1,4 +1,5 @@
 using MatTransform.Core.Documents;
+using MatTransform.Engine.Reading;
 using MatTransform.Engine.Running;
 using MatTransform.Engine.Values;
 
@@ -12,13 +13,19 @@ internal sealed class FindingValues
 
     private readonly Dictionary<Key, Count> _counts = [];
 
+    /// <param name="original">The row as the file has it.</param>
     /// <returns>Whether the row is one of the first with this problem.</returns>
-    public bool Add(RowProblem problem)
+    public bool Add(RowProblem problem, SourceRow original)
     {
         var key = new Key(problem.Stage, problem.FieldId, problem.Rule, problem.Problem.Code, problem.Problem.Limit);
         if (!_counts.TryGetValue(key, out var count))
         {
             _counts.Add(key, count = new Count());
+        }
+
+        if (problem.Problem is { Code: ProblemCode.Missing, Blocks: true } && IsHeading(original))
+        {
+            count.Headings++;
         }
 
         return count.Add(problem.Problem.Found);
@@ -28,8 +35,11 @@ internal sealed class FindingValues
     public IReadOnlyList<CountedFinding> Of(RunReport report) => [.. report.Findings.Select(finding =>
     {
         var count = _counts.GetValueOrDefault(new Key(finding.Stage, finding.FieldId, finding.Rule, finding.Code, finding.Limit));
-        return new CountedFinding(finding.Stage, finding.Code, finding.Blocks, finding.Rows, count?.Values ?? [], count?.HasMore ?? false, finding.FirstRows, finding.FieldId, finding.Limit, finding.Rule);
+        return new CountedFinding(finding.Stage, finding.Code, finding.Blocks, finding.Rows, count?.Values ?? [], count?.HasMore ?? false, finding.FirstRows, finding.FieldId, finding.Limit, finding.Rule, count?.Headings ?? 0);
     })];
+
+    /// <summary>A heading fills one cell, or a few of many.</summary>
+    private static bool IsHeading(SourceRow row) => row.Cells.Count(cell => !cell.IsBlank) is var filled && (filled < 2 || filled * 4 <= row.Cells.Count);
 
     private readonly record struct Key(Stage Stage, string? Field, int? Rule, ProblemCode Code, decimal? Limit);
 
@@ -41,6 +51,8 @@ internal sealed class FindingValues
         private int _rows;
 
         public bool HasMore { get; private set; }
+
+        public int Headings { get; set; }
 
         public IReadOnlyList<CountedValue> Values => [.. _values.Select(one => new CountedValue(one.Key, one.Value)).OrderByDescending(one => one.Rows)];
 

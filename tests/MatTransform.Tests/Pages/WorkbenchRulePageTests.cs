@@ -93,7 +93,7 @@ public sealed class WorkbenchRulePageTests(SampleApp app) : IClassFixture<Sample
         // a solution too
         browser.Headers.Remove("X-Again");
         var page = await browser.GetAsync(bench + "/fields/price_net");
-        var advice = System.Text.RegularExpressions.Regex.Matches(page.Html, "name=\"advice\" value=\"([^\"]+)\"").Last().Groups[1].Value;
+        var advice = System.Text.RegularExpressions.Regex.Matches(page.Html, "name=\"advice\" value=\"([^\"]+)\"")[0].Groups[1].Value;
         await browser.PostAsync(bench + "/fields/price_net?handler=Advise", token, ("Revision", "2"), ("advice", advice));
         Assert.Equal([new FillFromAbove("Farbe"), new DropWhen(new Condition("Netto-EK", Comparison.Is, "auf Anfrage"))], (await ContentAsync(id)).Profile.RowRules);
         browser.Headers["X-Again"] = "1";

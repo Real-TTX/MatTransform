@@ -57,7 +57,7 @@ public static class Tallying
 
             foreach (var problem in row.Problems)
             {
-                worth |= values.Add(problem);
+                worth |= values.Add(problem, original!);
                 if (problem is { Problem.Blocks: true, FieldId: { } field } && fields.TryGetValue(field, out var bad))
                 {
                     bad.MarkBad(field);

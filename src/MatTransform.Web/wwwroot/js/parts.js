@@ -247,7 +247,7 @@
   function look(url) {
     var mine = turn;
     return ask(url).then(function (page) {
-      if (page && turn === mine && !busy) { exchange(page, all().filter(function (name) { return name !== 'dialog' && name !== 'message'; })); }
+      if (page && turn === mine && !busy) { exchange(page, all().filter(function (name) { return name !== 'dialog' && name !== 'message' && name !== 'said'; })); }
       return !!page;
     });
   }

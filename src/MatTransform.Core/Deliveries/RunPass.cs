@@ -101,7 +101,7 @@ public sealed class RunPass
         {
             foreach (var problem in row.Problems)
             {
-                _values.Add(problem);
+                _values.Add(problem, _original!);
             }
 
             if (!row.HeldBack)
