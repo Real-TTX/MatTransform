@@ -41,19 +41,30 @@ public sealed class RulePageTests(TestApp app) : IClassFixture<TestApp>
     {
         using var editor = await EditorAsync("Changes");
         var page = await PressAsync(editor, await editor.GetAsync(New), "Probe", ("TestValues", "a-b"), ("Document", Json(new ReplaceText("-", " "), new ChangeCase(LetterCase.Upper), new TidySpaces())));
-        var form = await PressAsync(editor, page, "Open", ("At", "0"));
+        var form = await PressAsync(editor, page, "Open", At(page, 0));
         Assert.Equal(["-", " "], [.. Dialog(form, "Text"), .. Dialog(form, "With")]); // a blank stays one
-        page = await PressAsync(editor, page, "Put", ("At", "0"), ("Offer", nameof(ReplaceText)), ("Kind", nameof(ReplaceText)), ("Text", "-"), ("With", "  +  "));
+        page = await PressAsync(editor, page, "Put", At(page, 0), ("Offer", nameof(ReplaceText)), ("Kind", nameof(ReplaceText)), ("Text", "-"), ("With", "  +  "));
         Assert.Equal(Json(new ReplaceText("-", "  +  "), new ChangeCase(LetterCase.Upper), new TidySpaces()), page.Values("Document")[0]);
-        page = await PressAsync(editor, page, "Switch", ("At", "1"));
+        page = await PressAsync(editor, page, "Switch", At(page, 1));
         Assert.Contains("Nachher a-b a + b", page.Text, StringComparison.Ordinal);
         Assert.Contains("Ausgeschaltet", page.Text, StringComparison.Ordinal);
-        page = await PressAsync(editor, page, "Sort", ("Order", "2"), ("Order", "0"), ("Order", "1"));
+        page = await PressAsync(editor, page, "Sort", ("Order", Key(page, 2)), ("Order", Key(page, 0)), ("Order", Key(page, 1)));
         Assert.Contains("Nachher a-b a + b", page.Text, StringComparison.Ordinal);
         Assert.StartsWith(Json(new TidySpaces())[..^2], page.Values("Document")[0], StringComparison.Ordinal);
-        Assert.Equal(page.Values("Document")[0], (await PressAsync(editor, page, "Sort", ("Order", "2"), ("Order", "2"), ("Order", "0"))).Values("Document")[0]); // no order at all
-        page = await PressAsync(editor, page, "Remove", ("At", "1"));
+        Assert.Equal(page.Values("Document")[0], (await PressAsync(editor, page, "Sort", ("Order", Key(page, 2)), ("Order", Key(page, 2)), ("Order", Key(page, 0)))).Values("Document")[0]); // no order at all
+        page = await PressAsync(editor, page, "Remove", At(page, 1));
         Assert.Equal(Json(new TidySpaces(), new ChangeCase(LetterCase.Upper) { Off = true }), page.Values("Document")[0]);
+    }
+
+    /// <summary>A rule belongs to no field, so its kind says nothing about what was typed.</summary>
+    [DbFact]
+    public async Task A_number_in_a_rule_means_the_same_for_everybody()
+    {
+        using var editor = await EditorAsync("English");
+        await app.WithDbAsync(db => db.Accounts.Where(x => x.Name.StartsWith("English")).ExecuteUpdateAsync(set => set.SetProperty(x => x.Language, "en")));
+        var page = await PressAsync(editor, await editor.GetAsync(New), "Put", ("Offer", nameof(WhenEmpty)), ("Kind", nameof(WhenEmpty)), ("Text", "1.125"));
+        Assert.Equal(Json(new WhenEmpty("1,125")), page.Values("Document")[0]);
+        Assert.Equal(["1.125"], Dialog(await PressAsync(editor, page, "Open", At(page, 0)), "Text"));
     }
 
     [DbFact]
@@ -103,15 +114,15 @@ public sealed class RulePageTests(TestApp app) : IClassFixture<TestApp>
             ("Choose", "step-1", [("Offer", nameof(DigitsOnly))]), // in front of the number
             ("Choose", "step-new", [("Offer", nameof(CutOff))]),
             ("Put", "step-2", [("Offer", nameof(RoundTo)), ("Kind", nameof(RoundTo)), ("Places", "2")]),
-            ("Open", "step-1", [("At", "1")]),
-            ("Remove", "step-0", [("At", "0")]),
-            ("Remove", "step-0", [("At", "1")]),
+            ("Open", "step-1", [At(page, 1)]),
+            ("Remove", "step-0", [At(page, 0)]),
+            ("Remove", "step-0", [At(page, 1)]),
         })
         {
             Assert.Contains($"data-back=\"{back}\"", (await PressAsync(editor, page, handler, fields)).Html, StringComparison.Ordinal);
         }
 
-        Assert.Contains("data-back=\"step-new\"", (await PressAsync(editor, page, "Remove", ("At", "0"), ("Document", Json(new TidySpaces())))).Html, StringComparison.Ordinal);
+        Assert.Contains("data-back=\"step-new\"", (await PressAsync(editor, page, "Remove", At(page, 0), ("Document", Json(new TidySpaces())))).Html, StringComparison.Ordinal);
     }
 
     [DbFact]
@@ -153,6 +164,11 @@ public sealed class RulePageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("Schritt", (await editor.SendAsync(page, ("Name", "Leer"))).Text, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await editor.SendToAsync(New + "?handler=Probe", page, ("Document", """{"steps":[]}"""))).Status);
     }
+
+    /// <summary>The key of the step at a place, see <see cref="StepKeys"/>.</summary>
+    private static string Key(Answer page, int place) => StepKeys.Of(EngineJson.Read<RuleContent>(page.Values("Document")[0]).Steps!)[place];
+
+    private static (string Name, string Value) At(Answer page, int place) => ("At", Key(page, place));
 
     private static string Json(params Step[] steps) => EngineJson.Write(new RuleContent(steps));
 

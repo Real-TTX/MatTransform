@@ -120,7 +120,15 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
         return [.. Uses.OutputsOf(field, await db.Outputs.AsNoTracking().Where(x => x.TargetId == id).OrderBy(x => x.Place).ToListAsync(cancel)).Select(output => output.Name)];
     }
 
-    /// <summary>The field is missing in the outputs from then on, and its words go too.</summary>
+    /// <summary>The profiles that fill the field.</summary>
+    public async Task<IReadOnlyList<string>> DraftsOfAsync(Person actor, long id, string field, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var target = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException();
+        return [.. Uses.DraftsOf(target, field, await db.Drafts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)).Select(draft => draft.Name)];
+    }
+
+    /// <summary>The field is missing in the outputs from then on, its words go too, and what a profile has set for it counts no more.</summary>
     /// <returns>The name, for the note afterwards.</returns>
     /// <exception cref="RuleException">An output would have no field left.</exception>
     public async Task<string> DeleteFieldAsync(Person actor, long id, string field, string seen, CancellationToken cancel = default)

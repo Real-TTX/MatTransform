@@ -6,15 +6,40 @@
 }
 @* What js/parts.js exchanges. "place" says where that is, and whether somebody has to ask again for the numbers. *@
 <div class="mat-sr-only" data-part="place">
-  <span data-bench="@Model.AddressOf(view.Place)" data-title="@view.Draft.Name" data-counting="@(view.IsCounting ? view.Count.Key : null)" data-open="@(view.IsOpen ? "true" : "false")" data-field="@view.Place.Field"
+  <span data-bench="@Model.AddressOf(view.Place)" data-title="@view.Draft.Name" data-counting="@(view.IsCounting ? view.Count.Key : null)" data-open="@(view.IsOpen ? "true" : "false")" data-field="@view.Place.Field" data-refused="@Model.IsRefused" data-failed="@T["Bench.Failed"]"
         data-news="@(view.IsOpen && !view.IsCounting ? T["Bench.News", view.Filled, view.Marks.Count, view.Wrong] : null)"></span>
 </div>
-<template id="bench-signed-out"><div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("lock")<div class="mat-alert__body">@T["Bench.SignedOut"]<div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/login">@T["Bench.SignIn"]</a></div></div></div></template>
-<template id="bench-no-network"><div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Bench.NoNetwork"]<div class="mat-alert__actions"><button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-again-now>@T["Bench.Again"]</button></div></div></div></template>
-<div data-part="notes">
-  @if (Model.Dialog is null) @* else the message stands in the dialog *@
+@* What js/bench.js says when the server does not answer: it has to be here before that happens. *@
+@foreach (var (id, text) in new[] { ("bench-signed-out", "Bench.SignedOut"), ("bench-signed-out-unsaved", "Bench.SignedOut.Unsaved") })
+{
+  <template id="@id"><div class="mat-alert mat-alert--warning">@UiHtml.Icon("lock")<div class="mat-alert__body">@T[text]<div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/login">@T["Bench.SignIn"]</a></div></div></div></template>
+}
+@foreach (var (id, text) in new[] { ("bench-no-network", "Bench.NoNetwork"), ("bench-no-network-unsaved", "Bench.NoNetwork.Unsaved") })
+{
+  <template id="@id"><div class="mat-alert mat-alert--warning">@UiHtml.Icon("alert")<div class="mat-alert__body">@T[text]<div class="mat-alert__actions"><button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-again-now>@T["Bench.Again"]</button></div></div></div></template>
+}
+<div class="tf-notes" data-part="message">
+  @if (Model.WasLost)
+  {
+    <div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Bench.WasLost"]</div></div>
+  }
+  else if (Model.Dialog is null) @* else the message stands in the dialog *@
   {
     <partial name="_FormNotes" model="Model" />
+  }
+</div>
+<div class="tf-notes" data-part="notes">
+  @if (view.IsReadWrong && !reading)
+  {
+    <div class="mat-alert mat-alert--danger">@UiHtml.Icon("x-circle")<div class="mat-alert__body"><strong class="mat-alert__title">@T["Bench.ReadWrong", view.Marks.Count(mark => mark.IsColumnGone)]</strong><div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" id="read-wrong" href="/workbench/@Model.Draft/reading" data-fetch>@T["Bench.OnlyReading"]</a></div></div></div>
+  }
+  @foreach (var gone in view.Gone)
+  {
+    <form method="post" action="@Model.Here?handler=Forget" asp-antiforgery="true" class="mat-alert mat-alert--warning">
+      <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+      @UiHtml.Icon("alert")
+      <div class="mat-alert__body">@BenchText.Gone(gone)<div class="mat-alert__actions"><button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="gone-@gone.Id" name="gone" value="@gone.Id" data-fetch>@T["Bench.FieldGone.Ok"]</button></div></div>
+    </form>
   }
 </div>
 <nav class="tf-stations" data-part="stations" aria-label="@T["Bench.Stations"]"><partial name="_Stations" model="view" /></nav>
@@ -34,6 +59,17 @@
   }
   else
   {
+    if (view.Marks.Count == 0)
+    {
+      <section class="tf-pane tf-pane--alone">
+        <div class="mat-empty">
+          <span class="mat-empty__icon">@UiHtml.Icon("table")</span>
+          <div class="mat-empty__title">@T["Bench.NoFields"]</div>
+          <a class="mat-btn mat-btn--primary" href="/targets/@view.Draft.TargetId">@T["Bench.ToTarget"]</a>
+        </div>
+      </section>
+      return;
+    }
     <section class="tf-pane tf-pane--list" data-part="fields" aria-label="@T["Bench.Fields"]"><partial name="_FieldList" model="Model" /></section>
     @if (view.Field is not null)
     {

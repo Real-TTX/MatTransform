@@ -1,5 +1,6 @@
 using MatTransform.Core.Deliveries;
 using MatTransform.Engine.Rules;
+using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Values;
 using MatTransform.Tests.Support;
 
@@ -49,8 +50,14 @@ public sealed class EngineTextTests
     [Fact]
     public void A_value_is_written_the_way_the_person_writes_it()
     {
-        Assert.Equal(["1.249,5", "31.01.2027", "31.01.2027 08:05", "Ja", "leer", "„abc“"], Values().Select(value => EngineText.Of("de", value)));
-        Assert.Equal(["1,249.5", "Jan 31, 2027", "Jan 31, 2027 08:05", "Yes", "empty", "“abc”"], Values().Select(value => EngineText.Of("en", value)));
+        Assert.Equal(["1249,5", "31.01.2027", "31.01.2027 08:05", "Ja", "leer", "„abc“"], Values().Select(value => EngineText.Of("de", value)));
+        Assert.Equal(["1249.5", "Jan 31, 2027", "Jan 31, 2027 08:05", "Yes", "empty", "“abc”"], Values().Select(value => EngineText.Of("en", value)));
+
+        // an article number is a number to Excel, and only an amount stands in groups
+        Assert.Equal(["4001234500011", "4001234500011", "1.249,5", "1.249,50", "1.249,505", "0,00"], new (decimal Number, FieldType? Type)[]
+        {
+            (4001234500011m, null), (4001234500011m, FieldType.Gtin), (1249.5m, FieldType.Number), (1249.5m, FieldType.Money), (1249.505m, FieldType.Money), (0m, FieldType.Money),
+        }.Select(one => EngineText.Of("de", Value.Of(one.Number), one.Type)));
 
         static Value[] Values() => [Value.Of(1249.5m), Value.Of(new DateTime(2027, 1, 31)), Value.Of(new DateTime(2027, 1, 31, 8, 5, 0)), Value.Of(true), Value.Empty, Value.Of("abc")];
     }

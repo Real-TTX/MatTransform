@@ -51,6 +51,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     /// <exception cref="RuleException">There is something with this name.</exception>
     internal Task SaveNameAsync(CancellationToken cancel) => SaveUniqueAsync("Rule.NameTaken", "Name", cancel);
 
+    /// <summary>Saves a profile, whose supplier somebody else may have taken at the same moment.</summary>
+    /// <exception cref="RuleException">There is a profile for this supplier.</exception>
+    internal Task SaveSupplierAsync(CancellationToken cancel) => SaveUniqueAsync("Rule.SupplierTaken", "Name", cancel);
+
     internal static bool IsDuplicate(Exception? ex) => ex is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 
     /// <summary>Whether what a new row belongs to is no longer there.</summary>

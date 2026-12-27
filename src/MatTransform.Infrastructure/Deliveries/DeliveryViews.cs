@@ -29,7 +29,8 @@ public sealed record DeliveryLine(long Id, string FileName, DateTime At, Deliver
 
 /// <summary>How far a new profile is.</summary>
 /// <param name="Filled">How many fields of the target have a column or a value.</param>
-public sealed record DraftLine(long Id, string Supplier, int Filled, int Fields);
+/// <param name="Wrong">In how many of them there is an error; nothing as long as that is not known.</param>
+public sealed record DraftLine(long Id, string Supplier, int Filled, int Fields, int? Wrong = null);
 
 /// <summary>A delivery for its page.</summary>
 /// <param name="Before">The last one before it with the same content.</param>

@@ -27,6 +27,9 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     /// <summary>What a proxy in front says the browser speaks with it: "https".</summary>
     public string? Scheme { get; set; }
 
+    /// <summary>What it sends with every form.</summary>
+    public Dictionary<string, string> Headers { get; } = [];
+
     public string? Cookie(string name) => cookies.GetCookies(Home)[name]?.Value;
 
     public void SetCookie(string name, string value) => cookies.Add(Home, new Cookie(name, value));
@@ -55,6 +58,11 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
         if (address is not null)
         {
             request.Headers.Add("X-Forwarded-For", address);
+        }
+
+        foreach (var (name, value) in Headers)
+        {
+            request.Headers.Add(name, value);
         }
 
         using var response = await http.SendAsync(request);

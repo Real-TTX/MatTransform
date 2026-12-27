@@ -28,7 +28,7 @@ else
             @if (line.Change is { Rows: > 0 } change)
             {
               <td data-label="@T["Steps.Before"]">@BenchText.Of(change.Before)</td>
-              <td data-label="@T["Steps.After"]">@StepLook.Of(change.After)</td>
+              <td data-label="@T["Steps.After"]">@StepLook.Of(change.After, type: line.Field.Field.Type)</td>
               <td data-label="@T["Bench.Changed"]" class="tf-right">@T.Count(change.Rows, "Deliveries.Rows")</td>
             }
             else

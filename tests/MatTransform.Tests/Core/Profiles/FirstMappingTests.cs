@@ -5,12 +5,15 @@ using MatTransform.Core.Seed;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
+using MatTransform.Tests.Support;
 
 namespace MatTransform.Tests.Core.Profiles;
 
 /// <summary>What a new profile begins with, and values that somebody types.</summary>
 public sealed class FirstMappingTests
 {
+    static FirstMappingTests() => AllTexts.Load();
+
     private static readonly TargetField Price = new("price", "Preis", "price", FieldType.Money);
 
     [Theory]
@@ -58,5 +61,18 @@ public sealed class FirstMappingTests
         Assert.Equal("1125,5", ((WhenEmpty)TypedValue.Show(stored, FieldType.Money, "de")).Text);
         Assert.Equal(new WhenEmpty("1,125.5"), TypedValue.Store(new WhenEmpty("1,125.5"), FieldType.Text, "en")); // a text stays a text
         Assert.Equal(new WhenEmpty("on request"), TypedValue.Store(new WhenEmpty("on request"), FieldType.Money, "en"));
+
+        // a step that runs for many fields: a number means the same for everybody, and all the rest stays as it was typed
+        foreach (var (typed, number) in new[] { ("1.125", 1.125m), ("1,125", 1125m), ("12.5", 12.5m) })
+        {
+            var shared = (WhenEmpty)TypedValue.Store(new WhenEmpty(typed), null, "en");
+            Assert.Equal(number, NumberReader.ReadTyped(shared.Text)!.Value.Number);
+            Assert.Equal(number, NumberReader.ReadTyped(((WhenEmpty)TypedValue.Show(shared, null, "en")).Text, NumberStyle.English)!.Value.Number);
+            Assert.Equal(shared, TypedValue.Show(shared, null, "de"));
+        }
+
+        Assert.Equal(new WhenEmpty("on request"), TypedValue.Store(new WhenEmpty("on request"), null, "en"));
+        Assert.All((FieldType?[])[null, FieldType.Money], type => Assert.Equal(new WhenEmpty(""), TypedValue.Show(TypedValue.Store(new WhenEmpty(""), type, "en"), type, "en"))); // proposed, and not filled in yet
+        Assert.Equal(new WhenEmpty("1.125"), TypedValue.Store(new WhenEmpty("1.125"), null, "de"));
     }
 }

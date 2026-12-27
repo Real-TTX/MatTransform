@@ -65,6 +65,19 @@ public sealed class ShowModel(DeliveryService deliveries) : PersonPage
         return Page();
     }
 
+    /// <summary>How far the profile is. Without a word about errors as long as they are not known.</summary>
+    public static string StateOf(DraftLine draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        return draft.Wrong switch
+        {
+            null => T("Delivery.Mapped", draft.Supplier, draft.Filled, draft.Fields),
+            0 => T("Delivery.Mapped.Good", draft.Supplier, draft.Filled, draft.Fields),
+            1 => T("Delivery.Mapped.Wrong.One", draft.Supplier, draft.Filled, draft.Fields),
+            var wrong => T("Delivery.Mapped.Wrong", draft.Supplier, draft.Filled, draft.Fields, wrong),
+        };
+    }
+
     /// <summary>The class of a line in the history; what went well is the usual and has none.</summary>
     public static string? Look(Severity level) => level switch
     {

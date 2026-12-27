@@ -11,7 +11,7 @@
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Targets"], "/targets"), new(target.Name, Model.Here) };
   ViewData["Narrow"] = true;
   var numbers = string.Join(',', Enum.GetValues<FieldType>().Where(FieldInput.HasLimits));
-  var question = row is null ? null : new DeleteQuestion(row.Field.Name, Model.Outputs == 0 ? T["Fields.Delete.Unused"] : T.Count(Model.Outputs, "Fields.Delete.Then"));
+  var question = row is null ? null : new DeleteQuestion(row.Field.Name, Model.OnDelete);
 }
 <form class="mat-form" method="post" action="@Model.Form?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
   <partial name="_FormNotes" model="Model" />

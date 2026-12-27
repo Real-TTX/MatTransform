@@ -8,6 +8,7 @@ using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Files;
+using MatTransform.Infrastructure.Targets;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Workbench;
@@ -27,16 +28,22 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs)
     {
         var run = await inputs.BuildAsync(draft.Content, cancel);
         var file = await db.Deliveries.Where(x => x.Id == draft.DeliveryId).Select(x => new { x.Id, x.FileName, x.Kind, x.Size }).SingleOrDefaultAsync(cancel);
-        return new LoadedDraft(new BenchDraft(draft.Id, draft.Revision, draft.Name, draft.Content, run.Target.Name, file?.Id, file?.FileName), run,
+        return new LoadedDraft(new BenchDraft(draft.Id, draft.Revision, draft.Name, draft.Content, run.Target.Id, file?.Id, file?.FileName), run,
             file is null ? null : new KnownFile(file.Id, file.FileName, draft.Content.Profile.Reading.Kind ?? file.Kind ?? FileKind.Delimited, file.Size));
     }
 
     /// <summary>Changes a draft, unless somebody else was faster.</summary>
     /// <param name="revision">The one that the person has seen.</param>
+    /// <param name="target">The target that the draft goes over to. It has to stay until then.</param>
     /// <exception cref="ConflictException">It is another one by now.</exception>
-    internal async Task ChangeAsync(Person actor, long id, int revision, Func<ProfileDraft, Task> change, CancellationToken cancel)
+    internal async Task ChangeAsync(Person actor, long id, int revision, Func<ProfileDraft, Task> change, CancellationToken cancel, long? target = null)
     {
         await using var work = await db.Database.BeginTransactionAsync(cancel);
+        if (target is { } next)
+        {
+            await TargetLock.HoldAsync(db, actor, next, cancel);
+        }
+
         var draft = await db.Drafts.FromSql($"""select * from "ProfileDraft" where "Id" = {id} for update""").SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
         await StillAllowed.DemandAsync(db, actor, Right.EditProfiles, cancel);
         if (draft.Revision != revision)
@@ -49,9 +56,10 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs)
         if (db.ChangeTracker.HasChanges())
         {
             draft.Revision++;
+            draft.Wrong = null;
         }
 
-        await db.SaveChangesAsync(cancel);
+        await db.SaveSupplierAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         db.ChangeTracker.Clear();
     }

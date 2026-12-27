@@ -47,6 +47,9 @@
   "Delivery.Choose": { "de": "Profil wählen", "en": "Choose a profile" },
   "Delivery.GoOn": { "de": "Weiter einrichten", "en": "Continue the setup" },
   "Delivery.Mapped": { "de": "{0}: {1} von {2} Feldern sind zugeordnet.", "en": "{0}: {1} of {2} fields are mapped." },
+  "Delivery.Mapped.Good": { "de": "Das Profil „{0}“ ist gespeichert, {1} von {2} Feldern sind zugeordnet. Kein Feld hat einen Fehler.", "en": "The profile “{0}” is saved, {1} of {2} fields are mapped. No field has an error." },
+  "Delivery.Mapped.Wrong": { "de": "Das Profil „{0}“ ist gespeichert, {1} von {2} Feldern sind zugeordnet. {3} Felder haben noch einen Fehler.", "en": "The profile “{0}” is saved, {1} of {2} fields are mapped. {3} fields still have an error." },
+  "Delivery.Mapped.Wrong.One": { "de": "Das Profil „{0}“ ist gespeichert, {1} von {2} Feldern sind zugeordnet. 1 Feld hat noch einen Fehler.", "en": "The profile “{0}” is saved, {1} of {2} fields are mapped. 1 field still has an error." },
   "Delivery.Deleted": { "de": "Lieferung gelöscht.", "en": "Delivery deleted." },
   "Import.Done": { "de": "{0} Dateien importiert.", "en": "{0} files imported." },
   "Import.Others": { "de": "{0} andere Dateien sind angekommen.", "en": "{0} other files have arrived." },
@@ -58,7 +61,10 @@
   "Choose.Discard": { "de": "Diese Datei verwerfen?", "en": "Discard this file?" },
   "Choose.Discard.Ok": { "de": "Verwerfen", "en": "Discard" },
   "Choose.Supplier": { "de": "Lieferant", "en": "Supplier" },
+  "Choose.Taken": { "de": "Zum vorhandenen Profil", "en": "Go to the existing profile" },
   "Choose.Target": { "de": "Ziel", "en": "Target" },
+  "Choose.NoTarget": { "de": "Es gibt noch kein Ziel. Lege zuerst eins an.", "en": "There is no target yet. Create one first." },
+  "Choose.ToTargets": { "de": "Zu den Zielen", "en": "Go to the targets" },
   "Choose.Continue": { "de": "Weiter", "en": "Continue" },
   "Import.Show": { "de": "Lieferungen zeigen", "en": "Show the deliveries" }
 }

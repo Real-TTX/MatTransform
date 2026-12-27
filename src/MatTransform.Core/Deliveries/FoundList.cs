@@ -32,6 +32,6 @@ public sealed record FoundSample(string Text, ValueKind Kind = ValueKind.Text)
     public static FoundSample Of(Value value, FileKind kind)
     {
         var text = value.AsText();
-        return new FoundSample(CleanText.Cut(kind == FileKind.Json && value.Kind == ValueKind.Text ? NestedJson.Line(text) : text, Longest), value.Kind);
+        return new FoundSample(CleanText.Cut(kind == FileKind.Json && value.Kind is ValueKind.Text or ValueKind.Error ? NestedJson.Line(text) : text, Longest), value.Kind);
     }
 }

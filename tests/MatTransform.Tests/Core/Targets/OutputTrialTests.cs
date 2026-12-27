@@ -27,7 +27,7 @@ public sealed class OutputTrialTests
         {
             var target = SampleTarget.Target(language);
             Assert.Equal((27, 27, 27), (target.Fields.Rows.Count, target.Fields.Rows.Select(row => row.Field.Id).Distinct().Count(), target.Fields.Rows.Select(row => row.Field.Name).Distinct().Count()));
-            Assert.Equal(26, target.Words.Rows.Count);
+            Assert.Equal(31, target.Words.Rows.Count);
             Assert.All(target.Words.Rows.Where(row => row.Word is not null), row => Assert.NotNull(target.Fields.Find(row.Word!.FieldId)));
             var outputs = SampleTarget.Outputs(language, target);
             Assert.Equal([8, 7, 27], outputs.Select(output => output.Content.Fields.Count));

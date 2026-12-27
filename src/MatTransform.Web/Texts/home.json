@@ -9,6 +9,7 @@
   "Home.AllWaiting": { "de": "Alle {0} zeigen", "en": "Show all {0}" },
   "Home.Choose": { "de": "Welches Profil passt?", "en": "Which profile fits?" },
   "Home.Drafting": { "de": "Erste Lieferung: {0} von {1} Feldern sind zugeordnet.", "en": "First delivery: {0} of {1} fields are mapped." },
+  "Home.Drafting.Wrong": { "de": "Erste Lieferung: {0} von {1} Feldern sind zugeordnet, {2} mit Fehler.", "en": "First delivery: {0} of {1} fields are mapped, {2} with an error." },
   "Home.Empty": { "de": "Noch keine Preislisten", "en": "No price lists yet" },
   "Drop.Title": { "de": "Preisliste hier ablegen", "en": "Drop a price list here" },
   "Drop.Title.Phone": { "de": "Preisliste importieren", "en": "Import a price list" },

@@ -9,8 +9,10 @@
   var choices = named ? null : ReadingChoices.HeaderRows(set, reading).Choices.ToDictionary(choice => choice.Label, choice => choice.Value);
 }
 <div class="tf-pane__head">@UiHtml.Icon("table")<h2 class="tf-file__name">@view.Draft.FileName</h2></div>
-<form method="post" action="@Model.Here?handler=Header" asp-antiforgery="true" class="tf-raw" data-alone data-scroll="raw" tabindex="0" role="region" aria-label="@T["Bench.FirstRows"]">
-  <input type="hidden" name="Revision" value="@view.Draft.Revision" />
+<p class="tf-legend"><span class="is-used">@T["Bench.Legend.Used"]</span><span>@T["Bench.Legend.Free"]</span>@if (!named) { <small>@T["Bench.Legend.Heading"]</small> }</p>
+<form method="post" action="@Model.Here?handler=Header" asp-antiforgery="true" class="tf-raw" data-scroll="raw" tabindex="0" role="region" aria-label="@T["Bench.FirstRows"]">
+  <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+  <input type="hidden" name="File.Seen" value="@ReadingInput.SeenOf(set)" />
   @if (reading.Table is { } table)
   {
     <table class="tf-grid">

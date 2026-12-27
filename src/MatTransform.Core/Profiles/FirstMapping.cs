@@ -12,6 +12,17 @@ namespace MatTransform.Core.Profiles;
 /// <summary>What a new profile begins with: a column for each field where there is a reason, and nothing that is only a guess.</summary>
 public static class FirstMapping
 {
+    private static readonly string[] SupplierWords = ["supplier", "vendor", "lieferant"];
+
+    /// <param name="supplier">Fills the field that asks for the supplier when no column does.</param>
+    public static IReadOnlyList<FieldMapping> Of(IReadOnlyList<FoundColumn> columns, FieldList fields, WordList words, string supplier)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var mapped = Of(columns, fields, words);
+        var asks = fields.Rows.Where(row => row.Field.Type == FieldType.Text && SupplierWords.Any(word => IsCalled(row.Field, word)) && mapped.All(mapping => mapping.FieldId != row.Field.Id));
+        return [.. mapped, .. asks.Select(row => new FieldMapping(row.Field.Id) { Steps = [new FixedValue(supplier)] })];
+    }
+
     public static IReadOnlyList<FieldMapping> Of(IReadOnlyList<FoundColumn> columns, FieldList fields, WordList words)
     {
         ArgumentNullException.ThrowIfNull(fields);
@@ -49,6 +60,8 @@ public static class FirstMapping
             return new Transformation(table, [open], profile).Rows().Count(row => row.Problems.Any(problem => problem.Problem.Code is ProblemCode.NotANumber or ProblemCode.NumberUnclear));
         }
     }
+
+    private static bool IsCalled(TargetField field, string word) => field.Name.Equals(word, StringComparison.OrdinalIgnoreCase) || field.TechnicalName.Equals(word, StringComparison.OrdinalIgnoreCase);
 
     private static object Raw(FoundSample sample) =>
         sample.Kind == ValueKind.Number && decimal.TryParse(sample.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : sample.Text;

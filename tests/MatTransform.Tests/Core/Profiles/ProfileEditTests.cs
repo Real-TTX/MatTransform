@@ -1,6 +1,7 @@
 using MatTransform.Core;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
@@ -12,6 +13,8 @@ namespace MatTransform.Tests.Core.Profiles;
 public sealed class ProfileEditTests
 {
     private static readonly ProfileContent Empty = new(new Profile(), "articles", ["csv"]);
+
+    private static string Key(ProfileContent content, string field, int place) => StepKeys.Of(ProfileEdit.StepsOf(content, field))[place];
 
     [Fact]
     public void A_field_gets_a_column_and_loses_it_again()
@@ -38,25 +41,26 @@ public sealed class ProfileEditTests
         content = ProfileEdit.AddStep(content, field, new RemoveText("€"), out var second);
         Assert.Equal((0, 1), (first, second));
 
-        content = ProfileEdit.ChangeStep(content, field, 1, new RemoveText("$"));
-        content = ProfileEdit.SwitchStep(content, field, 1);
+        content = ProfileEdit.ChangeStep(content, field, Key(content, field, 1), new RemoveText("$"), out var changed);
+        Assert.Equal(1, changed);
+        content = ProfileEdit.SwitchStep(content, field, Key(content, field, 1));
         Assert.Equal([new ChangeCase(LetterCase.Upper), new RemoveText("$") { Off = true }], ProfileEdit.StepsOf(content, field));
-        Assert.True(ProfileEdit.StepsOf(ProfileEdit.ChangeStep(content, field, 1, new RemoveText("!")), field)[1].Off); // a change does not switch it on
+        Assert.True(ProfileEdit.StepsOf(ProfileEdit.ChangeStep(content, field, Key(content, field, 1), new RemoveText("!"), out _), field)[1].Off); // a change does not switch it on
 
-        content = ProfileEdit.SortSteps(content, field, [1, 0]);
+        content = ProfileEdit.SortSteps(content, field, [Key(content, field, 1), Key(content, field, 0)]);
         Assert.IsType<RemoveText>(ProfileEdit.StepsOf(content, field)[0]);
-        content = ProfileEdit.RemoveStep(content, field, 0);
+        content = ProfileEdit.RemoveStep(content, field, Key(content, field, 0));
         Assert.IsType<ChangeCase>(Assert.Single(ProfileEdit.StepsOf(content, field)));
     }
 
     [Fact]
-    public void A_place_that_does_not_exist_is_refused()
+    public void A_step_that_is_gone_is_refused()
     {
-        Assert.Throws<NotFoundException>(() => ProfileEdit.RemoveStep(Empty, "price", 0));
-        Assert.Throws<NotFoundException>(() => ProfileEdit.SwitchStep(Empty, ProfileEdit.All, -1));
+        Assert.Throws<ConflictException>(() => ProfileEdit.RemoveStep(Empty, "price", "nobody"));
+        Assert.Throws<ConflictException>(() => ProfileEdit.SwitchStep(Empty, ProfileEdit.All, null));
         Assert.Throws<NotFoundException>(() => ProfileEdit.SwitchHere(Empty, "price", "nobody"));
         var one = ProfileEdit.AddStep(Empty, "price", new FirstNumber(), out _);
-        Assert.Throws<ConflictException>(() => ProfileEdit.SortSteps(one, "price", [0, 0]));
+        Assert.Throws<ConflictException>(() => ProfileEdit.SortSteps(one, "price", []));
     }
 
     [Fact]
@@ -67,7 +71,32 @@ public sealed class ProfileEditTests
         content = ProfileEdit.SwitchHere(content, "name", id);
         Assert.Equal([id], ProfileEdit.Of(content, "name").WithoutShared);
         Assert.Empty(ProfileEdit.Of(ProfileEdit.SwitchHere(content, "name", id), "name").WithoutShared);
-        Assert.Empty(ProfileEdit.Of(ProfileEdit.RemoveStep(content, ProfileEdit.All, 0), "name").WithoutShared);
+        Assert.Empty(ProfileEdit.Of(ProfileEdit.RemoveStep(content, ProfileEdit.All, Key(content, ProfileEdit.All, 0)), "name").WithoutShared);
+    }
+
+    [Fact]
+    public void Other_columns_bring_a_new_proposal_only_where_nobody_has_decided()
+    {
+        var content = Empty with { Profile = new Profile { Fields = [new("sku", "Nr"), new("name", "Text"), new("brand", null) { Steps = [new FixedValue("Falkner")] }] } };
+        content = ProfileEdit.SetColumn(ProfileEdit.SetColumn(content, "price", "Preis", []), "note", null, []);
+        FieldMapping[] proposed = [new("sku", "Artikel"), new("name", "Name"), new("brand", "Marke"), new("price", "Netto"), new("note", "Notiz"), new("ean", "EAN")];
+
+        var after = ProfileEdit.Propose(content, ["Artikel", "Text", "Name", "Marke", "Netto", "Notiz", "EAN"], proposed).Profile;
+        Assert.Equal("Artikel", ProfileEdit.ColumnOf(after, "sku")); // its column is gone
+        Assert.Equal("Text", ProfileEdit.ColumnOf(after, "name")); // is still there
+        Assert.IsType<FixedValue>(Assert.Single(after.Fields, field => field.FieldId == "brand").Steps[0]);
+        Assert.Equal("Preis", ProfileEdit.ColumnOf(after, "price")); // chosen by a person, and the workbench says that it is missing
+        Assert.Null(ProfileEdit.ColumnOf(after, "note")); // emptied by a person
+        Assert.Equal("EAN", ProfileEdit.ColumnOf(after, "ean"));
+    }
+
+    [Fact]
+    public void Another_name_reaches_the_supplier_field_unless_somebody_has_filled_it_in()
+    {
+        var content = Empty with { Profile = new Profile { Fields = [new("supplier", null) { Steps = [new FixedValue("Pellin")] }] } };
+        Assert.Equal([new FixedValue("Tannhof")], ProfileEdit.StepsOf(ProfileEdit.Rename(content, "Pellin", "Tannhof"), "supplier"));
+        var own = ProfileEdit.AddStep(content, "supplier", new FixedValue("Pellin"), out _);
+        Assert.Equal([new FixedValue("Pellin")], ProfileEdit.StepsOf(ProfileEdit.Rename(own, "Pellin", "Tannhof"), "supplier"));
     }
 
     [Fact]

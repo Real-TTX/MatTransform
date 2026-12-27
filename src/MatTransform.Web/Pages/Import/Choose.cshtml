@@ -12,12 +12,24 @@
   <span class="tf-file__text"><a href="/deliveries/@Model.Choice.Id">@Model.Choice.FileName</a><span>@EngineText.Of(PageTexts.Language, Model.Choice.Kind), @T.Size(Model.Choice.Rows, Model.Choice.Columns)</span></span>
   <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" data-confirm-title="@T["Choose.Discard"]" data-confirm="@T["Delivery.Delete.Then"]" data-confirm-ok="@T["Choose.Discard.Ok"]" data-confirm-danger>@UiHtml.Icon("upload")<span>@T["Choose.OtherFile"]</span></button>
 </form>
-@if (Model.MayEdit)
+@if (Model.MayEdit && Model.Choice.Targets.Count == 0)
+{
+  <div class="mat-empty mat-empty--framed">
+    <span class="mat-empty__icon">@UiHtml.Icon("table")</span>
+    <div class="mat-empty__title">@T["Choose.NoTarget"]</div>
+    <a class="mat-btn mat-btn--primary" href="/targets">@T["Choose.ToTargets"]</a>
+  </div>
+}
+else if (Model.MayEdit)
 {
   <form class="mat-form" method="post" action="@Model.Here" novalidate asp-antiforgery="true">
     <div class="mat-card">
       <div class="mat-card__body mat-form__grid">
         <mat-field name="Name" label="@T["Choose.Supplier"]" value="@Model.Name" required msg-required="@T["Rule.SupplierMissing"]" maxlength="@Limits.Name" autocomplete="off" autofocus="@(Model.FocusOn("Name") == "Name")" full />
+        @if (Model.Taken is { } other)
+        {
+          <a class="mat-btn mat-btn--secondary mat-btn--sm" id="taken" href="/workbench/@other">@T["Choose.Taken"]</a>
+        }
         @if (Model.Choice.Targets.Count > 1)
         {
           <mat-field name="Target" kind="select" label="@T["Choose.Target"]" value="@Model.Target" options="@Model.Choice.Targets.Select(target => new Choice(target.Key, target.Name))" full />

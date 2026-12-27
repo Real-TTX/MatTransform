@@ -1,5 +1,6 @@
 using System.Net;
 using MatTransform.Core.Rules;
+using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
 using Microsoft.AspNetCore.Html;
@@ -7,7 +8,9 @@ using Microsoft.AspNetCore.Html;
 namespace MatTransform.Web.Infrastructure;
 
 /// <summary>A step in a chain with the value behind it.</summary>
-public sealed record ChainLink(Step Step, Outcome? After);
+/// <param name="Key">Names the step, see <see cref="StepKeys"/>.</param>
+/// <param name="Line">What it does, in words.</param>
+public sealed record ChainLink(string Key, Step Step, string Line, Outcome? After);
 
 /// <summary>A value and what each step makes of it, with the buttons to change the steps.</summary>
 /// <param name="Start">The value in front of the first step; nothing without one.</param>
@@ -19,10 +22,10 @@ public sealed record Chain(Outcome? Start, IReadOnlyList<ChainLink> Links, strin
 public sealed record StepChoice(IReadOnlyList<StepOffer> Offers, string Here, string Form);
 
 /// <summary>The dialog with the settings of a step.</summary>
-/// <param name="At">Its place in the chain; nothing for a new one.</param>
+/// <param name="At">Its key in the chain; nothing for a new one.</param>
 /// <param name="Tried">What it makes of some values.</param>
 /// <param name="Problem">Why it cannot be tried yet.</param>
-public sealed record StepForm(StepOffer Offer, StepInput Input, int? At, IReadOnlyList<TriedValue> Tried, string? Problem, string Here, string Form)
+public sealed record StepForm(StepOffer Offer, StepInput Input, string? At, IReadOnlyList<TriedValue> Tried, string? Problem, string Here, string Form)
 {
     /// <summary>The columns of the file, for the steps that need another one.</summary>
     public IReadOnlyList<Choice> Columns { get; init; } = [];
@@ -30,8 +33,8 @@ public sealed record StepForm(StepOffer Offer, StepInput Input, int? At, IReadOn
     /// <summary>The saved rules by their key.</summary>
     public IReadOnlyList<Choice> Rules { get; init; } = [];
 
-    /// <summary>The state in which <see cref="At"/> names the step. In another one it could be the step beside it.</summary>
-    public int? Revision { get; init; }
+    /// <summary>Why it was not stored.</summary>
+    public string? Note { get; init; }
 }
 
 /// <summary>How steps and values look.</summary>
@@ -65,10 +68,12 @@ public static class StepLook
     };
 
     /// <summary>A value, or in red why there is none. A hint stands below its value.</summary>
-    public static IHtmlContent Of(Outcome outcome, bool quoted = false)
+    /// <param name="type">The type of the field it is in; nothing for a cell of the file.</param>
+    /// <param name="inShort">Only a word or two about what is wrong: the same stands in many rows.</param>
+    public static IHtmlContent Of(Outcome outcome, bool quoted = false, FieldType? type = null, bool inShort = false)
     {
         var (language, value) = (PageTexts.Language, outcome.Value);
-        var problem = outcome.Problem is { } found ? WebUtility.HtmlEncode(EngineText.Of(language, found)) : null;
+        var problem = outcome.Problem is { } found ? WebUtility.HtmlEncode(inShort ? EngineText.InShort(language, found.Code) : EngineText.Of(language, found)) : null;
         if (outcome.Problem is { Blocks: true })
         {
             return new HtmlString($"<span class=\"tf-bad\">{problem}</span>");
@@ -78,7 +83,7 @@ public static class StepLook
         {
             ValueKind.Empty => $"<span class=\"tf-empty\">{WebUtility.HtmlEncode(EngineText.Of(language, value))}</span>",
             ValueKind.Text => $"<span class=\"tf-value\">{(quoted ? TextCatalog.Get(language, "Value.Text", Marked(value.AsText())) : Marked(value.AsText()))}</span>",
-            _ => WebUtility.HtmlEncode(EngineText.Of(language, value)),
+            _ => WebUtility.HtmlEncode(EngineText.Of(language, value, type)),
         };
         return new HtmlString(problem is null ? text : $"{text} <small class=\"tf-warn\">{problem}</small>");
     }

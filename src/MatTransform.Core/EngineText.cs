@@ -1,6 +1,7 @@
 using System.Globalization;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
+using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
 
@@ -70,17 +71,28 @@ public static class EngineText
         string Get(string key, params object?[] values) => TextCatalog.Get(language, key, values);
     }
 
-    /// <summary>A value on its way: a text in quotes, a number the way the person writes it.</summary>
+    /// <summary>The same in a word or two, for the many rows it happens in.</summary>
+    public static string InShort(string language, ProblemCode code) => TextCatalog.Get(language, $"ProblemCode.{code}.Short");
+
+    /// <summary>A value of a file: a text in quotes. A number may be one for an article, so its digits stand in no groups.</summary>
     public static string Of(string language, Value value) => value.Kind switch
     {
         ValueKind.Empty => TextCatalog.Get(language, "Value.Empty"),
-        ValueKind.Number => Grouped(language, value.Number),
+        ValueKind.Number => Number(language, value.Number)!,
         ValueKind.Date => Of(language, value.Date),
         ValueKind.YesNo => Of(language, value.YesNo),
         _ => TextCatalog.Get(language, "Value.Text", Short(value.AsText())),
     };
 
-    /// <summary>A value of a file as an example, without quotes. A number may be one for an article, so its digits stand in no groups.</summary>
+    /// <summary>A value in a field: an amount stands in groups, and a price has at least its two places.</summary>
+    public static string Of(string language, Value value, FieldType? type) => (value.Kind, type) switch
+    {
+        (ValueKind.Number, FieldType.Money) => value.Number.ToString("#,##0.00" + Places[3..], CultureInfo.GetCultureInfo(language)),
+        (ValueKind.Number, FieldType.Number or FieldType.WholeNumber) => Grouped(language, value.Number),
+        _ => Of(language, value),
+    };
+
+    /// <summary>A value of a file as an example, without quotes.</summary>
     public static string Of(string language, FoundSample sample)
     {
         ArgumentNullException.ThrowIfNull(sample);
@@ -104,8 +116,8 @@ public static class EngineText
 
     private static string Short(string text) => CleanText.Cut(text, LongestValue);
 
-    /// <summary>What the engine has calculated comes with a point; what stands in the file stays as it stands there.</summary>
-    private static string Found(string language, Problem problem) =>
+    /// <summary>The value a problem is about. What the engine has calculated comes with a point; what stands in the file stays as it stands there.</summary>
+    public static string Found(string language, Problem problem) =>
         problem.Code is ProblemCode.NotWhole or ProblemCode.NumberTooBig or ProblemCode.Rounded or ProblemCode.RoundsToZero or ProblemCode.BelowMinimum or ProblemCode.AboveMaximum
         && decimal.TryParse(problem.Found, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
             ? Grouped(language, number)

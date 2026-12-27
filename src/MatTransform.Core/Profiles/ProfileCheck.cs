@@ -20,6 +20,7 @@ public static class ProfileCheck
         var after = content with
         {
             Outputs = [.. There(content.Outputs).Distinct()],
+            Touched = [.. There(content.Touched).Distinct()],
             Profile = profile with
             {
                 Reading = profile.Reading is { HeaderRow: < 0 } reading ? reading with { HeaderRow = null } : profile.Reading ?? ReadOptions.Automatic,

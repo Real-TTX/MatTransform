@@ -1,9 +1,39 @@
 @using MatTransform.Core.Bench
 @model BenchView
-@foreach (var finding in Model.Field!.Findings)
+@{
+  var part = Model.Field!;
+}
+@foreach (var one in part.Findings)
 {
+  var finding = one.Finding;
   <div class="mat-alert @(finding.Blocks ? "mat-alert--danger" : "mat-alert--warning") @(Model.IsCounting ? "is-old" : "")">
     @UiHtml.Icon(finding.Blocks ? "x-circle" : "alert")
-    <div class="mat-alert__body"><strong class="mat-alert__title">@BenchText.Finding(finding)</strong><p>@BenchText.Advice(finding)</p></div>
+    <div class="mat-alert__body">
+      <strong class="mat-alert__title">@BenchText.Finding(finding)</strong>
+      @if (BenchText.Advice(one) is { } text)
+      {
+        <p>@text</p>
+      }
+      @if (one.Advice.Count > 0)
+      {
+        <div class="mat-alert__actions">
+          @foreach (var advice in one.Advice)
+          {
+            @switch (advice.Place)
+            {
+              case AdvicePlace.Step:
+                <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" form="bench" name="advice" value="@advice.Id" formnovalidate formaction="/workbench/@Model.Draft.Id/fields/@part.Mark.Key?handler=Advise" data-fetch data-opens>@UiHtml.Icon(StepLook.IconOf(advice.Step!))<span>@BenchText.Button(advice, Model.Rules)</span></button>
+                break;
+              case AdvicePlace.Reading:
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/workbench/@Model.Draft.Id/reading" data-fetch>@T["Bench.OnlyReading"]</a>
+                break;
+              default:
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/targets/@Model.Draft.TargetId/fields/@part.Mark.Key">@T["Bench.ToTargetField"]</a>
+                break;
+            }
+          }
+        </div>
+      }
+    </div>
   </div>
 }

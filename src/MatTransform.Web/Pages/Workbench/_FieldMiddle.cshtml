@@ -6,30 +6,50 @@
   var part = view.Field!;
   var (field, place) = (part.Mark.Row.Field, view.Place);
   var titled = part.Title is not null;
-  var used = view.Marks.Select(mark => mark.Column).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-  var free = part.Mark.IsFilled ? [] : view.Columns.Where(column => !used.Contains(column.Name)).ToList();
+  var free = view.Free;
 }
-@if (free.Count > 0)
+@if (!part.Mark.IsFilled)
 {
   @* nothing to look at yet: the columns that no field uses are what comes next *@
-  <div class="tf-pane__head"><h2 id="values-title">@T["Bench.Free"]</h2><span class="mat-muted">@T.Count(free.Count, "Deliveries.Columns")</span></div>
+  <div class="tf-pane__head"><h2 id="values-title">@T["Bench.Free", field.Name]</h2><span class="mat-muted">@T["Bench.Free.Count", free.Count]</span></div>
+  if (free.Count == 0)
+  {
+    <div class="mat-empty">
+      <span class="mat-empty__icon">@UiHtml.Icon("columns")</span>
+      <div class="mat-empty__title">@T["Bench.Free.None"]</div>
+    </div>
+    return;
+  }
+  if (free.Count >= BenchText.ManyColumns)
+  {
+    <div class="tf-free__search"><input class="mat-input" type="search" id="free-search" data-item-filter="free" placeholder="@T["Bench.Free.Search"]" aria-label="@T["Bench.Free.Search"]" autocomplete="off" /></div>
+  }
   <form class="tf-free" method="post" action="@Model.Here?handler=Column" asp-antiforgery="true" data-scroll="free">
     <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
-    @foreach (var (at, one) in free.Index())
-    {
-      <button type="submit" id="free-@at" name="Source" value="@one.Name" data-fetch><strong>@T.Column(one.Name)</strong><span>@string.Join(" · ", one.Samples.Select(sample => EngineText.Of(PageTexts.Language, sample)))</span></button>
-    }
+    <ul class="mat-itemlist" id="free" data-itemlist>
+      @foreach (var (at, one) in free.Index())
+      {
+        var samples = string.Join(" · ", one.Samples.Select(sample => EngineText.Of(PageTexts.Language, sample)));
+        <li class="mat-item"><button type="submit" id="free-@at" name="Source" value="@one.Name" data-fetch><strong>@T.Column(one.Name)</strong><span class="@(samples.Length == 0 ? "tf-empty" : "")">@(samples.Length == 0 ? T["Value.Empty"] : samples)</span><b>@T["Steps.Take"]</b></button></li>
+      }
+      <li class="mat-itemlist__empty" hidden>@T["Bench.Free.NotFound"]</li>
+    </ul>
   </form>
   return;
 }
 <div class="tf-pane__head"><h2 id="values-title">@T["Bench.Spellings"]</h2></div>
-@if (part.Findings.Count > 0)
+@if (part.Findings.Count > 0 && !view.IsReadWrong)
 {
   <div class="tf-stacked"><partial name="_Findings" model="view" /></div> @* one below the other, this comes before the rows *@
 }
-@if (part.Mark.Column is null || part.Mark.IsColumnGone)
+@if (part.Mark.IsColumnGone)
 {
-  <p class="tf-none">@(part.Mark.IsColumnGone ? BenchText.Source(part.Mark) : T["Bench.NoColumn"])</p>
+  <p class="tf-none">@BenchText.Source(part.Mark)</p>
+  return;
+}
+@if (part.Mark.Column is null)
+{
+  <p class="tf-none">@T["Bench.NoColumn"]</p>
 }
 else if (part.Chips.Count > 0)
 {
@@ -64,7 +84,7 @@ else if (part.Chips.Count > 0)
             <th scope="row" class="tf-grid__row"><a id="row-@row.Number" href="@Model.AddressOf(place with { Row = row.Number })" data-fetch tabindex="@(picked ? 0 : -1)" aria-label="@T["Bench.ShowRow", row.Number]" aria-current="@(picked ? "true" : null)">@row.Number</a></th>
             @if (titled) { <td data-label="@T.Column(part.Title!)">@BenchText.Of(row.Title)</td> }
             <td data-label="@T["Steps.Before"]">@BenchText.Of(row.Before)</td>
-            <td data-label="@field.Name" class="is-focus">@BenchText.Final(row.After, field.Type)</td>
+            <td data-label="@field.Name" class="is-focus">@StepLook.Of(row.After, type: field.Type, inShort: true)</td>
           </tr>
         }
       </tbody>

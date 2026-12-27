@@ -1,8 +1,8 @@
-using System.Globalization;
 using System.Net;
 using MatTransform.Core.Bench;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
@@ -15,7 +15,11 @@ namespace MatTransform.Web.Pages.Workbench;
 /// <summary>The words of the workbench.</summary>
 public static class BenchText
 {
+    /// <summary>From here on nobody finds a column without searching.</summary>
+    public const int ManyColumns = 15;
+
     private const int ShortValue = 60;
+    private const int NamedColumns = 4;
 
     private static string Language => PageTexts.Language;
 
@@ -55,20 +59,50 @@ public static class BenchText
         return mark.Status is FieldStatus.Error or FieldStatus.Hint ? $"{mark.Row.Field.Name} – {Status(mark.Status).Text}" : mark.Row.Field.Name;
     }
 
-    /// <summary>Like "38 rows: "on request" is not a number".</summary>
+    /// <summary>Like "38 rows: not a number, “on request” for example".</summary>
     public static string Finding(CountedFinding finding)
     {
         ArgumentNullException.ThrowIfNull(finding);
-        var problem = EngineText.Of(Language, new Problem(finding.Code, finding.Values.Count == 0 ? null : finding.Values[0].Text, finding.Limit));
-        var others = string.Join(", ", finding.Values.Skip(1).Take(3).Select(value => PageTexts.Get("Value.Text", CleanText.Cut(value.Text, ShortValue))));
-        var more = finding.HasMore || finding.Values.Count > 4 ? " …" : "";
-        return PageTexts.Get(others.Length == 0 ? "Bench.Finding" : "Bench.Finding.Also", PageTexts.CountOf(finding.Rows, "Deliveries.Rows"), problem, others + more);
+        if (finding is { Limit: not null, Values.Count: > 0 })
+        {
+            return PageTexts.Get("Bench.Finding", PageTexts.CountOf(finding.Rows, "Deliveries.Rows"), EngineText.Of(Language, new Problem(finding.Code, finding.Values[0].Text, finding.Limit)));
+        }
+
+        var text = finding.Code == ProblemCode.Rounded ? PageTexts.Get("Bench.Rounded") : EngineText.InShort(Language, finding.Code);
+        var example = finding.Values.Count == 0 || finding.Code == ProblemCode.ValuesInside ? "" : EngineText.Found(Language, new Problem(finding.Code, finding.Values[0].Text, finding.Limit));
+        return PageTexts.Get(example.Length == 0 ? "Bench.Finding" : "Bench.Finding.Example", PageTexts.CountOf(finding.Rows, "Deliveries.Rows"), text, CleanText.Cut(example, ShortValue));
     }
 
-    public static string Advice(CountedFinding finding)
+    /// <summary>What to do about it. Nothing when a button says it.</summary>
+    public static string? Advice(AdvisedFinding one)
     {
-        ArgumentNullException.ThrowIfNull(finding);
-        return EngineText.Advice(Language, new Problem(finding.Code, null, finding.Limit));
+        ArgumentNullException.ThrowIfNull(one);
+        return one.IsHeading ? PageTexts.Get("Bench.Headings")
+            : one.Advice.Any(advice => advice.Place == AdvicePlace.Step) ? null
+            : EngineText.Advice(Language, new Problem(one.Finding.Code, null, one.Finding.Limit));
+    }
+
+    /// <summary>What the button does. A step that still has to be filled in has only its name.</summary>
+    public static string Button(Advice advice, IReadOnlyDictionary<string, RuleName> rules)
+    {
+        ArgumentNullException.ThrowIfNull(advice);
+        var step = advice.Step!;
+        return step is WhenEmpty or Translate ? StepCatalog.Of(step).Name(Language) : Line(step, rules, null);
+    }
+
+    /// <summary>A field that the target does not have any more.</summary>
+    public static string Gone(GoneField gone)
+    {
+        ArgumentNullException.ThrowIfNull(gone);
+        return gone.Name.Length == 0 ? PageTexts.Get("Bench.FieldGone.Unnamed") : PageTexts.Get("Bench.FieldGone", gone.Name);
+    }
+
+    /// <summary>The columns with values that no field uses: maybe one of them was forgotten.</summary>
+    public static string? FreeNames(BenchView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var free = view.Free.Where(column => column.Samples.Count > 0).Select(column => PageTexts.ColumnOf(column.Name)).ToList();
+        return free.Count == 0 ? null : PageTexts.Get("Bench.End.Free", string.Join(", ", free.Take(NamedColumns)) + (free.Count > NamedColumns ? " …" : ""));
     }
 
     /// <summary>The name of a spelling: the value itself, how many digits there are, or an example.</summary>
@@ -87,14 +121,11 @@ public static class BenchText
     }
 
     /// <summary>A value from the file, not longer than a line.</summary>
-    public static IHtmlContent Of(Value value) => StepLook.Of(new Outcome(value.Kind == ValueKind.Text ? Value.Of(CleanText.Cut(NestedJson.Line(value.AsText()), ShortValue)) : value));
-
-    /// <summary>What goes out in the field: a price always has two places.</summary>
-    public static IHtmlContent Final(Outcome outcome, FieldType type) =>
-        type == FieldType.Money && outcome is { Value.Kind: ValueKind.Number, Problem: null } ? Plain(outcome.Value.Number.ToString("N2", CultureInfo.CurrentCulture)) : StepLook.Of(outcome);
+    public static IHtmlContent Of(Value value) => StepLook.Of(new Outcome(value.Kind is ValueKind.Text or ValueKind.Error ? Value.Of(CleanText.Cut(NestedJson.Line(value.AsText()), ShortValue)) : value));
 
     /// <summary>A step as it stands in the chain. A saved rule is called by its name.</summary>
-    public static string Line(Step step, IReadOnlyDictionary<string, RuleName> rules)
+    /// <param name="type">The type of the field; nothing for a step that all fields share.</param>
+    public static string Line(Step step, IReadOnlyDictionary<string, RuleName> rules, FieldType? type)
     {
         ArgumentNullException.ThrowIfNull(rules);
         return step switch
@@ -102,7 +133,7 @@ public static class BenchText
             SavedSteps saved when rules.TryGetValue(saved.Name, out var rule) => rule.Name,
             AppendColumn append => PageTexts.Get("Step.AppendColumn.Line", PageTexts.ColumnOf(append.Column)),
             WhenEmptyColumn other => PageTexts.Get("Step.WhenEmptyColumn.Line", PageTexts.ColumnOf(other.Column)),
-            _ => EngineText.Line(Language, step),
+            _ => EngineText.Line(Language, TypedValue.Show(step, type, Language)),
         };
     }
 

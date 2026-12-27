@@ -37,6 +37,8 @@
   "Fields.Delete.Unused": { "de": "Keine Ausgabe benutzt das Feld.", "en": "No output uses this field." },
   "Fields.Delete.Then": { "de": "{0} Ausgaben benutzen das Feld. Es fehlt dann dort.", "en": "{0} outputs use this field. It will be missing there." },
   "Fields.Delete.Then.One": { "de": "Eine Ausgabe benutzt das Feld. Es fehlt dann dort.", "en": "One output uses this field. It will be missing there." },
+  "Fields.Delete.Profiles": { "de": "Die Profile {0} verlieren, was dafür eingestellt ist.", "en": "The profiles {0} lose what is set for it." },
+  "Fields.Delete.Profiles.One": { "de": "Das Profil {0} verliert, was dafür eingestellt ist.", "en": "The profile {0} loses what is set for it." },
   "Words.Sub": { "de": "Heißt eine Spalte so, ordnet MatTransform sie von selbst zu. Oben gewinnt.", "en": "A column with this name is matched automatically. The upper one wins." },
   "Words.New": { "de": "Neues Wort", "en": "New word" },
   "Words.SameName": { "de": "Heißt genau wie das Feld", "en": "Has the same name as the field" },

@@ -14,8 +14,9 @@ namespace MatTransform.Core.Rules;
 /// <param name="After">What comes out.</param>
 public sealed record ProbedValue(string Before, IReadOnlyList<Outcome?> Steps, Outcome After);
 
-/// <summary>What one step makes of a value on its way.</summary>
-public sealed record TriedValue(Outcome Before, Outcome After);
+/// <summary>What a step makes of a value on its way.</summary>
+/// <param name="Type">The type of the field it goes into, or for a rule the one it is made for.</param>
+public sealed record TriedValue(Outcome Before, Outcome After, FieldType Type);
 
 /// <summary>Runs typed values through the engine, the same way as a file.</summary>
 public static class RuleProbe
@@ -64,7 +65,7 @@ public static class RuleProbe
     {
         ArgumentNullException.ThrowIfNull(steps);
         var (before, after) = (steps.Take(place).ToList(), steps.Take(place).Append(steps[place] with { Off = false }).ToList());
-        return [.. Run(before, stage, values).Zip(Run(after, stage, values), (one, two) => new TriedValue(one.After, two.After)).DistinctBy(tried => tried.Before).Take(MostTried)];
+        return [.. Run(before, stage, values).Zip(Run(after, stage, values), (one, two) => new TriedValue(one.After, two.After, TypeFor(after))).DistinctBy(tried => tried.Before).Take(MostTried)];
     }
 
     /// <summary>Whoever reads a number has a field for numbers in mind, and there the engine watches the sign in front of the cents.</summary>

@@ -6,6 +6,7 @@ using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
+using MatTransform.Core.Rules;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
 using MatTransform.Infrastructure.Deliveries;
@@ -36,14 +37,14 @@ public sealed class WorkbenchServiceTests(SampleApp app) : IClassFixture<SampleA
 
         var id = await StartAsync(service => service.BeginAsync(person, delivery.Id, "  Tannhof Werkzeuge ", choice.Targets[0].Key));
         var view = await ExactAsync(person, id, Price);
-        Assert.Equal(("Tannhof Werkzeuge", 3), (view.Draft.Name, view.Filled));
+        Assert.Equal(("Tannhof Werkzeuge", 4), (view.Draft.Name, view.Filled)); // three columns and the supplier
         Assert.Equal("Netto-EK", view.Field!.Mark.Column);
         Assert.Equal(DeliveryState.Drafting, (await app.DeliveryAsync(delivery.Id)).State);
         Assert.Null(await StartAsync(service => service.GetAsync(person, delivery.Id)));
         await Assert.ThrowsAsync<ConflictException>(() => StartAsync(service => service.BeginAsync(person, delivery.Id, "Another", choice.Targets[0].Key)));
 
         var line = (await app.DeliveriesAsync(service => service.GetAsync(person, delivery.Id))).Draft;
-        Assert.Equal((id, "Tannhof Werkzeuge", 3), (line!.Id, line.Supplier, line.Filled));
+        Assert.Equal((id, "Tannhof Werkzeuge", 4, view.Wrong), (line!.Id, line.Supplier, line.Filled, line.Wrong));
     }
 
     [DbFact]
@@ -67,7 +68,7 @@ public sealed class WorkbenchServiceTests(SampleApp app) : IClassFixture<SampleA
     {
         var (person, id) = await BeginAsync();
         var view = await ExactAsync(person, id, Price);
-        var finding = Assert.Single(view.Field!.Findings);
+        var finding = Assert.Single(view.Field!.Findings).Finding;
         Assert.Equal((ProblemCode.NotANumber, 2, true), (finding.Code, finding.Rows, finding.Blocks));
         Assert.Equal([7, 9], view.Field.Rows.Take(2).Select(row => row.Number - 1));
         Assert.Equal(FieldStatus.Error, view.Field.Mark.Status);
@@ -79,7 +80,7 @@ public sealed class WorkbenchServiceTests(SampleApp app) : IClassFixture<SampleA
         var before = view.Field.Rows.Select(row => row.Number).ToList();
         await ChangeAsync(person, id, view.Draft.Revision, content => ProfileEdit.AddStep(content, Price.Field!, new EmptyWhen("auf Anfrage"), out _));
         var after = await ExactAsync(person, id, Price);
-        Assert.DoesNotContain(after.Field!.Findings, one => one.Code == ProblemCode.NotANumber);
+        Assert.DoesNotContain(after.Field!.Findings, one => one.Finding.Code == ProblemCode.NotANumber);
         Assert.Equal(before, after.Field.Rows.Select(row => row.Number));
         Assert.Equal(view.Draft.Revision + 1, after.Draft.Revision);
     }
@@ -118,7 +119,8 @@ public sealed class WorkbenchServiceTests(SampleApp app) : IClassFixture<SampleA
         var start = (await ExactAsync(person, id, Price)).Draft.Revision;
         await ChangeAsync(person, id, start, content => ProfileEdit.AddStep(ProfileEdit.AddStep(content, Price.Field!, new RoundTo(2), out _), Price.Field!, new RoundTo(1), out _));
         var steps = ProfileEdit.StepsOf((await ExactAsync(person, id, Price)).Content, Price.Field!).Count;
-        var tries = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Record.ExceptionAsync(() => ChangeAsync(person, id, start + 1, content => ProfileEdit.RemoveStep(content, Price.Field!, 0)))));
+        var key = StepKeys.Of(ProfileEdit.StepsOf((await ExactAsync(person, id, Price)).Content, Price.Field!))[0];
+        var tries = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Record.ExceptionAsync(() => ChangeAsync(person, id, start + 1, content => ProfileEdit.RemoveStep(content, Price.Field!, key)))));
         Assert.Single(tries, one => one is null);
         Assert.All(tries.OfType<Exception>(), one => Assert.IsType<ConflictException>(one));
         var view = await ExactAsync(person, id, Price);

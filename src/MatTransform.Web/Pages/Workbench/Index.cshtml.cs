@@ -70,13 +70,13 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
     [BindProperty]
     public string? Offer { get; set; }
 
-    /// <summary>The place of the step that somebody changes.</summary>
+    /// <summary>The key of the step that somebody changes.</summary>
     [BindProperty]
-    public int? At { get; set; }
+    public string? At { get; set; }
 
-    /// <summary>The old places of the steps in their new order.</summary>
+    /// <summary>The keys of the steps in their new order.</summary>
     [BindProperty]
-    public List<int> Order { get; set; } = [];
+    public List<string> Order { get; set; } = [];
 
     public BenchView View { get; private set; } = null!;
 
@@ -86,6 +86,15 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
     public StepChoice? Catalog { get; private set; }
 
     public StepForm? Dialog { get; private set; }
+
+    /// <summary>The profile that has the name already which somebody has typed.</summary>
+    public long? Taken { get; private set; }
+
+    /// <summary>A change was sent twice, because the answer to the first one got lost: whether it was stored shows the page.</summary>
+    public bool WasLost { get; private set; }
+
+    /// <summary>The last change was not stored: whoever wanted to go on after it stays here.</summary>
+    public bool IsRefused => WasLost || Newer || !ModelState.IsValid;
 
     /// <summary>The id of the button that has the cursor once the dialog is closed.</summary>
     public string Cursor { get; private set; } = NewStep;
@@ -109,39 +118,51 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
         return await DrawnAsync();
     }
 
-    public Task<IActionResult> OnPostSupplierAsync() => DoAsync(() => bench.RenameAsync(Person, Draft, Revision, Name, Ct));
+    public async Task<IActionResult> OnPostSupplierAsync()
+    {
+        var page = await DoAsync(() => bench.RenameAsync(Person, Draft, Revision, Name, Ct));
+        Taken = ModelState.IsValid ? null : await bench.FindAsync(Person, Name, Ct) is { } other && other != Draft ? other : null;
+        return page;
+    }
 
     public Task<IActionResult> OnPostTargetAsync() => DoAsync(() => bench.MoveAsync(Person, Draft, Revision, Reading.Target ?? throw new NotFoundException(), Ct));
 
-    public Task<IActionResult> OnPostReadingAsync() => ChangeAsync((content, _) => ProfileEdit.Read(content, Reading.Over(content.Profile.Reading), Reading.Numbers, Reading.Dates));
+    public Task<IActionResult> OnPostReadingAsync() => ReadAsync(content => ProfileEdit.Read(content, Reading.Over(content.Profile.Reading), Reading.Numbers, Reading.Dates));
 
-    public Task<IActionResult> OnPostHeaderAsync() => ChangeAsync((content, _) => ProfileEdit.Read(content, content.Profile.Reading with { HeaderRow = Reading.HeaderRow }, content.Profile.Numbers, content.Profile.Dates));
+    /// <summary>The number of a row means nothing in another sheet.</summary>
+    public Task<IActionResult> OnPostHeaderAsync() => ReadAsync(content => (Reading.Seen ?? "") == ReadingInput.SeenOf(content.Profile.Reading)
+        ? ProfileEdit.Read(content, content.Profile.Reading with { HeaderRow = Reading.HeaderRow }, content.Profile.Numbers, content.Profile.Dates)
+        : throw new ConflictException());
 
     public Task<IActionResult> OnPostResetAsync() => DoAsync(() => bench.ResetReadingAsync(Person, Draft, Revision, Ct));
 
     public Task<IActionResult> OnPostColumnAsync()
     {
         Shape = null; // the spellings of the old column
-        return DoAsync(() => bench.SetColumnAsync(Person, Draft, Revision, Demanded(), string.IsNullOrEmpty(Source) ? null : Source, Ct));
+        return DoAsync(() => bench.SetColumnAsync(Person, Draft, Revision, Field ?? throw new NotFoundException(), string.IsNullOrEmpty(Source) ? null : Source, Ct));
     }
 
     public Task<IActionResult> OnPostReachAsync(bool all) => ChangeAsync((content, _) => ProfileEdit.Reach(content, all));
 
-    public Task<IActionResult> OnPostHereAsync(string shared) => ChangeAsync((content, _) => ProfileEdit.SwitchHere(content, Demanded(), shared));
+    public Task<IActionResult> OnPostHereAsync(string shared) => ChangeAsync((content, fields) => ProfileEdit.SwitchHere(content, Demanded(fields), shared));
 
-    public Task<IActionResult> OnPostSwitchAsync() => ChangeAsync((content, _) => ProfileEdit.SwitchStep(content, Demanded(), DemandedStep()));
+    /// <summary>The target has lost a field, and the person has read it.</summary>
+    public Task<IActionResult> OnPostForgetAsync(string gone) => ChangeAsync((content, fields) => fields.Find(gone) is null ? ProfileEdit.Forget(content, gone) : throw new NotFoundException());
 
-    public Task<IActionResult> OnPostSortAsync() => ChangeAsync((content, _) => ProfileEdit.SortSteps(content, Demanded(), Order));
+    public Task<IActionResult> OnPostSwitchAsync() => ChangeAsync((content, fields) => ProfileEdit.SwitchStep(content, Demanded(fields), At));
 
-    public Task<IActionResult> OnPostRemoveAsync()
+    public Task<IActionResult> OnPostSortAsync() => ChangeAsync((content, fields) => ProfileEdit.SortSteps(content, Demanded(fields), Order));
+
+    public Task<IActionResult> OnPostRemoveAsync() => ChangeAsync((content, fields) =>
     {
-        Cursor = $"step-{At}";
-        return ChangeAsync((content, _) => ProfileEdit.RemoveStep(content, Demanded(), DemandedStep()));
-    }
+        var steps = ProfileEdit.StepsOf(content, Demanded(fields));
+        Cursor = steps.Count < 2 ? NewStep : $"step-{Math.Min(StepKeys.Find(steps, At), steps.Count - 2)}"; // the next one, or the last one that is left
+        return ProfileEdit.RemoveStep(content, Field!, At);
+    });
 
     public async Task<IActionResult> OnPostCatalogAsync()
     {
-        var page = await ShowAsync();
+        var page = await ShowFieldAsync();
         Catalog = new StepChoice([.. StepCatalog.For(Stage, inFile: true).Where(offer => offer.Step is not SavedSteps || RuleChoices().Count > 0)], Here, FormId);
         return page;
     }
@@ -155,62 +176,88 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
             return await AddAsync(offer.Step);
         }
 
-        var page = await ShowAsync();
-        await AskAsync(offer, StepInput.Of(PageTexts.Language, offer.Step), null, View.Draft.Revision);
+        var page = await ShowFieldAsync();
+        await AskAsync(offer, StepInput.Of(PageTexts.Language, offer.Step), null);
         return page;
     }
 
     public async Task<IActionResult> OnPostOpenAsync()
     {
-        var page = await ShowAsync();
-        if (Revision != View.Draft.Revision)
+        var page = await ShowFieldAsync();
+        if (StepAt(At) is { } step)
         {
-            AddError(null, T("Page.Conflict")); // the step at this place may be another one by now
-            return page;
+            await AskAsync(StepCatalog.Of(step), FormOf(step), At);
+        }
+        else
+        {
+            AddError(null, T("Page.Conflict"));
         }
 
-        var step = ProfileEdit.StepsOf(View.Content, View.Place.Field!).ElementAtOrDefault(At ?? -1) ?? throw new NotFoundException();
-        Cursor = $"step-{At}";
-        await AskAsync(StepCatalog.Of(step), StepInput.Of(PageTexts.Language, TypedValue.Show(step, TypeOf(View), PageTexts.Language)), At, Revision);
         return page;
+    }
+
+    /// <summary>Opens the step that was proposed for an error, filled in as far as possible.</summary>
+    public async Task<IActionResult> OnPostAdviseAsync(string advice)
+    {
+        var page = await ShowFieldAsync();
+        if (View.Field?.Findings.SelectMany(finding => finding.Advice).FirstOrDefault(one => one.Id == advice) is { Step: { } step, At: var at })
+        {
+            await AskAsync(StepCatalog.Of(step), FormOf(step), at);
+        }
+
+        return page; // without the error there is nothing to do any more
     }
 
     /// <summary>What the step makes of values from the file, with the settings that are typed right now.</summary>
     public async Task<IActionResult> OnPostTryAsync()
     {
-        var page = await ShowAsync();
-        await AskAsync(Offered(), Typed(), At, Revision);
+        var page = await ShowFieldAsync();
+        await AskAsync(Offered(), Typed(), At);
         return page;
     }
 
+    /// <summary>What is refused stays open with everything that was typed.</summary>
     public async Task<IActionResult> OnPostPutAsync()
     {
-        if (At is null)
+        var typed = await StepAsync();
+        if (typed is not null && await TryAsync(() => bench.ChangeAsync(Person, Draft, Revision, (content, fields) => Put(content, fields, typed), Ct), keepTyped: true))
         {
-            if (await StepAsync() is { } added)
-            {
-                return await AddAsync(added);
-            }
-        }
-        else if (await StepAsync() is { } changed)
-        {
-            Cursor = $"step-{At}";
-            return await ChangeAsync((content, fields) => ProfileEdit.ChangeStep(content, Demanded(), DemandedStep(), TypedValue.Store(changed, TypeOf(fields), PageTexts.Language)));
+            ModelState.Clear();
+            return await ShowAsync();
         }
 
-        var page = await ShowAsync();
-        await AskAsync(Offered(), Typed(), At, Revision);
+        var page = await ShowFieldAsync();
+        if (Newer && IsAgain && StepKeys.Of([TypedValue.Store(typed!, TypeOf(View), PageTexts.Language)]).Intersect(StepKeys.Of(Steps)).Any())
+        {
+            WasLost = true; // it has been stored the first time
+            return page;
+        }
+
+        await AskAsync(Offered(), Typed(), At, Newer ? T("Page.Conflict") : string.Join(' ', ModelState[""]?.Errors.Select(error => error.ErrorMessage) ?? []));
         return page;
     }
 
     private RuleStage Stage => Field == ProfileEdit.All ? RuleStage.Shared : RuleStage.Field;
 
-    private Task<IActionResult> AddAsync(Step step) => ChangeAsync((content, fields) =>
+    private IReadOnlyList<Step> Steps => ProfileEdit.StepsOf(View.Content, View.Place.Field!);
+
+    /// <summary>The browser has sent the same change before and got no answer.</summary>
+    private bool IsAgain => Request.Headers.ContainsKey("X-Again");
+
+    private Task<IActionResult> AddAsync(Step step) => ChangeAsync((content, fields) => Put(content, fields, step));
+
+    /// <summary>Adds the step, or puts it in the place of the one that was open.</summary>
+    private ProfileContent Put(ProfileContent content, FieldList fields, Step step)
     {
-        var changed = ProfileEdit.AddStep(content, Demanded(), TypedValue.Store(step, TypeOf(fields), PageTexts.Language), out var at);
+        var stored = TypedValue.Store(step, TypeOf(fields), PageTexts.Language);
+        var changed = At is null ? ProfileEdit.AddStep(content, Demanded(fields), stored, out var at) : ProfileEdit.ChangeStep(content, Demanded(fields), At, stored, out at);
         Cursor = $"step-{at}";
         return changed;
-    });
+    }
+
+    private Step? StepAt(string? key) => StepKeys.Of(Steps).Index().Where(one => one.Item == key).Select(one => Steps[one.Index]).FirstOrDefault();
+
+    private StepInput FormOf(Step step) => StepInput.Of(PageTexts.Language, TypedValue.Show(step, TypeOf(View), PageTexts.Language));
 
     /// <summary>The step as it was typed; nothing when something is missing, and then the message stands at its field.</summary>
     private async Task<Step?> StepAsync()
@@ -226,14 +273,24 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
 
     private Task<IActionResult> ChangeAsync(Func<ProfileContent, FieldList, ProfileContent> change) => DoAsync(() => bench.ChangeAsync(Person, Draft, Revision, change, Ct));
 
+    private Task<IActionResult> ReadAsync(Func<ProfileContent, ProfileContent> change) => DoAsync(() => bench.ReadAsync(Person, Draft, Revision, change, Ct));
+
     private async Task<IActionResult> DoAsync(Func<Task> change)
     {
-        if (await TryAsync(change))
+        WasLost = !await TryAsync(change) && Overtaken && IsAgain;
+        if (WasLost || !Overtaken && ModelState.IsValid)
         {
             ModelState.Clear(); // the fields would prefer what was typed
         }
 
         return await ShowAsync();
+    }
+
+    /// <summary>The place with the field of the request, for a dialog above it.</summary>
+    private async Task<IActionResult> ShowFieldAsync()
+    {
+        var page = Place.Field is null ? throw new NotFoundException() : await ShowAsync();
+        return View.Place.Field == Field ? page : throw new NotFoundException();
     }
 
     private async Task<IActionResult> ShowAsync()
@@ -248,16 +305,25 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
         return Page();
     }
 
-    private async Task AskAsync(StepOffer offer, StepInput input, int? at, int revision)
+    /// <param name="at">The key of the step it is about; nothing for a new one.</param>
+    /// <param name="note">Why it was not stored.</param>
+    private async Task AskAsync(StepOffer offer, StepInput input, string? at, string? note = null)
     {
         var (tried, problem) = ((IReadOnlyList<TriedValue>)[], (string?)null);
+        if (at is not null && StepAt(at) is null)
+        {
+            (at, note) = (null, T("Bench.StepGone")); // somebody else has removed or changed it
+        }
+
+        Cursor = at is null ? NewStep : $"step-{StepKeys.Find(Steps, at)}";
         try
         {
             var step = input.Read(PageTexts.Language);
             tried = await bench.TryStepAsync(Person, Draft, View.Place.Field!, View.Place.Row, (content, fields) =>
             {
                 var stored = TypedValue.Store(step, TypeOf(fields), PageTexts.Language) with { Off = false };
-                return at is { } place ? (ProfileEdit.ChangeStep(content, View.Place.Field!, place, stored), place) : (ProfileEdit.AddStep(content, View.Place.Field!, stored, out var last), last);
+                var changed = at is null ? ProfileEdit.AddStep(content, View.Place.Field!, stored, out var place) : ProfileEdit.ChangeStep(content, View.Place.Field!, at, stored, out place);
+                return (changed, place);
             }, Ct);
         }
         catch (RuleException ex)
@@ -269,7 +335,7 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
         {
             Columns = [new Choice("", ""), .. View.Columns.Select(BenchText.Choice)],
             Rules = [new Choice("", ""), .. RuleChoices()],
-            Revision = revision,
+            Note = note,
         };
     }
 
@@ -279,11 +345,10 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
 
     private StepInput Typed() => Input with { From = From, To = To };
 
-    private string Demanded() => Field ?? throw new NotFoundException();
+    private string Demanded(FieldList fields) => Field == ProfileEdit.All || fields.Find(Field) is not null ? Field! : throw new NotFoundException();
 
-    private int DemandedStep() => At ?? throw new NotFoundException();
+    /// <summary>Nothing for the steps that all fields share.</summary>
+    private FieldType? TypeOf(FieldList fields) => fields.Find(Field)?.Field.Type;
 
-    private FieldType TypeOf(FieldList fields) => Field is { } key && fields.Find(key) is { } row ? row.Field.Type : FieldType.Text;
-
-    private static FieldType TypeOf(BenchView view) => view.Field?.Mark.Row.Field.Type ?? FieldType.Text;
+    private static FieldType? TypeOf(BenchView view) => view.Field?.Mark.Row.Field.Type;
 }

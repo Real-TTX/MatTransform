@@ -1,6 +1,7 @@
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Bench;
+using MatTransform.Core.Common;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
@@ -17,7 +18,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MatTransform.Infrastructure.Workbench;
 
 /// <summary>What the workbench can do. Every change is stored at once, and every answer shows the whole place anew.</summary>
-public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFiles files, Counter counter, BenchMemory memory)
+public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFiles files, Counter counter, BenchMemory memory, TimeProvider clock)
 {
     /// <summary>So long a page waits for the file or for exact numbers. Most lists are counted by then, and nobody sees a number that changes.</summary>
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
@@ -27,6 +28,9 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
 
     /// <summary>So long the question for the numbers is held. Then the page hears how far it is.</summary>
     private static readonly TimeSpan Long = TimeSpan.FromSeconds(2);
+
+    /// <summary>So long a change waits for the columns of a file that is read in another way. Without them nothing can be proposed.</summary>
+    private static readonly TimeSpan ForColumns = TimeSpan.FromSeconds(10);
 
     /// <exception cref="NotFoundException">There is no such draft.</exception>
     public async Task<BenchView> ViewAsync(Person actor, long id, BenchPlace place, CancellationToken cancel = default)
@@ -55,14 +59,21 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     public async Task SetColumnAsync(Person actor, long id, int revision, string field, string? column, CancellationToken cancel = default)
     {
         Check(actor);
-        var loaded = await drafts.LoadAsync(id, cancel);
-        var target = loaded.Run.Target.Fields.Find(field)?.Field ?? throw new NotFoundException();
-        var first = column is null || loaded.File is null ? [] : await FirstStepsAsync(loaded, target, column, cancel);
-        await drafts.ChangeAsync(actor, id, revision, draft =>
+        await drafts.ChangeAsync(actor, id, revision, async draft =>
         {
+            var loaded = await drafts.LoadAsync(draft, cancel);
+            var target = loaded.Run.Target.Fields.Find(field)?.Field ?? throw new NotFoundException();
+            var first = column is null || loaded.File is null ? [] : await FirstStepsAsync(loaded, target, column, cancel);
             draft.Content = ProfileEdit.SetColumn(draft.Content, field, column, first);
-            return Task.CompletedTask;
         }, cancel);
+    }
+
+    /// <summary>Reads the file in another way. Fields that nobody has touched get what is proposed for the columns that are there now.</summary>
+    /// <exception cref="ConflictException">Somebody else has changed something in the meantime.</exception>
+    public Task ReadAsync(Person actor, long id, int revision, Func<ProfileContent, ProfileContent> change, CancellationToken cancel = default)
+    {
+        Check(actor);
+        return drafts.ChangeAsync(actor, id, revision, draft => ReadAsync(draft, change(draft.Content), cancel), cancel);
     }
 
     /// <exception cref="RuleException">There is no name, or somebody else already makes a profile with it.</exception>
@@ -72,7 +83,8 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         var supplier = await SupplierAsync(db, name, id, cancel);
         await drafts.ChangeAsync(actor, id, revision, draft =>
         {
-            draft.Name = supplier;
+            draft.Content = ProfileEdit.Rename(draft.Content, draft.Name, supplier);
+            (draft.Name, draft.NameKey) = (supplier, NameKey.Of(supplier));
             return Task.CompletedTask;
         }, cancel);
     }
@@ -81,14 +93,23 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     public async Task MoveAsync(Person actor, long id, int revision, string target, CancellationToken cancel = default)
     {
         Check(actor);
+        var into = await db.Targets.Where(x => x.Key == target).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
         await drafts.ChangeAsync(actor, id, revision, async draft =>
         {
-            var next = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Key == target, cancel) ?? throw new NotFoundException();
+            var next = await db.Targets.AsNoTracking().SingleAsync(x => x.Id == into, cancel);
             var outputs = await db.Outputs.Where(x => x.TargetId == next.Id).OrderBy(x => x.Place).Select(x => x.Key).ToListAsync(cancel);
-            var found = await db.Deliveries.Where(x => x.Id == draft.DeliveryId).Select(x => x.Found).SingleOrDefaultAsync(cancel);
-            var proposed = FirstMapping.Of(found?.Columns ?? [], next.Fields, next.Words);
+            var found = await FoundAsync(await drafts.LoadAsync(draft, cancel), cancel);
+            var proposed = FirstMapping.Of(found?.Columns ?? [], next.Fields, next.Words, draft.Name);
             draft.Content = ProfileEdit.Move(draft.Content, (await FieldsAsync(draft.Content.Target, cancel)).ForEngine(), next.Key, next.Fields.ForEngine(), outputs, proposed);
-        }, cancel);
+        }, cancel, into);
+    }
+
+    /// <summary>The profile for a supplier, so that nobody makes a second one.</summary>
+    public async Task<long?> FindAsync(Person actor, string? supplier, CancellationToken cancel = default)
+    {
+        Check(actor);
+        var key = NameKey.Of(supplier?.Trim() ?? "");
+        return await db.Drafts.Where(x => x.NameKey == key).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel);
     }
 
     /// <summary>Reads the file once more as it was found.</summary>
@@ -98,7 +119,7 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         return drafts.ChangeAsync(actor, id, revision, async draft =>
         {
             var one = await db.Deliveries.Where(x => x.Id == draft.DeliveryId).Select(x => new { x.Kind, x.Found }).SingleOrDefaultAsync(cancel);
-            draft.Content = ProfileEdit.Read(draft.Content, ProfileStart.Reading(one?.Kind, one?.Found), null, null);
+            await ReadAsync(draft, ProfileEdit.Read(draft.Content, ProfileStart.Reading(one?.Kind, one?.Found), null, null), cancel);
         }, cancel);
     }
 
@@ -119,7 +140,7 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         var (content, at) = change(stored.Content, await FieldsAsync(stored.Content.Target, cancel));
         stored.Content = ProfileCheck.Normalise(content);
         var loaded = await drafts.LoadAsync(stored, cancel);
-        if (loaded.File is null || await TryRentAsync(loaded.File, content.Profile.Reading, Long, cancel) is not { } rented)
+        if (loaded.File is null || await TryOpenAsync(loaded.File, content.Profile.Reading, Long, cancel) is not { } rented)
         {
             return [];
         }
@@ -134,8 +155,8 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     internal static async Task<string> SupplierAsync(AppDbContext db, string? typed, long? except, CancellationToken cancel)
     {
         var name = Typed.Name(typed, "Rule.SupplierMissing", "Name");
-        var others = await db.Drafts.Where(x => x.Id != except).Select(x => x.Name).ToListAsync(cancel);
-        return others.Exists(other => Core.Common.NameKey.Same(other, name)) ? throw new RuleException("Rule.SupplierTaken", "Name") : name;
+        var key = NameKey.Of(name);
+        return await db.Drafts.AnyAsync(x => x.Id != except && x.NameKey == key, cancel) ? throw new RuleException("Rule.SupplierTaken", "Name") : name;
     }
 
     private async Task<BenchView> DrawAsync(Person actor, LoadedDraft loaded, BenchPlace place, TimeSpan forFile, TimeSpan forNumbers, CancellationToken cancel)
@@ -170,6 +191,11 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         var count = new BenchCount(job.Key, IsOpen: true, IsExact: job.Result is not null, job.Rows, job.Opened.Result, job.Result ?? counter.LastOf(loaded.Draft.Id));
         var source = new BenchSource(loaded.Draft, loaded.Run, rented.File, count);
         var view = BenchViews.Open(source, place, loaded.Run, new PersonMemory(memory, loaded.Draft.Id, actor.Id));
+        if (count.IsExact)
+        {
+            await RememberAsync(view, cancel);
+        }
+
         if (place.Station != BenchStation.Reading)
         {
             return view;
@@ -177,6 +203,14 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
 
         using var automatic = await AutomaticAsync(loaded, cancel);
         return view with { Reading = ReadingViews.Draw(rented.File, automatic?.File, loaded.Run.Input.Profile, count.Tally) };
+    }
+
+    /// <summary>The page of the delivery and the start page say how many errors are left, and they do not open the file for that.</summary>
+    private Task RememberAsync(BenchView view, CancellationToken cancel)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var (id, revision, wrong, old) = (view.Draft.Id, view.Draft.Revision, view.Wrong, now.AddMinutes(-1));
+        return db.Drafts.Where(x => x.Id == id && x.Revision == revision && (x.Wrong == null || x.Wrong != wrong || x.CountedAt < old)).ExecuteUpdateAsync(set => set.SetProperty(x => x.Wrong, wrong).SetProperty(x => x.CountedAt, now), cancel);
     }
 
     /// <summary>The settings of the file are wrong, or it cannot be read at all any more.</summary>
@@ -197,19 +231,35 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     /// <summary>What the file was when it arrived.</summary>
     private Task<FileKind?> KindAsync(LoadedDraft loaded, CancellationToken cancel) => db.Deliveries.Where(x => x.Id == loaded.File!.Delivery).Select(x => x.Kind).SingleOrDefaultAsync(cancel);
 
-    private async Task<RentedFile?> AutomaticAsync(LoadedDraft loaded, CancellationToken cancel)
+    private async Task<RentedFile?> AutomaticAsync(LoadedDraft loaded, CancellationToken cancel) =>
+        await TryOpenAsync(loaded.File! with { Kind = await KindAsync(loaded, cancel) ?? loaded.File.Kind }, ReadOptions.Automatic, Long, cancel);
+
+    private async Task ReadAsync(ProfileDraft draft, ProfileContent content, CancellationToken cancel)
     {
-        try
+        var before = draft.Content.Profile.Reading;
+        draft.Content = ProfileCheck.Normalise(content);
+        if (draft.Content.Profile.Reading == before)
         {
-            return await TryRentAsync(loaded.File! with { Kind = await KindAsync(loaded, cancel) ?? loaded.File.Kind }, ReadOptions.Automatic, Long, cancel);
+            return;
         }
-        catch (Exception ex) when (CountFailure.Of(ex) is not null && !cancel.IsCancellationRequested)
+
+        var loaded = await drafts.LoadAsync(draft, cancel);
+        if (await FoundAsync(loaded, cancel) is { } found)
         {
-            return null;
+            var target = loaded.Run.Target;
+            draft.Content = ProfileEdit.Propose(draft.Content, [.. found.Columns.Select(column => column.Name)], FirstMapping.Of(found.Columns, target.Fields, target.Words));
         }
     }
 
-    private async Task<RentedFile?> TryRentAsync(KnownFile file, ReadOptions options, TimeSpan patience, CancellationToken cancel)
+    /// <summary>The columns of the file as it is read now; nothing when it cannot be read.</summary>
+    private async Task<FoundList?> FoundAsync(LoadedDraft loaded, CancellationToken cancel)
+    {
+        using var rented = loaded.File is null ? null : await TryOpenAsync(loaded.File, loaded.Draft.Content.Profile.Reading, ForColumns, cancel);
+        return rented?.File.Look(FoundList.Of);
+    }
+
+    /// <returns>Nothing when the file takes too long, or cannot be read this way.</returns>
+    private async Task<RentedFile?> TryOpenAsync(KnownFile file, ReadOptions options, TimeSpan patience, CancellationToken cancel)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(patience);
@@ -221,11 +271,15 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         {
             return null; // it goes on being opened, and the next one finds it
         }
+        catch (Exception ex) when (CountFailure.Of(ex) is not null && !cancel.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     private async Task<IReadOnlyList<Step>> FirstStepsAsync(LoadedDraft loaded, TargetField field, string column, CancellationToken cancel)
     {
-        using var rented = await TryRentAsync(loaded.File!, loaded.Draft.Content.Profile.Reading, Long, cancel);
+        using var rented = await TryOpenAsync(loaded.File!, loaded.Draft.Content.Profile.Reading, Long, cancel);
         return rented is null ? [] : rented.File.Look(table => table.IndexOf(column) is var place and >= 0 ? FirstMapping.StepsFor(field, [.. table.Columns[place].SampleValues.Select(value => FoundSample.Of(value, table.Kind))]) : throw new NotFoundException());
     }
 

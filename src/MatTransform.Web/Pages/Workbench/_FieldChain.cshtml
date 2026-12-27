@@ -1,4 +1,5 @@
 @using MatTransform.Core.Bench
+@using MatTransform.Engine.Mapping
 @using MatTransform.Engine.Values
 @model IndexModel
 @{
@@ -11,34 +12,34 @@
 <div class="tf-steps">
   @if (part.Path is { } path)
   {
-    <ol class="mat-itemlist tf-chain" aria-label="@T["Steps.Title"]" data-itemlist data-reorder data-sort="@here?handler=Sort" data-alone>
+    <ol class="mat-itemlist tf-chain" aria-label="@T["Steps.Title"]" data-itemlist data-reorder data-sort="@here?handler=Sort">
       @if (path.Start is { } start)
       {
         <li class="tf-chain__start"><span class="tf-chain__icon">@UiHtml.Icon("table")</span><span class="tf-chain__text"><strong>@T.Column(part.Mark.Column!)</strong><span>@StepLook.Of(new Outcome(start), quoted: true)</span></span></li>
       }
       @foreach (var step in path.Shared)
       {
-        var line = BenchText.Line(step.Step, view.Rules);
+        var line = BenchText.Line(step.Step, view.Rules, null);
         var off = step.Step.Off || step.IsOffHere;
         <li class="tf-chain__shared @(off ? "is-off" : "")">
           <span class="tf-chain__icon">@UiHtml.Icon(StepLook.IconOf(step.Step))</span>
-          <span class="tf-chain__text"><strong>@line</strong><small class="tf-chain__reach">@reach</small>@if (off) { <span class="tf-empty">@T[step.Step.Off ? "Steps.IsOff" : "Bench.OffHere"]</span> } else if (step.After is { } after) { <span>@StepLook.Of(after, quoted: true)</span> }</span>
+          <span class="tf-chain__text"><strong>@line</strong><small class="tf-chain__reach">@reach</small>@if (off) { <span class="tf-empty">@T[step.Step.Off ? "Steps.IsOff" : "Bench.OffHere"]</span> } else if (step.After is { } after) { <span>@StepLook.Of(after, quoted: true, type: field.Type)</span> }</span>
           @if (!step.Step.Off)
           {
-            <span class="tf-chain__buttons"><button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="here-@step.Id" name="shared" value="@step.Id" formaction="@here?handler=Here" data-fetch aria-label="@T[step.IsOffHere ? "Bench.Here.On" : "Bench.Here.Off", line]" data-tip="@T[step.IsOffHere ? "Bench.Here.On" : "Bench.Here.Off", line]">@UiHtml.Icon(step.IsOffHere ? "eye-off" : "eye")</button></span>
+            <span class="tf-chain__buttons"><button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="here-@step.Key" name="shared" value="@step.Key" formaction="@here?handler=Here" data-fetch aria-label="@T[step.IsOffHere ? "Bench.Here.On" : "Bench.Here.Off", line]" data-tip="@T[step.IsOffHere ? "Bench.Here.On.Tip" : "Bench.Here.Off.Tip"]">@UiHtml.Icon(step.IsOffHere ? "eye-off" : "eye")</button></span>
           }
         </li>
       }
       @foreach (var (at, step) in path.Own.Index())
       {
-        <partial name="_Step" model="(at, step, here, BenchText.Line(step.Step, view.Rules))" />
+        <partial name="_Step" model="(at, step, here, BenchText.Line(step.Step, view.Rules, field.Type), (FieldType?)field.Type)" />
       }
       @if (part.Mark.IsFilled && part.Picked is { } picked)
       {
         var bad = path.Result.Problem is { Blocks: true };
-        <li class="tf-chain__end @(bad ? "is-bad" : path.Result.Problem is not null ? "is-hint" : "")"><span class="tf-chain__icon">@UiHtml.Icon(bad ? "x" : "check")</span><span class="tf-chain__text"><strong>@field.Name<small class="tf-chain__reach">@EngineText.Of(PageTexts.Language, field.Type)</small></strong><span>@BenchText.Final(path.Result, field.Type)</span>@if (bad) { <span class="mat-muted">@T["Bench.HeldBack"]</span> }</span></li>
+        <li class="tf-chain__end @(bad ? "is-bad" : path.Result.Problem is not null ? "is-hint" : "")"><span class="tf-chain__icon">@UiHtml.Icon(bad ? "x" : "check")</span><span class="tf-chain__text"><strong>@field.Name<small class="tf-chain__reach">@EngineText.Of(PageTexts.Language, field.Type)</small></strong><span>@StepLook.Of(path.Result, type: field.Type)</span>@if (bad) { <span class="mat-muted">@T["Bench.HeldBack"]</span> }</span></li>
       }
     </ol>
   }
-  <button type="submit" class="mat-btn mat-btn--secondary" id="step-new" formnovalidate formaction="@here?handler=Catalog" data-fetch data-alone>@UiHtml.Icon("plus")<span>@T["Steps.New"]</span></button>
+  <button type="submit" class="mat-btn mat-btn--secondary" id="step-new" formnovalidate formaction="@here?handler=Catalog" data-fetch data-opens>@UiHtml.Icon("plus")<span>@T["Steps.New"]</span></button>
 </div>

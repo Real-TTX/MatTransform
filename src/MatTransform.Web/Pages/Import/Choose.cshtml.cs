@@ -1,6 +1,7 @@
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Deliveries;
+using MatTransform.Infrastructure.Workbench;
 using MatTransform.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
@@ -8,7 +9,7 @@ namespace MatTransform.Web.Pages.Import;
 
 /// <summary>A list is read, and no profile knows it yet: who sends it, and where does it go?</summary>
 [Needs(Right.Deliver)]
-public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries) : PersonPage
+public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, WorkbenchService bench) : PersonPage
 {
     public ProfileChoice Choice { get; private set; } = null!;
 
@@ -17,6 +18,9 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries) 
 
     [BindProperty]
     public string? Target { get; set; }
+
+    /// <summary>The profile that has the name already.</summary>
+    public long? Taken { get; private set; }
 
     public string Here => $"/import/{Choice.Id}";
 
@@ -29,7 +33,7 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries) 
             return Redirect($"/deliveries/{id}");
         }
 
-        (Name, Target) = (Choice.Supplier, Choice.Targets[0].Key);
+        (Name, Target) = (Choice.Supplier, Choice.Targets.Count > 0 ? Choice.Targets[0].Key : null);
         return Page();
     }
 
@@ -41,6 +45,7 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries) 
             return Redirect($"/workbench/{draft}/fields");
         }
 
+        Taken = await bench.FindAsync(Person, Name, Ct);
         return await LoadAsync(id) ? Page() : Redirect($"/deliveries/{id}");
     }
 

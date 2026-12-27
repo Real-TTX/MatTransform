@@ -8,9 +8,9 @@ What happens to a price list between the upload and the page that shows its colu
    room on the disk, the request is refused before it is read.
 2. A `Delivery` in the state `Reading` and a job `read` are written in one transaction. The file lies at `/data/files/{number / 1000}/{number}/original`; the name somebody has given it is only shown.
 3. `ReadHandler` opens the file once from start to end, always with `ReadOptions.Automatic`, and writes down the kind, the number of rows, and the first 1,000 columns with three samples each (`FoundList`).
-   A sample keeps its kind, and each person sees numbers and dates in their own way. Of a value with values inside, as in JSON, only the sample is made readable; the value itself stays as it is.
+   A sample keeps its kind, and each person sees numbers and dates in their own way. Values inside a value of JSON or XML have columns of their own ("price / net", see `ENGINE.md`).
    `FoundList.List` is the sheet or the path of the list in JSON and XML. It belongs into `Profile.Reading.List`, otherwise the next file of the same supplier may be read at another place.
-4. Whoever has imported one file goes on to `/import/{id}`, gives the supplier a name and gets a draft of a profile (`ProfileStart`). The delivery is `Drafting` from then on, and deleting it deletes the draft too.
+4. Whoever has imported one file goes on to `/import/{id}`, gives the supplier a name and gets a draft of a profile (`ProfileStart`). A supplier has one profile: the name is unique without regard to case (`NameKey`). The delivery is `Drafting` from then on, and deleting it deletes the draft too.
    The workbench opens the file through `OpenFiles` and keeps up to 5,000 rows of it in memory (`KeptRows`); `Counter` goes through all rows once per change and stops as soon as there is a newer one.
 5. What cannot be read becomes `Unreadable` with a `FileTrouble`, which has a heading and a way out. What went wrong for another reason becomes `Failed` and can be tried again.
 

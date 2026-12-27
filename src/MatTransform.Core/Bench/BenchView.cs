@@ -22,6 +22,23 @@ public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDict
     /// <summary>How many fields have a column or a value of their own.</summary>
     public int Filled => Marks.Count(mark => mark.IsFilled);
 
+    /// <summary>Fields of the profile that the target does not have any more.</summary>
+    public IReadOnlyList<GoneField> Gone { get; init; } = [];
+
+    /// <summary>The columns that no field uses, the empty ones at the end.</summary>
+    public IReadOnlyList<BenchColumn> Free
+    {
+        get
+        {
+            var steps = Content.Profile.Fields.SelectMany(mapping => mapping.Steps).Select(step => step switch { WhenEmptyColumn other => other.Column, AppendColumn append => append.Column, _ => null });
+            var used = Marks.Select(mark => mark.Column).Concat(steps).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return [.. Columns.Where(column => !used.Contains(column.Name)).OrderBy(column => column.Samples.Count == 0)];
+        }
+    }
+
+    /// <summary>Most columns are not there: the file is read in a wrong way, and no field can do anything about that.</summary>
+    public bool IsReadWrong => IsOpen && Marks.Count(mark => mark.IsColumnGone) is > 1 and var gone && gone * 2 >= Marks.Count(mark => mark.Column is not null);
+
     public int Wrong => Marks.Count(mark => mark.Status == FieldStatus.Error);
 
     /// <summary>The numbers for the profile as it is now are still to come.</summary>
@@ -35,8 +52,8 @@ public sealed record RuleName(string Name, RuleStage Stage);
 
 /// <summary>What is being worked on.</summary>
 /// <param name="Name">The supplier.</param>
-/// <param name="Target">The name of the target.</param>
-public sealed record BenchDraft(long Id, int Revision, string Name, ProfileContent Content, string Target, long? Delivery, string? FileName);
+/// <param name="TargetId">The number of the target.</param>
+public sealed record BenchDraft(long Id, int Revision, string Name, ProfileContent Content, long TargetId, long? Delivery, string? FileName);
 
 /// <summary>How far the counting is.</summary>
 /// <param name="Key">Names what is counted. Another profile has another one.</param>
@@ -85,11 +102,35 @@ public sealed record RawColumn(int Place, string? Name, bool IsUsed);
 /// <summary>One field with its values.</summary>
 /// <param name="Next">The field to go on with; nothing when nothing is left to look at.</param>
 /// <param name="Reason">Why the column was proposed, as long as it is the proposed one.</param>
+/// <param name="Findings">What is wrong, each with what helps.</param>
 /// <param name="Title">The column that says which article a row is.</param>
 /// <param name="Picked">The row whose value is explained.</param>
-public sealed record FieldPart(FieldMark Mark, FieldMapping Mapping, Suggestion? Reason, IReadOnlyList<CountedFinding> Findings, IReadOnlyList<Chip> Chips, int MoreShapes, string? Title, IReadOnlyList<ExampleRow> Rows, ValuePath? Path, FieldRow? Next)
+public sealed record FieldPart(FieldMark Mark, FieldMapping Mapping, Suggestion? Reason, IReadOnlyList<AdvisedFinding> Findings, IReadOnlyList<Chip> Chips, int MoreShapes, string? Title, IReadOnlyList<ExampleRow> Rows, ValuePath? Path, FieldRow? Next)
 {
     public ExampleRow? Picked { get; init; }
+}
+
+/// <param name="IsHeading">It only happens in rows with a single cell: headings in between, which are to stay out.</param>
+public sealed record AdvisedFinding(CountedFinding Finding, IReadOnlyList<Advice> Advice, bool IsHeading = false);
+
+/// <summary>Where the way out is.</summary>
+public enum AdvicePlace
+{
+    /// <summary>In a step of the field.</summary>
+    Step,
+    Reading,
+
+    /// <summary>At the field in the target.</summary>
+    Target,
+}
+
+/// <summary>What helps with a finding.</summary>
+/// <param name="Step">The step, filled in as far as possible.</param>
+/// <param name="At">The key of the step that it takes the place of; nothing for a new one.</param>
+public sealed record Advice(AdvicePlace Place, Step? Step = null, string? At = null)
+{
+    /// <summary>Names it on the page.</summary>
+    public string Id => Step is null ? Place.ToString() : EngineJson.HashOf(Step);
 }
 
 /// <summary>A spelling with its number of rows.</summary>
@@ -108,10 +149,10 @@ public sealed record ExampleRow(int Number, Value Title, Value Before, Outcome A
 /// <param name="Own">The steps of the field.</param>
 public sealed record ValuePath(Value? Start, IReadOnlyList<PathStep> Shared, IReadOnlyList<PathStep> Own, Outcome Result);
 
-/// <param name="Id">The id of a shared step.</param>
+/// <param name="Key">Names it among the steps of the field, see <see cref="StepKeys"/>. A shared one has its id.</param>
 /// <param name="IsOffHere">The shared step is switched off for this field only.</param>
 /// <param name="After">The value behind it. Nothing when it does not run, or when an error came before.</param>
-public sealed record PathStep(Step Step, string? Id, bool IsOffHere, Outcome? After);
+public sealed record PathStep(Step Step, string Key, bool IsOffHere, Outcome? After);
 
 /// <summary>What the shared steps change.</summary>
 /// <param name="Lines">The fields they reach.</param>

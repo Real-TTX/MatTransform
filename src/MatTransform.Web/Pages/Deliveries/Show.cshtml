@@ -17,7 +17,7 @@
 @if (one.State is DeliveryState.Choosing or DeliveryState.Drafting && Model.MayWork)
 {
   <div class="mat-card tf-next-step">
-    <p>@(one.Draft is { } draft ? T["Delivery.Mapped", draft.Supplier, draft.Filled, draft.Fields] : T[Model.MayEdit ? "Choose.Sub" : "Choose.Others"])</p>
+    <p>@(one.Draft is { } draft ? ShowModel.StateOf(draft) : T[Model.MayEdit ? "Choose.Sub" : "Choose.Others"])</p>
     @if (Model.MayEdit)
     {
       <a class="mat-btn mat-btn--primary" href="@(one.Draft is null ? $"/import/{one.Id}" : $"/workbench/{one.Draft.Id}")"><span>@T[one.Draft is null ? "Delivery.Choose" : "Delivery.GoOn"]</span>@UiHtml.Icon("chevron-right")</a>

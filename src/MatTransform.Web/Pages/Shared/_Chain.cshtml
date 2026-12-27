@@ -1,3 +1,4 @@
+@using MatTransform.Engine.Mapping
 @model Chain
 @* The steps in their order. Without a value to try them with, only what they do stands there. *@
 <ol class="mat-itemlist tf-chain" aria-label="@T["Steps.Title"]" data-itemlist data-reorder data-sort="@Model.Here?handler=Sort">
@@ -7,18 +8,18 @@
   }
   @foreach (var (at, link) in Model.Links.Index())
   {
-    var line = EngineText.Line(PageTexts.Language, link.Step);
-    <li class="mat-item @(link.Step.Off ? "is-off" : "")" data-item-key="@at">
-      <button type="submit" class="tf-chain__open" id="step-@at" name="At" value="@at" formnovalidate formaction="@Model.Here?handler=Open" data-fetch>
+    var line = link.Line;
+    <li class="mat-item @(link.Step.Off ? "is-off" : "")" data-item-key="@link.Key">
+      <button type="submit" class="tf-chain__open" id="step-@at" name="At" value="@link.Key" formnovalidate formaction="@Model.Here?handler=Open" data-fetch data-opens>
         <span class="tf-chain__icon">@UiHtml.Icon(StepLook.IconOf(link.Step))</span>
-        <span class="tf-chain__text mat-item__title"><strong>@line</strong>@if (link.Step.Off) { <span class="tf-empty">@T["Steps.IsOff"]</span> } else if (link.After is { } after) { <span>@StepLook.Of(after, quoted: true)</span> }</span>
+        <span class="tf-chain__text mat-item__title"><strong>@line</strong>@if (link.Step.Off) { <span class="tf-empty">@T["Steps.IsOff"]</span> } else if (link.After is { } after) { <span>@StepLook.Of(after, quoted: true, type: FieldType.Number)</span> }</span>
       </button>
       <span class="tf-chain__buttons">
-        <input type="hidden" name="Order" value="@at" />
-        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="switch-@at" name="At" value="@at" formnovalidate formaction="@Model.Here?handler=Switch" data-fetch aria-label="@T[link.Step.Off ? "Steps.On.Of" : "Steps.Off.Of", line]" data-tip="@T[link.Step.Off ? "Steps.On" : "Steps.Off"]">@UiHtml.Icon(link.Step.Off ? "eye-off" : "eye")</button>
+        <input type="hidden" name="Order" value="@link.Key" />
+        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="switch-@at" name="At" value="@link.Key" formnovalidate formaction="@Model.Here?handler=Switch" data-fetch aria-label="@T[link.Step.Off ? "Steps.On.Of" : "Steps.Off.Of", line]" data-tip="@T[link.Step.Off ? "Steps.On" : "Steps.Off"]">@UiHtml.Icon(link.Step.Off ? "eye-off" : "eye")</button>
         <button type="button" class="mat-item__handle" id="move-@at">@UiHtml.Icon("menu")</button>
       </span>
     </li>
   }
 </ol>
-<button type="submit" class="mat-btn mat-btn--secondary" id="step-new" formnovalidate formaction="@Model.Here?handler=Catalog" data-fetch>@UiHtml.Icon("plus")<span>@T["Steps.New"]</span></button>
+<button type="submit" class="mat-btn mat-btn--secondary" id="step-new" formnovalidate formaction="@Model.Here?handler=Catalog" data-fetch data-opens>@UiHtml.Icon("plus")<span>@T["Steps.New"]</span></button>

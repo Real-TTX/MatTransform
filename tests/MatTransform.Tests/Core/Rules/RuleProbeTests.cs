@@ -17,7 +17,7 @@ public sealed class RuleProbeTests
     {
         var probed = RuleProbe.Run(Price, RuleStage.Field, RuleProbe.Lines("1.249,005 €\r\n\r\nauf Anfrage\r\nabc\r\n\r\n"));
         Assert.Equal(["1.249,005 €", "", "auf Anfrage", "abc"], probed.Select(value => value.Before));
-        Assert.Equal(["1.249,01", "leer", "leer", "leer"], probed.Select(value => EngineText.Of("de", value.After.Value)));
+        Assert.Equal(["1249,01", "leer", "leer", "leer"], probed.Select(value => EngineText.Of("de", value.After.Value)));
         Assert.Equal([null, null, null, ProblemCode.NotANumber], probed.Select(value => value.After.Problem?.Code));
     }
 
@@ -25,7 +25,7 @@ public sealed class RuleProbeTests
     public void Behind_each_step_stands_what_it_has_made()
     {
         var value = RuleProbe.Run([new RemoveText("€"), new TidySpaces { Off = true }, new ReadNumber(NumberStyle.German), new Calculate(Calculation.DividedBy, 1000)], RuleStage.Field, ["1.249,50 €"])[0];
-        Assert.Equal(["„1.249,50“", "", "1.249,5", "1,2495"], value.Steps.Select(step => step is { } outcome ? EngineText.Of("de", outcome.Value) : ""));
+        Assert.Equal(["„1.249,50“", "", "1249,5", "1,2495"], value.Steps.Select(step => step is { } outcome ? EngineText.Of("de", outcome.Value) : ""));
         var broken = RuleProbe.Run(Price, RuleStage.Field, ["abc"])[0];
         Assert.Equal(ProblemCode.NotANumber, broken.Steps[2]!.Value.Problem!.Code);
         Assert.Null(broken.Steps[3]);

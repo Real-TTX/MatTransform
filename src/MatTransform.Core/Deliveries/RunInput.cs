@@ -18,8 +18,8 @@ public sealed record RunOutput(string Key, string Name, Output Output);
 public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields, IReadOnlyDictionary<string, RuleContent> Rules, IReadOnlyDictionary<string, string> RuleNames, IReadOnlyList<RunOutput> Outputs,
     IReadOnlyList<string> GoneFields)
 {
-    /// <summary>The same for everything that gives the same values. The name of a field does not count.</summary>
-    public string InputHash() => EngineJson.HashOf(new { Profile, Rules, Fields = Fields.Select(field => new { field.Id, field.Type, field.Required, field.Minimum, field.Maximum }) });
+    /// <summary>The same for everything that gives the same values. Neither the name of a field counts nor the order in which the fields were mapped.</summary>
+    public string InputHash() => EngineJson.HashOf(new { Profile = Profile with { Fields = [.. Profile.Fields.OrderBy(field => field.FieldId, StringComparer.Ordinal)] }, Rules, Fields = Fields.Select(field => new { field.Id, field.Type, field.Required, field.Minimum, field.Maximum }) });
 
     /// <summary>The same for everything that gives files that look the same.</summary>
     public string OutputHash() => EngineJson.HashOf(new { Outputs, Fields = Fields.Select(field => new { field.Id, field.TechnicalName }) });

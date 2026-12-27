@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using MatTransform.Core.Documents;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Rules;
@@ -63,13 +64,13 @@ public sealed class EditModel(RuleService rules) : PersonPage
     [BindProperty]
     public string? Offer { get; set; }
 
-    /// <summary>The place of the step that somebody changes.</summary>
+    /// <summary>The key of the step that somebody changes.</summary>
     [BindProperty]
-    public int? At { get; set; }
+    public string? At { get; set; }
 
-    /// <summary>The old places of the steps in their new order.</summary>
+    /// <summary>The keys of the steps in their new order.</summary>
     [BindProperty]
-    public List<int> Order { get; set; } = [];
+    public List<string> Order { get; set; } = [];
 
     /// <summary>The name of the rule as it is stored; nothing for a new one.</summary>
     public string? Stored { get; private set; }
@@ -165,23 +166,22 @@ public sealed class EditModel(RuleService rules) : PersonPage
         }
 
         var page = await ShowAsync(rule);
-        Ask(offer, StepInput.Of(PageTexts.Language, offer.Step), null);
+        Ask(offer, StepInput.Of(PageTexts.Language, offer.Step));
         return page;
     }
 
     public async Task<IActionResult> OnPostOpenAsync(string rule)
     {
-        var step = Chosen();
+        var step = Steps[Place];
         var page = await ShowAsync(rule);
-        Cursor = IdOf(At);
-        Ask(StepCatalog.Of(step), StepInput.Of(PageTexts.Language, step), At);
+        Cursor = IdOf(Place);
+        Ask(StepCatalog.Of(step), StepInput.Of(PageTexts.Language, Shown(step)));
         return page;
     }
 
     /// <summary>What the step makes of the values, with the settings that are typed right now.</summary>
     public async Task<IActionResult> OnPostTryAsync(string rule)
     {
-        DemandPlace();
         var page = await ShowAsync(rule);
         AskAgain();
         return page;
@@ -189,18 +189,18 @@ public sealed class EditModel(RuleService rules) : PersonPage
 
     public async Task<IActionResult> OnPostPutAsync(string rule)
     {
-        DemandPlace();
         var done = await TryAsync(() =>
         {
-            var step = Typed().Read(PageTexts.Language);
+            var step = Meant(Typed().Read(PageTexts.Language));
             if (At is null)
             {
                 Add(step);
             }
             else
             {
-                Steps = [.. Steps.Select((old, place) => place == At ? step with { Off = old.Off } : old)];
-                Cursor = IdOf(At);
+                var at = Place;
+                Steps = [.. Steps.Select((old, place) => place == at ? step with { Off = old.Off } : old)];
+                Cursor = IdOf(at);
             }
 
             return Task.CompletedTask;
@@ -216,25 +216,27 @@ public sealed class EditModel(RuleService rules) : PersonPage
 
     public Task<IActionResult> OnPostRemoveAsync(string rule)
     {
-        Steps = [.. Steps.Where((_, place) => place != At)];
-        Cursor = IdOf(At < Steps.Count ? At : Steps.Count - 1); // the next one, or the last one that is left
+        var at = Place;
+        Steps = [.. Steps.Where((_, place) => place != at)];
+        Cursor = IdOf(Math.Min(at, Steps.Count - 1)); // the next one, or the last one that is left
         return ShowAsync(rule);
     }
 
     public Task<IActionResult> OnPostSwitchAsync(string rule)
     {
-        Steps = [.. Steps.Select((step, place) => place == At ? step with { Off = !step.Off } : step)];
+        var at = Place;
+        Steps = [.. Steps.Select((step, place) => place == at ? step with { Off = !step.Off } : step)];
         return ShowAsync(rule);
     }
 
-    public Task<IActionResult> OnPostSortAsync(string rule)
+    public async Task<IActionResult> OnPostSortAsync(string rule)
     {
-        if (Order.Order().SequenceEqual(Enumerable.Range(0, Steps.Count)))
+        await TryAsync(() =>
         {
-            Steps = [.. Order.Select(place => Steps[place])];
-        }
-
-        return ShowAsync(rule);
+            Steps = [.. StepKeys.Order(Steps, Order).Select(place => Steps[place])];
+            return Task.CompletedTask;
+        });
+        return await ShowAsync(rule);
     }
 
     /// <summary>The page once more, with what was typed.</summary>
@@ -278,7 +280,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
 
         Line = Math.Clamp(Line, 0, Math.Max(0, Probed.Count - 1));
         var shown = Probed.ElementAtOrDefault(Line);
-        Chain = new Chain(shown is null ? (Outcome?)null : new Outcome(Value.Of(shown.Before)), [.. Steps.Select((step, place) => new ChainLink(step, shown?.Steps[place]))], Here);
+        Chain = new Chain(shown is null ? (Outcome?)null : new Outcome(Value.Of(shown.Before)), [.. Steps.Zip(StepKeys.Of(Steps)).Select((one, place) => new ChainLink(one.Second, one.First, EngineText.Line(PageTexts.Language, Shown(one.First)), shown?.Steps[place]))], Here);
     }
 
     private void Add(Step step)
@@ -287,30 +289,33 @@ public sealed class EditModel(RuleService rules) : PersonPage
         Cursor = IdOf(Steps.Index().First(one => ReferenceEquals(one.Item, step)).Index);
     }
 
-    private static string IdOf(int? place) => place is >= 0 ? $"step-{place}" : NewStep;
+    private static string IdOf(int place) => place >= 0 ? $"step-{place}" : NewStep;
 
-    private Step Chosen() => At is { } at && at >= 0 && at < Steps.Count ? Steps[at] : throw new NotFoundException();
+    /// <summary>Where the step is that somebody changes. The steps travel with the page, so nobody else can have taken it away.</summary>
+    private int Place => StepKeys.Of(Steps).Contains(At) ? StepKeys.Find(Steps, At) : throw new NotFoundException();
 
-    /// <summary>A step that is changed has to be there; a new one has no place yet.</summary>
-    private void DemandPlace() => _ = At is null ? null : Chosen();
+    /// <summary>A rule belongs to no field, so a number typed into it has to mean the same for everybody.</summary>
+    private static Step Meant(Step step) => TypedValue.Store(step, null, PageTexts.Language);
+
+    private static Step Shown(Step step) => TypedValue.Show(step, null, PageTexts.Language);
 
     private StepInput Typed() => Input with { From = From, To = To };
 
-    private void AskAgain() => Ask(StepCatalog.Find(Offer) ?? throw new NotFoundException(), Typed(), At);
+    private void AskAgain() => Ask(StepCatalog.Find(Offer) ?? throw new NotFoundException(), Typed());
 
-    private void Ask(StepOffer offer, StepInput input, int? at)
+    private void Ask(StepOffer offer, StepInput input)
     {
         var (tried, problem) = ((IReadOnlyList<TriedValue>)[], (string?)null);
         try
         {
-            tried = RuleService.Try(Person, Stage, new RuleContent(Steps), input.Read(PageTexts.Language), at, Line, TestValues);
+            tried = RuleService.Try(Person, Stage, new RuleContent(Steps), Meant(input.Read(PageTexts.Language)), At is null ? null : Place, Line, TestValues);
         }
         catch (RuleException ex)
         {
             problem = ex.OnlyMissing || !ModelState.IsValid ? null : T(ex.Key, [.. ex.Values]); // a field that was refused says it itself
         }
 
-        Dialog = new StepForm(offer, input, at, tried, problem, Here, FormId);
+        Dialog = new StepForm(offer, input, At, tried, problem, Here, FormId);
     }
 
     private static long? Number(string rule) => rule == New ? null : long.TryParse(rule, out var number) ? number : throw new NotFoundException();

@@ -91,10 +91,11 @@ public sealed class ReadingTests(TestApp app) : IClassFixture<TestApp>
     {
         const string json = """[{ "sku": "P-1", "price": { "net": 39.5, "currency": "EUR" }, "weight": 1.25, "new": true }, { "sku": "P-2", "price": { "net": 12, "currency": "EUR" }, "weight": 1250, "new": false }]""";
         var found = (await app.ReadAsync(await PersonAsync(), "Pellin.json", Encoding.UTF8.GetBytes(json))).Found!.Columns;
-        Assert.Equal(["net 39.5 · currency EUR", "net 12 · currency EUR"], found[1].Samples.Select(sample => EngineText.Of("de", sample)));
-        Assert.Equal(["1,25", "1250"], found[2].Samples.Select(sample => EngineText.Of("de", sample)));
-        Assert.Equal(["1.25", "1250"], found[2].Samples.Select(sample => EngineText.Of("en", sample)));
-        Assert.Equal(["Ja", "Nein"], found[3].Samples.Select(sample => EngineText.Of("de", sample)));
+        Assert.Equal(["sku", "price / net", "price / currency", "weight", "new"], found.Select(column => column.Name));
+        Assert.Equal(["39,5", "12"], found[1].Samples.Select(sample => EngineText.Of("de", sample)));
+        Assert.Equal(["1,25", "1250"], found[3].Samples.Select(sample => EngineText.Of("de", sample)));
+        Assert.Equal(["1.25", "1250"], found[3].Samples.Select(sample => EngineText.Of("en", sample)));
+        Assert.Equal(["Ja", "Nein"], found[4].Samples.Select(sample => EngineText.Of("de", sample)));
     }
 
     [DbFact]

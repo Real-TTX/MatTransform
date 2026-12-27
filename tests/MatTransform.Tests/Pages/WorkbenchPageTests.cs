@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
 using MatTransform.Core.Rights;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
@@ -86,7 +87,7 @@ public sealed class WorkbenchPageTests(SampleApp app) : IClassFixture<SampleApp>
         var stored = await app.WithDbAsync(db => db.Drafts.AsNoTracking().SingleAsync(x => x.Id == id));
         var step = Assert.IsType<FixedValue>(ProfileEdit.StepsOf(stored.Content, "pack_size").Single());
         Assert.Equal(1125.5m, NumberReader.ReadTyped(step.Text)!.Value.Number);
-        var opened = await browser.PostAsync(bench + "/fields/pack_size?handler=Open", token, ("Revision", "2"), ("At", "0"));
+        var opened = await browser.PostAsync(bench + "/fields/pack_size?handler=Open", token, ("Revision", "2"), ("At", StepKeys.Of([step])[0]));
         Assert.Contains("1125.5", opened.Values("Text"));
     }
 
@@ -106,6 +107,74 @@ public sealed class WorkbenchPageTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Equal(ReadOptions.Automatic, (await app.WithDbAsync(db => db.Drafts.AsNoTracking().SingleAsync(x => x.Id == id))).Content.Profile.Reading);
         var renamed = await browser.PostAsync(bench + "/reading?handler=Supplier", token, ("Revision", "3"), ("Name", ""));
         Assert.Contains("Der Lieferant fehlt noch.", renamed.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>One message that leads to the reading, instead of an error at every field.</summary>
+    [DbFact]
+    public async Task A_file_that_is_read_wrong_says_so_once()
+    {
+        var (browser, bench, id) = await BeginAsync();
+        using var _ = browser;
+        var token = await browser.TokenAsync(bench + "/reading");
+        await browser.PostAsync(bench + "/fields/description?handler=Column", token, ("Revision", "1"), ("Source", "Bezeichnung")); // a person has decided it
+        await browser.PostAsync(bench + "/fields/price_net?handler=Choose", token, ("Revision", "2"), ("Offer", nameof(TidySpaces)));
+        await browser.PostAsync(bench + "/reading?handler=Reading", token, ("Revision", "3"), ("File.HeaderRow", "2"));
+        await browser.GetAsync(bench + "/fields/price_net?handler=Numbers&open=true");
+        var page = await browser.GetAsync(bench + "/fields/price_net");
+        Assert.Contains("2 Spalten fehlen. Ist die Datei richtig eingelesen?", page.Text, StringComparison.Ordinal);
+        Assert.Contains("id=\"read-wrong\"", page.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("read-wrong", (await browser.GetAsync(bench + "/reading")).Html, StringComparison.Ordinal);
+        Assert.Equal("Netto-EK", ProfileEdit.ColumnOf((await app.WithDbAsync(db => db.Drafts.AsNoTracking().SingleAsync(x => x.Id == id))).Content.Profile, "price_net"));
+    }
+
+    [DbFact]
+    public async Task The_end_of_the_way_and_the_delivery_say_the_same()
+    {
+        var (browser, bench, id) = await BeginAsync();
+        using var _ = browser;
+        var delivery = await app.WithDbAsync(db => db.Drafts.Where(x => x.Id == id).Select(x => x.DeliveryId).SingleAsync());
+        var token = await browser.TokenAsync(bench + "/reading");
+        var revision = 1;
+        foreach (var (field, value) in new[] { ("pack_size", "1"), ("currency", "EUR"), ("tax_rate", "19") })
+        {
+            Assert.DoesNotContain("Alles gespeichert", (await browser.GetAsync(bench + "/fields/price_net")).Text, StringComparison.Ordinal);
+            await browser.PostAsync($"{bench}/fields/{field}?handler=Put", token, ("Revision", $"{revision++}"), ("Offer", nameof(FixedValue)), ("Kind", nameof(FixedValue)), ("Text", value));
+        }
+
+        await browser.GetAsync(bench + "/fields/price_net?handler=Numbers&open=true");
+        var last = await browser.GetAsync(bench + "/fields/price_net");
+        Assert.Contains("Alles gespeichert. Nur dieses Feld hat noch einen Fehler.", last.Text, StringComparison.Ordinal);
+        Assert.Contains("Noch frei: Farbe", last.Text, StringComparison.Ordinal);
+        Assert.Contains("1 Feld hat noch einen Fehler.", (await browser.GetAsync($"/deliveries/{delivery}")).Text, StringComparison.Ordinal);
+        await browser.PostAsync($"{bench}/fields/price_net?handler=Put", token, ("Revision", $"{revision}"), ("Offer", nameof(EmptyWhen)), ("Kind", nameof(EmptyWhen)), ("Text", "auf Anfrage"));
+        await browser.GetAsync(bench + "/fields/price_net?handler=Numbers&open=true");
+        Assert.Contains("Alles gespeichert, kein Feld hat einen Fehler.", (await browser.GetAsync(bench + "/fields/supplier")).Text, StringComparison.Ordinal);
+        Assert.Contains("Kein Feld hat einen Fehler.", (await browser.GetAsync($"/deliveries/{delivery}")).Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task Whoever_deletes_a_field_reads_first_which_profiles_use_it()
+    {
+        var (browser, bench, id) = await BeginAsync();
+        using var _ = browser;
+        var name = await app.WithDbAsync(db => db.Drafts.Where(x => x.Id == id).Select(x => x.Name).SingleAsync());
+        using var admin = await app.BrowserAsync(await app.AddPersonAsync("Admin" + Guid.NewGuid().ToString("N")[..8], AppRole.Administrator));
+        Assert.Contains($"„{name}“", WebUtility.HtmlDecode((await admin.GetAsync($"/targets/{app.Target}/fields/price_net")).Html), StringComparison.Ordinal);
+        Assert.DoesNotContain(name, (await admin.GetAsync($"/targets/{app.Target}/fields/category")).Html, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task A_supplier_that_is_there_already_is_offered_at_once()
+    {
+        var (browser, bench, id) = await BeginAsync();
+        using var _ = browser;
+        var name = await app.WithDbAsync(db => db.Drafts.Where(x => x.Id == id).Select(x => x.Name).SingleAsync());
+        await browser.UploadAsync("/", ("again.csv", List));
+        await app.WorkAsync("files");
+        var delivery = await app.WithDbAsync(db => db.Deliveries.MaxAsync(x => x.Id));
+        var refused = await browser.FillAsync($"/import/{delivery}", ("Name", name.ToUpperInvariant()));
+        Assert.Contains("Den Lieferanten gibt es schon.", refused.Text, StringComparison.Ordinal);
+        Assert.Contains($"href=\"{bench}\"", refused.Html, StringComparison.Ordinal);
     }
 
     [DbTheory]

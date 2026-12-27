@@ -264,10 +264,13 @@
 .tf-pair, .tf-pairs__head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--mat-control-h); align-items: center; gap: var(--mat-space-2); }
 .tf-pairs__head { font-size: var(--mat-fs-sm); font-weight: 600; }
 
+form #taken { justify-self: start; margin-top: var(--mat-space-2); }
+
 /* small buttons: 44 px for the finger, the look stays */
 @media (pointer: coarse) {
   :is(.mat-table__actions, .mat-card__head, .mat-card__foot) .mat-btn--sm { position: relative; }
-  :is(.mat-input-icon__btn, :is(.mat-table__actions, .mat-card__head, .mat-card__foot) .mat-btn--sm)::before { content: ""; position: absolute; inset: -4px; }
+  :is(.mat-alert__actions, .tf-source, [data-choose], .mat-form__grid) > .mat-btn--sm { position: relative; }
+  :is(.mat-input-icon__btn, :is(.mat-table__actions, .mat-card__head, .mat-card__foot) .mat-btn--sm, :is(.mat-alert__actions, .tf-source, [data-choose], .mat-form__grid) > .mat-btn--sm)::before { content: ""; position: absolute; inset: -4px; }
   :is(.tf-order, .tf-chain) .mat-btn--sm { width: 44px; height: 44px; min-height: 0; }
   .tf-order .mat-item { padding-block: 0; }
 }
@@ -369,3 +372,16 @@
 .tf-file .mat-btn { flex: none; }
 @media (pointer: coarse) { .tf-file__text a { position: relative; padding-block: 12px; margin-block: -12px; } .tf-file .mat-btn { min-height: 44px; } }
 @media (max-width: 600px) { .tf-next-step { padding: var(--mat-space-4) var(--mat-space-5); } .tf-next-step .mat-btn { width: 100%; } .tf-file { flex-wrap: wrap; } .tf-file .mat-btn { width: 100%; } }
+
+/* ---- what somebody has clicked shows it at once, and when it takes longer it says so ---- */
+.tf-bench .is-sent, .tf-steps .is-sent { opacity: .6; }
+.tf-bench :is(.tf-station, .tf-fieldline, .tf-chip).is-sent { background: var(--mat-accent-soft-strong); opacity: 1; }
+.is-sent.mat-field .mat-picker__trigger > .mat-icon { opacity: 0; }
+.is-sent:is(.mat-btn, .mat-field, .tf-offer, .tf-chain__open) { position: relative; }
+.is-sent:is(.mat-btn, .mat-field, .tf-offer, .tf-chain__open)::after { content: ""; position: absolute; right: 8px; top: calc(50% - 8px); width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: 0; animation: tf-turn .8s linear .4s infinite, tf-appear .1s linear .4s forwards; }
+.is-sent.mat-btn--icon::after { right: calc(50% - 8px); }
+.is-sent.mat-btn--icon > .mat-icon { opacity: .35; }
+.is-waiting .mat-dialog__body { opacity: .7; }
+@keyframes tf-turn { to { rotate: 1turn; } }
+@keyframes tf-appear { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .is-sent::after { animation: tf-appear .1s linear .4s forwards !important; } }

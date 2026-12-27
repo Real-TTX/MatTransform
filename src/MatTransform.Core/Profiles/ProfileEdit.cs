@@ -7,7 +7,7 @@ using MatTransform.Engine.Rules;
 namespace MatTransform.Core.Profiles;
 
 /// <summary>
-/// The changes somebody can make to a profile. Each gives a new profile and touches nothing else. Steps are named by their field and their place in the list; the place
+/// The changes somebody can make to a profile. Each gives a new profile and touches nothing else. Steps are named by their field and their key (<see cref="StepKeys"/>); the field
 /// <see cref="All"/> stands for the steps that all fields share.
 /// </summary>
 public static class ProfileEdit
@@ -72,36 +72,32 @@ public static class ProfileEdit
         return field == All ? content with { Profile = content.Profile with { SharedSteps = shared } } : Put(content, Of(content, field) with { Steps = steps });
     }
 
-    /// <exception cref="NotFoundException">There is no step at this place.</exception>
-    public static ProfileContent ChangeStep(ProfileContent content, string field, int at, Step step)
+    /// <exception cref="ConflictException">There is no such step any more.</exception>
+    public static ProfileContent ChangeStep(ProfileContent content, string field, string? key, Step step, out int at)
     {
         ArgumentNullException.ThrowIfNull(step);
-        return Replace(content, field, at, old => step with { Off = old.Off });
+        return Replace(content, field, key, old => step with { Off = old.Off }, out at);
     }
 
-    /// <exception cref="NotFoundException">There is no step at this place.</exception>
-    public static ProfileContent SwitchStep(ProfileContent content, string field, int at) => Replace(content, field, at, old => old with { Off = !old.Off });
+    /// <exception cref="ConflictException">There is no such step any more.</exception>
+    public static ProfileContent SwitchStep(ProfileContent content, string field, string? key) => Replace(content, field, key, old => old with { Off = !old.Off }, out _);
 
-    /// <exception cref="NotFoundException">There is no step at this place.</exception>
-    public static ProfileContent RemoveStep(ProfileContent content, string field, int at)
+    /// <exception cref="ConflictException">There is no such step any more.</exception>
+    public static ProfileContent RemoveStep(ProfileContent content, string field, string? key)
     {
-        Demand(content, field, at);
+        var at = StepKeys.Find(StepsOf(content, field), key);
         return field == All
             ? WithoutShared(content, content.Profile.SharedSteps[at].Id)
             : Put(content, Of(content, field) with { Steps = [.. StepsOf(content, field).Where((_, place) => place != at)] });
     }
 
-    /// <param name="order">The old places in their new order.</param>
+    /// <param name="keys">The steps in their new order.</param>
     /// <exception cref="ConflictException">These are not the steps there are.</exception>
-    public static ProfileContent SortSteps(ProfileContent content, string field, IReadOnlyList<int> order)
+    public static ProfileContent SortSteps(ProfileContent content, string field, IReadOnlyList<string> keys)
     {
         ArgumentNullException.ThrowIfNull(content);
         var steps = StepsOf(content, field);
-        if (!order.Order().SequenceEqual(Enumerable.Range(0, steps.Count)))
-        {
-            throw new ConflictException();
-        }
-
+        var order = StepKeys.Order(steps, keys);
         return field == All
             ? content with { Profile = content.Profile with { SharedSteps = [.. order.Select(place => content.Profile.SharedSteps[place])] } }
             : Put(content, Of(content, field) with { Steps = [.. order.Select(place => steps[place])] });
@@ -133,6 +129,37 @@ public static class ProfileEdit
         return content with { Profile = content.Profile with { Reading = reading, Numbers = numbers, Dates = dates } };
     }
 
+    /// <summary>The file has other columns now. Fields that nobody has touched get what is proposed for these columns, unless theirs is still there.</summary>
+    public static ProfileContent Propose(ProfileContent content, IReadOnlyList<string> columns, IReadOnlyList<FieldMapping> proposed)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var there = columns.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var kept = content.Profile.Fields.Where(mapping => content.Touched.Contains(mapping.FieldId) || (mapping.Column is null ? mapping.Steps.Count > 0 : there.Contains(mapping.Column))).ToList();
+        var used = kept.Select(mapping => mapping.Column).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = kept.Select(mapping => mapping.FieldId).Concat(content.Touched).ToHashSet(StringComparer.Ordinal);
+        return content with { Profile = content.Profile with { Fields = [.. kept, .. proposed.Where(mapping => mapping.Column is not null && !ids.Contains(mapping.FieldId) && !used.Contains(mapping.Column))] } };
+    }
+
+    /// <summary>The supplier has another name now, and so has the field that was filled in with it.</summary>
+    public static ProfileContent Rename(ProfileContent content, string old, string name)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return content with
+        {
+            Profile = content.Profile with
+            {
+                Fields = [.. content.Profile.Fields.Select(mapping => !content.Touched.Contains(mapping.FieldId) && mapping is { Column: null, Steps: [FixedValue value] } && value.Text == old ? mapping with { Steps = [new FixedValue(name)] } : mapping)],
+            },
+        };
+    }
+
+    /// <summary>Drops what belonged to a field that the target does not have any more.</summary>
+    public static ProfileContent Forget(ProfileContent content, string field)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return content with { Profile = content.Profile with { Fields = [.. content.Profile.Fields.Where(mapping => mapping.FieldId != field)] }, Touched = [.. content.Touched.Where(id => id != field)] };
+    }
+
     /// <summary>The mappings go over to another target where a field has the same technical name; the other fields begin with what is proposed for them.</summary>
     public static ProfileContent Move(ProfileContent content, IReadOnlyList<TargetField> from, string target, IReadOnlyList<TargetField> to, IReadOnlyList<string> outputs, IReadOnlyList<FieldMapping> proposed)
     {
@@ -149,23 +176,22 @@ public static class ProfileEdit
         var kept = to.Where(field => old.ContainsKey(field.TechnicalName)).Select(field => old[field.TechnicalName] with { FieldId = field.Id }).ToList();
         var used = kept.Select(mapping => mapping.Column).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var rest = proposed.Where(mapping => kept.TrueForAll(other => other.FieldId != mapping.FieldId) && !used.Contains(mapping.Column));
-        return content with { Target = target, Outputs = outputs, Profile = content.Profile with { Fields = [.. kept, .. rest], ResultRules = [] } };
-    }
-
-    private static ProfileContent Replace(ProfileContent content, string field, int at, Func<Step, Step> change)
-    {
-        Demand(content, field, at);
-        return field == All
-            ? content with { Profile = content.Profile with { SharedSteps = [.. content.Profile.SharedSteps.Select((shared, place) => place == at ? shared with { Step = change(shared.Step) } : shared)] } }
-            : Put(content, Of(content, field) with { Steps = [.. StepsOf(content, field).Select((step, place) => place == at ? change(step) : step)] });
-    }
-
-    private static void Demand(ProfileContent content, string field, int at)
-    {
-        if (at < 0 || at >= StepsOf(content, field).Count)
+        var touched = from.Where(field => content.Touched.Contains(field.Id)).Select(field => field.TechnicalName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return content with
         {
-            throw new NotFoundException();
-        }
+            Target = target,
+            Outputs = outputs,
+            Profile = content.Profile with { Fields = [.. kept, .. rest], ResultRules = [] },
+            Touched = [.. to.Where(field => old.ContainsKey(field.TechnicalName) && touched.Contains(field.TechnicalName)).Select(field => field.Id)],
+        };
+    }
+
+    private static ProfileContent Replace(ProfileContent content, string field, string? key, Func<Step, Step> change, out int at)
+    {
+        var chosen = at = StepKeys.Find(StepsOf(content, field), key);
+        return field == All
+            ? content with { Profile = content.Profile with { SharedSteps = [.. content.Profile.SharedSteps.Select((shared, place) => place == chosen ? shared with { Step = change(shared.Step) } : shared)] } }
+            : Put(content, Of(content, field) with { Steps = [.. StepsOf(content, field).Select((step, place) => place == chosen ? change(step) : step)] });
     }
 
     private static ProfileContent WithoutShared(ProfileContent content, string id) => content with
@@ -177,10 +203,14 @@ public static class ProfileEdit
         },
     };
 
-    /// <summary>A field without anything is no part of the profile.</summary>
+    /// <summary>A person has changed the field. One without anything is no part of the profile.</summary>
     private static ProfileContent Put(ProfileContent content, FieldMapping mapping)
     {
         var others = content.Profile.Fields.Where(other => other.FieldId != mapping.FieldId);
-        return content with { Profile = content.Profile with { Fields = mapping is { Column: null, Steps: [], WithoutShared: [] } ? [.. others] : [.. others, mapping] } };
+        return content with
+        {
+            Profile = content.Profile with { Fields = mapping is { Column: null, Steps: [], WithoutShared: [] } ? [.. others] : [.. others, mapping] },
+            Touched = [.. content.Touched.Where(id => id != mapping.FieldId), mapping.FieldId],
+        };
     }
 }

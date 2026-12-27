@@ -44,7 +44,7 @@ public sealed record TargetEdit(FieldList Fields, WordList Words)
         // a field that changes its group goes to the end of the new one
         var stays = Fields.Find(key)?.Group == row.Group;
         IEnumerable<FieldRow> rows = stays ? Fields.Rows.Select(other => other.Field.Id == key ? row : other) : others.Append(row);
-        return (new TargetEdit(new FieldList([.. rows.OrderBy(other => other.Group)]), WithWords(row, input.ReadWords())), row);
+        return (new TargetEdit(Fields with { Rows = [.. rows.OrderBy(other => other.Group)] }, WithWords(row, input.ReadWords())), row);
     }
 
     /// <summary>Takes the field and its words away.</summary>
@@ -52,7 +52,8 @@ public sealed record TargetEdit(FieldList Fields, WordList Words)
     public TargetEdit DeleteField(string key, string seen)
     {
         Demand(SeenField(key), seen);
-        return new TargetEdit(new FieldList([.. Fields.Rows.Where(row => row.Field.Id != key)]), new WordList([.. Words.Rows.Where(row => row.Word?.FieldId != key)]));
+        var gone = new GoneField(key, Fields.Find(key)!.Field.Name);
+        return new TargetEdit(new FieldList([.. Fields.Rows.Where(row => row.Field.Id != key)]) { Gone = [.. Fields.Gone.TakeLast(Limits.FieldsOfATarget - 1), gone] }, new WordList([.. Words.Rows.Where(row => row.Word?.FieldId != key)]));
     }
 
     /// <exception cref="ConflictException">There are other fields by now, or they stand in another order.</exception>
@@ -60,7 +61,7 @@ public sealed record TargetEdit(FieldList Fields, WordList Words)
     {
         Demand(SeenOrder(group), seen);
         var sorted = new Queue<FieldRow>(Sort(Fields.Rows.Where(row => row.Group == group), row => row.Field.Id, keys));
-        return this with { Fields = new FieldList([.. Fields.Rows.Select(row => row.Group == group ? sorted.Dequeue() : row)]) };
+        return this with { Fields = Fields with { Rows = [.. Fields.Rows.Select(row => row.Group == group ? sorted.Dequeue() : row)] } };
     }
 
     /// <summary>A new word goes to the top: whoever types one wants it to win.</summary>

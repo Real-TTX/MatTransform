@@ -13,6 +13,8 @@ internal sealed class DraftConfiguration : IEntityTypeConfiguration<ProfileDraft
     {
         b.ToTable("ProfileDraft");
         b.Property(x => x.Name).HasMaxLength(Limits.Name);
+        b.Property(x => x.NameKey).HasMaxLength(Limits.Name);
+        b.HasIndex(x => x.NameKey).IsUnique();
         b.Property(x => x.Content).AsDocument();
         b.HasIndex(x => x.DeliveryId).IsUnique();
         b.HasOne<Delivery>().WithMany().HasForeignKey(x => x.DeliveryId).OnDelete(DeleteBehavior.Restrict); // so nobody deletes the list and forgets the draft

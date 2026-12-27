@@ -1,5 +1,6 @@
 using MatTransform.Core.Bench;
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
@@ -18,7 +19,7 @@ internal static class FieldViews
     {
         var (field, mapping) = (mark.Row.Field, ProfileEdit.Of(source.Draft.Content, mark.Key));
         var findings = source.Known.Of(mark.Key).OrderByDescending(finding => finding.Blocks).ToList();
-        var chips = Chips(source, field, mark.Column, view.Place.Shape, out var more);
+        var chips = Chips(source, field, mark.IsColumnGone ? null : mark.Column, view.Place.Shape, out var more);
         var chosen = chips.FirstOrDefault(chip => chip.IsChosen);
         var run = source.Look(source.Input.On);
         var what = $"{mark.Key} {mark.Column} {chosen?.Id}";
@@ -33,19 +34,23 @@ internal static class FieldViews
         var fresh = shown.OrderBy(row => wrong.Contains(row.Number) ? 0 : Of(row, mark.Key).Any() ? 1 : 2).ThenBy(row => row.Number).Take(MostRows).Select(row => row.Number).ToList();
         wrong.IntersectWith(shown.Select(row => row.Number));
         var rows = memory.Order(what, source.Count.IsExact, wrong, fresh).Where(results.ContainsKey).Take(MostRows).Select(number => results[number]).ToList();
-        var picked = rows.Find(row => row.Number == view.Place.Row) ?? (chosen is null && view.Place.Row is { } other ? results.GetValueOrDefault(other) : null) ?? rows.FirstOrDefault();
+        var picked = rows.Find(row => row.Number == view.Place.Row) ?? (chosen is null && view.Place.Row is { } other ? results.GetValueOrDefault(other) : null)
+            ?? rows.Find(row => wrong.Contains(row.Number) && IsFilled(row)) ?? rows.Find(IsFilled) ?? rows.FirstOrDefault(); // an empty one explains nothing
 
-        var part = new FieldPart(mark, mapping, ReasonOf(source, mark), findings, chips, more, title is { } at ? source.Look(table => table.Columns[at].Name) : null, [.. rows.Select(Example)],
+        var part = new FieldPart(mark, mapping, ReasonOf(source, mark), [.. findings.Select(finding => Remedies.Of(source, mark.Key, finding))], chips, more, title is { } at ? source.Look(table => table.Columns[at].Name) : null, [.. rows.Select(Example)],
             picked is null ? null : PathOf(source, run, picked, mapping, field), BenchViews.Next(view.Marks, mark.Key))
         {
             Picked = picked is null ? null : Example(picked),
         };
         return view with { Field = part, Place = view.Place with { Row = picked?.Number, Shape = chosen?.Id } };
 
+        bool IsFilled(ResultRow row) => column >= 0 && !row.Source.Cells[column].IsBlank;
+
         ExampleRow Example(ResultRow row) => new(row.Number, title is { } t ? row.Source.Cells[t] : Value.Empty, column < 0 ? Value.Empty : row.Source.Cells[column], new Outcome(row.Values[place], Of(row, mark.Key).FirstOrDefault()));
     }
 
-    private static IEnumerable<Problem> Of(ResultRow row, string field) =>
+    /// <summary>What is wrong with the field in a row, the worst first.</summary>
+    public static IEnumerable<Problem> Of(ResultRow row, string field) =>
         row.Problems.Where(problem => problem.Stage == Stage.Field && problem.FieldId == field).Select(problem => problem.Problem).OrderByDescending(problem => problem.Blocks);
 
     /// <summary>The column by which somebody recognises an article: what the second required text comes from, mostly its name. For that field itself the number is better.</summary>
@@ -110,16 +115,18 @@ internal static class FieldViews
         var reached = mapping.Column is not null && (profile.SharedForAllFields || field.Type is FieldType.Text or FieldType.Gtin);
         var before = (Problem?)null;
         var shared = reached ? profile.SharedSteps.Select(step => Next(step.Step, step.Id, mapping.WithoutShared.Contains(step.Id))).ToList() : [];
-        var own = mapping.Steps.Select(step => Next(step, null, isOffHere: false)).ToList();
-        var end = trace.Result.Problem is { Blocks: true } problem ? problem : Of(row, field.Id).FirstOrDefault();
-        return new ValuePath(mapping.Column is null ? null : trace.Start, shared, own, new Outcome(trace.Final, end));
+        var own = mapping.Steps.Zip(StepKeys.Of(mapping.Steps), (step, key) => Next(step, key, isOffHere: false)).ToList();
+        return new ValuePath(mapping.Column is null ? null : trace.Start, shared, own, EndOf(trace, row, field.Id));
 
-        PathStep Next(Step step, string? id, bool isOffHere)
+        PathStep Next(Step step, string key, bool isOffHere)
         {
             var after = trace.Steps.FirstOrDefault(traced => ReferenceEquals(traced.Step, step))?.After;
             var shown = before is null ? after : null;
             before ??= after?.Problem;
-            return new PathStep(step, id, isOffHere, shown);
+            return new PathStep(step, key, isOffHere, shown);
         }
     }
+
+    /// <summary>What goes out in the field, or why nothing does.</summary>
+    public static Outcome EndOf(ValueTrace trace, ResultRow row, string field) => new(trace.Final, trace.Result.Problem is { Blocks: true } problem ? problem : Of(row, field).FirstOrDefault());
 }

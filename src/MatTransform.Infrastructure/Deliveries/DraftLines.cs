@@ -17,11 +17,14 @@ internal static class DraftLines
 
         var drafts = await db.Drafts.AsNoTracking().Where(x => x.DeliveryId != null && deliveries.Contains(x.DeliveryId.Value)).ToListAsync(cancel);
         var keys = drafts.Select(draft => draft.Content.Target).ToList();
-        var targets = await db.Targets.Where(x => keys.Contains(x.Key)).ToDictionaryAsync(x => x.Key, x => x.Fields, cancel);
+        var targets = await db.Targets.Where(x => keys.Contains(x.Key)).ToDictionaryAsync(x => x.Key, x => new { x.Fields, x.UpdateDate }, cancel);
+        var rules = await db.Rules.MaxAsync(x => (DateTime?)x.UpdateDate, cancel);
         return drafts.Where(draft => targets.ContainsKey(draft.Content.Target)).ToDictionary(draft => draft.DeliveryId!.Value, draft =>
         {
-            var fields = targets[draft.Content.Target].Rows;
-            return new DraftLine(draft.Id, draft.Name, fields.Count(field => ProfileEdit.IsFilled(ProfileEdit.Of(draft.Content, field.Field.Id))), fields.Count);
+            var target = targets[draft.Content.Target];
+            var fields = target.Fields.Rows;
+            var isNew = draft.CountedAt > target.UpdateDate && (rules is null || draft.CountedAt > rules);
+            return new DraftLine(draft.Id, draft.Name, fields.Count(field => ProfileEdit.IsFilled(ProfileEdit.Of(draft.Content, field.Field.Id))), fields.Count, isNew ? draft.Wrong : null);
         });
     }
 }

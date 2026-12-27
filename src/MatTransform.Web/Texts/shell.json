@@ -19,7 +19,7 @@
   "Nav.Home": { "de": "Start", "en": "Home" },
   "Nav.Import": { "de": "Datei importieren", "en": "Import a file" },
   "Nav.Deliveries": { "de": "Lieferungen", "en": "Deliveries" },
-  "Nav.Waiting": { "de": "warten auf dich", "en": "waiting for you" },
+  "Nav.Waiting": { "de": "noch offen", "en": "still open" },
   "Nav.Account": { "de": "Mein Konto", "en": "My account" },
   "Nav.Build": { "de": "Aufbau", "en": "Setup" },
   "Nav.Targets": { "de": "Ziele", "en": "Targets" },

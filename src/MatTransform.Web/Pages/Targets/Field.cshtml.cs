@@ -31,6 +31,16 @@ public sealed class FieldModel(TargetService targets) : TargetPage(targets)
     /// <summary>How many outputs have the field.</summary>
     public int Outputs { get; private set; }
 
+    /// <summary>The profiles that fill the field.</summary>
+    public IReadOnlyList<string> Drafts { get; private set; } = [];
+
+    /// <summary>What is lost with the field, for the question before that.</summary>
+    public string OnDelete => string.Join(' ', new[]
+    {
+        Outputs == 0 ? T("Fields.Delete.Unused") : PageTexts.CountOf(Outputs, "Fields.Delete.Then"),
+        Drafts.Count == 0 ? "" : T(Drafts.Count == 1 ? "Fields.Delete.Profiles.One" : "Fields.Delete.Profiles", string.Join(", ", Drafts.Select(name => T("Value.Text", name)))),
+    }).Trim();
+
     public string Form => $"{Here}/fields/{Row?.Field.Id ?? New}";
 
     public async Task OnGetAsync(long id, string field)
@@ -89,6 +99,7 @@ public sealed class FieldModel(TargetService targets) : TargetPage(targets)
         Row = Target.Parts.Fields.Find(field) ?? throw new NotFoundException();
         Place = Target.Parts.Fields.Rows.Index().First(row => row.Item == Row).Index + 1;
         Outputs = (await Targets.OutputsOfAsync(Person, id, field, Ct)).Count;
+        Drafts = await Targets.DraftsOfAsync(Person, id, field, Ct);
     }
 
     private void Fill()

@@ -18,6 +18,9 @@ public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) :
 
     public bool MayImport => Person.Can(Right.Deliver);
 
+    /// <summary>What is open asks for a profile, and not everybody may make one.</summary>
+    public bool IsAsked => MayImport && Person.Can(Right.EditProfiles);
+
     /// <summary>What a delivery asks for, and where to do that. Without a question the page says how large the list is.</summary>
     public (string? Text, string Url) Ask(DeliveryLine line)
     {
@@ -27,7 +30,7 @@ public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) :
         {
             { State: DeliveryState.Failed } => (T("Deliveries.Failed"), $"/deliveries/{line.Id}"),
             { State: DeliveryState.Choosing } when mayEdit => (T("Home.Choose"), $"/import/{line.Id}"),
-            { Draft: { } draft } => (T("Home.Drafting", draft.Filled, draft.Fields), mayEdit ? $"/workbench/{draft.Id}" : $"/deliveries/{line.Id}"),
+            { Draft: { } draft } => (draft.Wrong is > 0 and var wrong ? T("Home.Drafting.Wrong", draft.Filled, draft.Fields, wrong) : T("Home.Drafting", draft.Filled, draft.Fields), mayEdit ? $"/workbench/{draft.Id}" : $"/deliveries/{line.Id}"),
             _ => (null, $"/deliveries/{line.Id}"),
         };
     }

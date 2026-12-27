@@ -49,6 +49,7 @@ public sealed partial class TextTests
     {
         [Choices] = ChoicesOfTheEngine,
         ["ProblemCode.*.Do"] = Enum.GetNames<ProblemCode>,
+        ["ProblemCode.*.Short"] = Enum.GetNames<ProblemCode>,
         ["OutputProblem.*"] = Enum.GetNames<OutputProblem>,
         ["Step.*"] = () => StepCatalog.For(RuleStage.Field, inFile: true).Select(offer => offer.Key),
         ["Step.*.Text"] = () => StepCatalog.For(RuleStage.Field, inFile: true).Select(offer => offer.Key),

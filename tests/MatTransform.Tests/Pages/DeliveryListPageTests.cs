@@ -26,7 +26,7 @@ public sealed class DeliveryListPageTests(TestApp app) : IClassFixture<TestApp>
         await app.ReadAsync(person, "Pellin.pdf", "%PDF-1.4"u8.ToArray());
         var clear = await browser.GetAsync("/");
         Assert.Contains("Nichts mehr offen.", clear.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("warten auf dich", clear.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("noch offen", clear.Text, StringComparison.Ordinal);
 
         for (var i = 1; i <= Limits.WaitingShown + 1; i++)
         {
@@ -35,8 +35,10 @@ public sealed class DeliveryListPageTests(TestApp app) : IClassFixture<TestApp>
 
         await app.FailAsync(person, "Tannhof.csv");
         var full = await browser.GetAsync("/");
-        Assert.Contains("Start 12 warten auf dich", full.Text, StringComparison.Ordinal);
-        Assert.Contains("Wartet auf dich 12", full.Text, StringComparison.Ordinal);
+        Assert.Contains("Start 12 noch offen", full.Text, StringComparison.Ordinal);
+        Assert.Contains("Noch offen 12", full.Text, StringComparison.Ordinal); // a new profile is not made by a checker
+        using var editor = await app.BrowserAsync(await app.AddPersonAsync("Maker", AppRole.Editor));
+        Assert.Contains("Wartet auf dich 12", (await editor.GetAsync("/")).Text, StringComparison.Ordinal);
         Assert.Contains("Tannhof.csv Das Lesen ist fehlgeschlagen.", full.Text, StringComparison.Ordinal);
         Assert.Contains("Falkner 11.csv 11 Zeilen, 6 Spalten", full.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("Falkner 2.csv", full.Text, StringComparison.Ordinal);

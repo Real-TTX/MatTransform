@@ -1,5 +1,6 @@
 @page "/rules/{rule}"
 @using MatTransform.Core.Rules
+@using MatTransform.Engine.Mapping
 @using MatTransform.Engine.Values
 @model EditModel
 @{
@@ -25,7 +26,7 @@
           <mat-field name="Description" label="@T["Targets.Description"]" value="@Model.Description" maxlength="@Limits.Description" autocomplete="off" full />
         </div>
         <div class="tf-steps" id="Steps" data-part="chain">
-          <input type="hidden" name="Document" value="@Model.Document" />
+          <input type="hidden" name="Document" value="@Model.Document" data-now />
           <partial name="_Chain" model="Model.Chain" />
         </div>
       </div>
@@ -48,7 +49,7 @@
                 {
                   <tr>
                     <td data-label="@T["Steps.Before"]"><label><input type="radio" class="mat-sr-only" id="line-@line" name="Line" value="@line" checked="@(line == Model.Line)" data-free />@StepLook.Of(Value.Of(value.Before))</label></td>
-                    <td data-label="@T["Steps.After"]" class="@(value.After.Problem is { Blocks: true } ? "is-bad" : "")">@StepLook.Of(value.After)</td>
+                    <td data-label="@T["Steps.After"]" class="@(value.After.Problem is { Blocks: true } ? "is-bad" : "")">@StepLook.Of(value.After, type: FieldType.Number)</td>
                   </tr>
                 }
               </tbody>

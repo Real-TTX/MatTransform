@@ -9,7 +9,10 @@ using MatUi.Razor;
 
 namespace MatTransform.Web.Pages.Workbench;
 
-/// <summary>How the file is read, as it was chosen. An empty value stands for what the file says about itself, so the next file may say something else.</summary>
+/// <summary>
+/// How the file is read, as it was chosen. An empty value stands for what the file says about itself, so the next file may say something else. A list in JSON or XML is always named: in the
+/// next file another one could look better.
+/// </summary>
 public sealed record ReadingInput
 {
     private const string Tab = "tab";
@@ -31,6 +34,9 @@ public sealed record ReadingInput
     /// <summary>The key of the target.</summary>
     public string? Target { get; init; }
 
+    /// <summary>What was set when the table was drawn in which somebody has clicked on a row.</summary>
+    public string? Seen { get; init; }
+
     /// <summary>What becomes of the options that hold now. Those that only made sense for the old kind of file or the old sheet are dropped.</summary>
     public ReadOptions Over(ReadOptions now)
     {
@@ -40,10 +46,15 @@ public sealed record ReadingInput
             return new ReadOptions { Kind = Kind };
         }
 
-        var list = List ?? (now.Kind is null && now.List?.Contains('/', StringComparison.Ordinal) == true ? now.List : null); // the path of a list in JSON or XML always stays set
-        return list == now.List
+        return List == now.List
             ? now with { HeaderRow = HeaderRow, Delimiter = Delimiter is null ? null : Delimiter == Tab ? '\t' : Delimiter[0], Encoding = Encoding }
-            : new ReadOptions { Kind = Kind, List = list, Delimiter = now.Delimiter, Encoding = now.Encoding };
+            : new ReadOptions { Kind = Kind, List = List, Delimiter = now.Delimiter, Encoding = now.Encoding };
+    }
+
+    public static string SeenOf(ReadOptions now)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        return $"{now.Kind} {now.Delimiter} {now.List}".Trim();
     }
 
     public static string NameOf(char delimiter) => delimiter == '\t' ? Tab : delimiter.ToString();
@@ -76,8 +87,12 @@ public static class ReadingChoices
         ArgumentNullException.ThrowIfNull(reading);
         var names = reading.Lists.ToDictionary(list => list.Id);
         var used = reading.Used.List is { } one && names.ContainsKey(one) ? one : null;
-        var chosen = Of([.. names.Keys], id => id, id => names[id].Rows is { } rows && reading.Used.Kind != FileKind.Excel ? PageTexts.Get("Bench.List.Rows", names[id].Name, PageTexts.CountOf(rows, "Deliveries.Rows")) : names[id].Name, set?.List, used, set?.Kind is null ? reading.Recognised?.List : null);
-        return used is null ? new Chosen([new Choice("", PageTexts.Get("Bench.List.Choose")), .. chosen.Choices.Where(choice => choice.Value.Length > 0)], "") : chosen;
+        var isSheet = reading.Used.Kind == FileKind.Excel;
+        var chosen = isSheet
+            ? Of([.. names.Keys], id => id, id => names[id].Name, set?.List, used, set?.Kind is null ? reading.Recognised?.List : null)
+            : new Chosen([.. names.Values.Select(list => new Choice(list.Id, list.Rows is { } rows ? PageTexts.Get("Bench.List.Rows", list.Name, PageTexts.CountOf(rows, "Deliveries.Rows")) : list.Name))], used ?? "");
+        var missing = set?.List ?? ""; // it stays set as long as nobody chooses another one
+        return used is null ? new Chosen([new Choice(missing, PageTexts.Get("Bench.List.Choose")), .. chosen.Choices.Where(choice => choice.Value.Length > 0 && choice.Value != missing)], missing) : chosen;
     }
 
     public static Chosen HeaderRows(ReadOptions set, ReadingPart reading)

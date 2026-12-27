@@ -1,5 +1,6 @@
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Common;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
@@ -10,6 +11,7 @@ using MatTransform.Engine.Reading;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Targets;
 using MatTransform.Infrastructure.Workbench;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,13 +52,14 @@ public sealed class ProfileStart(AppDbContext db, LogWriter log)
         }
 
         var name = await WorkbenchService.SupplierAsync(db, supplier, null, cancel);
-        var into = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Key == target, cancel) ?? throw new RuleException("Rule.TargetMissing", "Target");
+        var chosen = await db.Targets.Where(x => x.Key == target).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel) ?? throw new RuleException("Rule.TargetMissing", "Target");
+        var into = await TargetLock.HoldAsync(db, actor, chosen, cancel); // so nobody deletes it in the meantime
         var outputs = await db.Outputs.Where(x => x.TargetId == into.Id).OrderBy(x => x.Place).Select(x => x.Key).ToListAsync(cancel);
-        var profile = new Profile { Reading = Reading(delivery.Kind, found), Fields = FirstMapping.Of(found.Columns, into.Fields, into.Words) };
-        var draft = db.Drafts.Add(new ProfileDraft { DeliveryId = id, AccountId = actor.Id, Name = name, Content = ProfileCheck.Normalise(new ProfileContent(profile, into.Key, outputs)) }).Entity;
+        var profile = new Profile { Reading = Reading(delivery.Kind, found), Fields = FirstMapping.Of(found.Columns, into.Fields, into.Words, name) };
+        var draft = db.Drafts.Add(new ProfileDraft { DeliveryId = id, AccountId = actor.Id, Name = name, NameKey = NameKey.Of(name), Content = ProfileCheck.Normalise(new ProfileContent(profile, into.Key, outputs)) }).Entity;
         delivery.State = DeliveryState.Drafting;
         log.Add(LogAction.ProfileBegun, Severity.Info, actor, id, name);
-        await db.SaveChangesAsync(cancel);
+        await db.SaveSupplierAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         return draft.Id;
     }

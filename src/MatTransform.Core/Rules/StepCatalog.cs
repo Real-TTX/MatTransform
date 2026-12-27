@@ -78,13 +78,14 @@ public static class StepCatalog
     }
 
     /// <summary>
-    /// Adds a step where it does something. What works on text goes in front of the first step that makes a number or a date of it: behind that one there is no "€" left to remove.
+    /// Adds a step where it does something. What works on text goes in front of the first step that makes a number or a date of it: behind that one there is no "€" left to remove. What reads a number goes in front
+    /// of the first one that calculates with it.
     /// </summary>
     public static IReadOnlyList<Step> Add(IReadOnlyList<Step> steps, Step step)
     {
         ArgumentNullException.ThrowIfNull(steps);
         List<Step> after = [.. steps];
-        var reads = step is TextStep or EmptyWhen or Translate ? after.FindIndex(Reads) : -1;
+        var reads = step is TextStep or EmptyWhen or Translate ? after.FindIndex(Reads) : step is ReadNumber or FirstNumber ? after.FindIndex(other => other is NumberStep) : -1;
         after.Insert(reads < 0 ? after.Count : reads, step);
         return after;
     }

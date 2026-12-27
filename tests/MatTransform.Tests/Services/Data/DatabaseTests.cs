@@ -1,4 +1,5 @@
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Common;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Settings;
@@ -99,6 +100,33 @@ public sealed class DatabaseStarterTests(TestDatabases databases)
         }
 
         await TestDatabases.DropAsync(connection);
+    }
+
+    /// <summary>Before a supplier could have only one profile, two people could make one at the same moment.</summary>
+    [DbFact]
+    public async Task Profiles_with_the_same_supplier_are_told_apart_when_the_program_is_renewed()
+    {
+        var connection = await databases.CreateAsync(migrated: false);
+        try
+        {
+            await using var db = TestDatabases.Open(connection);
+            var migrations = db.Database.GetMigrations().ToList();
+            await db.GetService<IMigrator>().MigrateAsync(migrations[migrations.FindIndex(name => name.EndsWith("_OneProfilePerSupplier", StringComparison.Ordinal)) - 1]);
+            foreach (var name in new[] { "Falkner", "falkner", "Falkner (2)", "Pellin", "FALKNER", "" , "  ", new string('x', 100), new string('X', 100) })
+            {
+                await db.Database.ExecuteSqlAsync($"""insert into "ProfileDraft" ("Name", "Content", "Format", "Revision", "CreateDate", "UpdateDate", "CreateUserId", "UpdateUserId") values ({name}, {"{}"}::json, 1, 1, now(), now(), 0, 0)""");
+            }
+
+            await StartAsync(connection);
+            var names = await db.Drafts.OrderBy(x => x.Id).Select(x => new { x.Name, x.NameKey }).ToListAsync();
+            Assert.Equal(["Falkner", "falkner (3)", "Falkner (2)", "Pellin", "FALKNER (4)"], names.Take(5).Select(one => one.Name));
+            Assert.Equal(names.Count, names.Select(one => one.NameKey).Distinct().Count());
+            Assert.All(names, one => Assert.Equal(NameKey.Of(one.Name), one.NameKey));
+        }
+        finally
+        {
+            await TestDatabases.DropAsync(connection);
+        }
     }
 
     private static async Task StartAsync(string connection, ILogger<DatabaseStarter>? log = null, CancellationToken cancel = default)

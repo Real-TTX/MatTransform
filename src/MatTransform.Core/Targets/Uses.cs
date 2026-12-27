@@ -33,6 +33,9 @@ public static class Uses
 
     public static IReadOnlyList<ProfileDraft> DraftsOf(TargetOutput output, IEnumerable<ProfileDraft> drafts) => [.. drafts.Where(draft => draft.Content.Outputs.Contains(output.Key))];
 
+    /// <summary>The profiles that fill the field.</summary>
+    public static IReadOnlyList<ProfileDraft> DraftsOf(Target target, string field, IEnumerable<ProfileDraft> drafts) => [.. DraftsOf(target, drafts).Where(draft => ProfileEdit.IsFilled(ProfileEdit.Of(draft.Content, field)))];
+
     public static IReadOnlyList<ProfileDraft> DraftsOf(SavedRule rule, IEnumerable<ProfileDraft> drafts) => [.. drafts.Where(draft => ProfileCheck.RulesOf(draft.Content.Profile).Contains(rule.Key))];
 
     /// <summary>The output without a field that is about to go.</summary>
