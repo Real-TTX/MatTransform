@@ -142,16 +142,17 @@ async function add(page, step, fields) {
   await answered(page, 'Put', () => page.click('#step-dialog .mat-btn--primary'));
 }
 
-/** Looks at an open dialog at each width, light and dark. */
+/** Looks at an open dialog at each width, light and dark, in the language of the page. */
 async function lookAt(page, name) {
+  const lang = await page.evaluate(() => document.documentElement.lang);
   for (const [width, screen] of Object.entries(SCREENS)) {
     await page.setViewportSize(screen.viewport);
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.waitForTimeout(150);
-      const picture = `${name}-de-${width}-${colorScheme}`;
+      const picture = `${name}-${lang}-${width}-${colorScheme}`;
       await shoot(page, picture, false);
-      for (const words of (await page.evaluate(inspect, 'de')).filter(words => !words.startsWith('too small'))) problems.push(`${picture}: ${words}`);
+      for (const words of (await page.evaluate(inspect, lang)).filter(words => !words.startsWith('too small'))) problems.push(`${picture}: ${words}`);
     }
   }
   await page.setViewportSize(SCREENS[1440].viewport);

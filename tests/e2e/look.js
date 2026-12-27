@@ -28,6 +28,7 @@ function inspect(lang) {
     for (let at = e.parentElement; at && !at.matches(SIDEWAYS); at = at.parentElement) {
       const frame = at.getBoundingClientRect();
       if (frame.width > 2 && getComputedStyle(at).overflowX !== 'visible' && right > frame.right + 1) return true; // a smaller one is only for screen readers
+      if (getComputedStyle(at).position === 'fixed') return false; // it lies above everything around it
     }
     return false;
   };
