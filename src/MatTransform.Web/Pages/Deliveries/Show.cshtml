@@ -64,9 +64,13 @@ else if (run?.Reasons.Any(reason => reason.Code == CheckCode.Changed) is true &&
       <partial name="_Calculating" model="Model" />
       break;
     case DeliveryState.Check when run is not null:
-      @if (run.Read > 0)
+      @if (run.Read > 0 && (blocking.Count == 0 || run.Findings.Count > 0))
       {
         <partial name="_Hints" model="Model" />
+      }
+      @if (blocking.Count > 0 && one.Found is not null)
+      {
+        <partial name="_Columns" model="Model" />
       }
       break;
     case DeliveryState.Done when Model.Result.Written is not null:
@@ -95,7 +99,7 @@ else if (run?.Reasons.Any(reason => reason.Code == CheckCode.Changed) is true &&
   }
   </div>
   <div class="tf-column">
-  @if (one.State is DeliveryState.Check or DeliveryState.Done && run is { Read: > 0 })
+  @if (one.State is DeliveryState.Check or DeliveryState.Done && blocking.Count == 0 && run is { Read: > 0 })
   {
     <partial name="_PutOut" model="Model" />
   }

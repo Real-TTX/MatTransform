@@ -85,7 +85,10 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         var page = await ListAsync(actor, DeliveryFilter.Open, null, 1, cancel);
         var shown = page.Rows.Take(Limits.WaitingShown).ToList();
         var drafts = await DraftLines.OfAsync(db, [.. shown.Where(line => line.State == DeliveryState.Drafting).Select(line => line.Id)], cancel);
-        return page with { Rows = [.. shown.Select(line => line with { Draft = drafts.GetValueOrDefault(line.Id) })] };
+        var checkedOnes = shown.Where(line => line.State == DeliveryState.Check).Select(line => line.Id).ToList();
+        var results = await db.Runs.AsNoTracking().Where(run => checkedOnes.Contains(run.DeliveryId) && db.Deliveries.Any(x => x.RunId == run.Id)).Select(run => new { run.DeliveryId, run.Reasons }).ToListAsync(cancel);
+        var blocked = results.Where(run => run.Reasons.Any(reason => reason.Blocks)).Select(run => run.DeliveryId).ToHashSet();
+        return page with { Rows = [.. shown.Select(line => line with { Draft = drafts.GetValueOrDefault(line.Id), IsBlocked = blocked.Contains(line.Id) })] };
     }
 
     public Task<int> CountAsync(Person actor, CancellationToken cancel = default)

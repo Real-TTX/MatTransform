@@ -3,7 +3,10 @@ using System.Globalization;
 using System.Text;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Bench;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
+using MatTransform.Engine.Rules;
+using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Workbench;
 using MatTransform.Tests.Services.Targets;
 using MatTransform.Tests.Support;
@@ -51,6 +54,45 @@ public sealed class BigFileTests(SampleApp app, ITestOutputHelper output) : ICla
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20: a change {middle:0} ms (slowest {changes.Max():0} ms), exact numbers {exact.Order().ElementAt(Changes / 2) / 1000:0.0} s (slowest {slowest / 1000:0.0} s), at most {memory} MB with the test beside it"));
         Assert.True(middle < 150 * Patience, $"A change takes {middle} ms.");
         Assert.True(slowest < 4_000 * Patience, $"Exact numbers take {slowest} ms.");
+        Assert.True(memory < 600 * Patience, $"{memory} MB.");
+    }
+
+    /// <summary>All rows into three files. The goals are 30 s and the same 600 MB; the page has to know all the time how far it is.</summary>
+    [SpeedTheory]
+    [InlineData("out.csv")]
+    [InlineData("out.xlsx")]
+    public async Task A_large_list_goes_out_into_three_files(string name)
+    {
+        var person = await app.AddPersonAsync(name, AppRole.Editor);
+        var draft = await app.BeginAsync(person, name, name.EndsWith(".csv", StringComparison.Ordinal) ? Csv() : Xlsx(), name);
+        await app.BenchAsync(service => service.ChangeAsync(person, draft, 1, (content, _) => ProfileEdit.AddStep(ProfileEdit.AddStep(content, "currency", new FixedValue("EUR"), out var _1), "tax_rate", new FixedValue("19"), out var _2)));
+        var view = await app.OutputAsync(person, draft);
+        Assert.True(view.Count.Tally!.Good > 0);
+        var saved = await app.SaveAsync(person, draft, new SaveOrder(view.Draft.Revision, PutOut: true, view.Output!.Seen));
+        var clock = Stopwatch.StartNew();
+        var work = app.WorkAsync("files");
+        var seen = new HashSet<(int File, int Percent)>();
+        while (!work.IsCompleted)
+        {
+            if ((await app.ResultAsync(person, saved.Delivery!.Value)).Progress is { } progress)
+            {
+                seen.Add((progress.File, progress.Percent));
+            }
+
+            await Task.Delay(100);
+        }
+
+        await work;
+        var time = clock.Elapsed.TotalSeconds;
+        var result = await app.ResultAsync(person, saved.Delivery!.Value);
+        Assert.Equal(Rows, result.Run!.Good + result.Run.HeldBack + result.Run.Dropped);
+        Assert.Equal(3, result.Files.Count(file => file.OutputKey is not null));
+        Assert.All(result.Files.Where(file => file.OutputKey is not null), file => Assert.Equal(result.Run.Good, file.Rows));
+        using var process = Process.GetCurrentProcess();
+        var memory = process.PeakWorkingSet64 / 1024 / 1024;
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20 into three files with {result.Files.Sum(file => file.Size) / 1024 / 1024} MB: {time:0.0} s, {result.Run.HeldBack} rows held back, {seen.Count} steps of progress seen, at most {memory} MB with the test beside it"));
+        Assert.True(seen.Count > 5, "The progress stands still.");
+        Assert.True(time < 30 * Patience, $"It takes {time} s.");
         Assert.True(memory < 600 * Patience, $"{memory} MB.");
     }
 

@@ -209,6 +209,29 @@ public sealed class PutOutTests(SampleApp app) : IClassFixture<SampleApp>
         await app.CalculateAsync(person, saved.Profile, "danach.csv");
     }
 
+    /// <summary>A program that dies while it writes leaves files that nobody knows. Those that can be downloaded stay.</summary>
+    [DbFact]
+    public async Task What_a_killed_program_leaves_behind_goes_after_a_day()
+    {
+        var (person, target) = await BeginAsync();
+        var delivery = (await app.PutOutAsync(person, target, "Falkner " + person.Id)).Delivery!.Value;
+        var known = OnDisk(delivery).ToList();
+        var folder = await FolderAsync(delivery);
+        await File.WriteAllTextAsync(Path.Combine(folder, "abcdefghijkl"), "half a file");
+        await CareAsync();
+        Assert.Equal(known.Count + 1, OnDisk(delivery).Count()); // it may be one that is being written right now
+        foreach (var file in new DirectoryInfo(folder).EnumerateFileSystemInfos().Append(new DirectoryInfo(folder)))
+        {
+            file.LastWriteTimeUtc = app.Clock.GetUtcNow().UtcDateTime.AddDays(-2);
+        }
+
+        await CareAsync();
+        Assert.Equal(known, OnDisk(delivery));
+        Assert.True(File.Exists(Path.Combine(folder, "original")));
+
+        Task CareAsync() => app.WithAsync(sp => sp.GetRequiredService<DeliveryKeeper>().CareAsync(CancellationToken.None));
+    }
+
     private async Task<(Person Person, string Target)> BeginAsync() =>
         (await app.AddPersonAsync("Out" + Guid.NewGuid().ToString("N")[..8], AppRole.Editor), await app.TargetAsync(new CsvFormat(), new JsonFormat()));
 

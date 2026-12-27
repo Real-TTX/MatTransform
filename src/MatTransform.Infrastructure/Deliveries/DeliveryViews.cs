@@ -28,7 +28,7 @@ public enum DeliveryFilter
 }
 
 /// <param name="Draft">The profile that somebody is making with it.</param>
-public sealed record DeliveryLine(long Id, string FileName, DateTime At, DeliveryState State, int? Rows, int? Columns, string? Supplier = null, DraftLine? Draft = null);
+public sealed record DeliveryLine(long Id, string FileName, DateTime At, DeliveryState State, int? Rows, int? Columns, string? Supplier = null, DraftLine? Draft = null, bool IsBlocked = false);
 
 /// <summary>How far a new profile is.</summary>
 /// <param name="Filled">How many fields of the target have a column or a value.</param>

@@ -3,7 +3,6 @@
 @{
   var (one, run, written) = (Model.Delivery, Model.Result.Run!, Model.Result.Written);
   var again = one.State == DeliveryState.Done;
-  var mayPut = Model.MayWork && !run.IsBlocked;
   var notes = run.Reasons.Where(reason => reason.Code is CheckCode.FirstTime or CheckCode.AlwaysAsk).ToList();
 }
 <section class="mat-card">
@@ -12,7 +11,7 @@
     <form class="tf-put" method="post" action="@Model.Here?handler=PutOut" asp-antiforgery="true">
       <input type="hidden" name="Run" value="@run.Id" />
       <p class="tf-big"><strong data-news>@UiHtml.Number(run.Good)</strong><span>@(run.HeldBack == 0 ? T[run.Good == 1 ? "Out.Articles.One" : "Out.Articles"] : T[run.Good == 1 ? "Out.ArticlesBut.One" : "Out.ArticlesBut", T.Count(run.HeldBack, "Out.StayOut")])</span></p>
-      @if (mayPut)
+      @if (Model.MayWork)
       {
         <fieldset class="mat-fieldset">
           <legend class="mat-legend">@T["Bench.Outputs"]</legend>
