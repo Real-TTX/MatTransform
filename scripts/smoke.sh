@@ -46,7 +46,8 @@ for _ in $(seq 30); do
   has "$page" 'data-again' || break
   sleep 1
 done
-has "$page" '2 Zeilen' && has "$page" 'Hammer' || fail "a price list is not read"
+has "$page" '2 Zeilen' || fail "a price list is not read"
+has "$page" 'Hammer' || fail "a price list is not read"
 
 [ "$(docker compose exec -T web id -u)" != 0 ] || fail "the app runs as root"
 if docker compose exec -T web touch /app/probe 2> /dev/null; then fail "the app can change its own program"; fi
