@@ -265,6 +265,15 @@
 .tf-pairs { display: grid; gap: var(--mat-space-2); }
 .tf-pair, .tf-pairs__head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--mat-control-h); align-items: center; gap: var(--mat-space-2); }
 .tf-pairs__head { font-size: var(--mat-fs-sm); font-weight: 600; }
+.tf-tiers .tf-pair label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 600px) { /* the names of these fields are too long for two side by side */
+  .tf-tiers .tf-pairs__head { display: none; }
+  .tf-tiers .tf-pairs { gap: var(--mat-space-4); }
+  .tf-tiers .tf-pair { grid-template-columns: minmax(0, 1fr) var(--mat-control-h); }
+  .tf-tiers .tf-pair label { display: grid; gap: var(--mat-space-1); grid-column: 1; }
+  .tf-tiers .tf-pair label > span { position: static; width: auto; height: auto; clip-path: none; font-size: var(--mat-fs-sm); font-weight: 600; }
+  .tf-tiers .tf-pair > .mat-btn { grid-area: 1 / 2; align-self: end; }
+}
 
 form #taken { justify-self: start; margin-top: var(--mat-space-2); }
 

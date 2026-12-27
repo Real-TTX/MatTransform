@@ -34,7 +34,7 @@ else
               <td data-label="@T["Profiles.Last"]" class="@(line.LastAt is null ? "mat-hide-sm" : "")">
                 @if (line is { LastAt: { } at, LastGood: { } good })
                 {
-                  <span>@T.Date(at)</span> <span class="mat-muted">@T.Count(good, "Out.Count")</span>
+                  <text>@T.Date(at), @T.Count(good, "Out.Count")</text>
                 }
                 else
                 {

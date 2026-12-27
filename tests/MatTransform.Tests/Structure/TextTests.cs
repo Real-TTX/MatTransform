@@ -46,7 +46,7 @@ public sealed partial class TextTests
     /// <summary>What stands in the history of a delivery.</summary>
     private static readonly string[] OfDeliveries = [nameof(LogAction.FileImported), nameof(LogAction.FileRead), nameof(LogAction.FileUnreadable), nameof(LogAction.FileFailed), nameof(LogAction.FileRetried), nameof(LogAction.ProfileBegun),
         nameof(LogAction.ProfileChosen), nameof(LogAction.ProfileReleased), nameof(LogAction.ProfileSaved), nameof(LogAction.Calculated), nameof(LogAction.CalculationFailed), nameof(LogAction.FilesWritten),
-        nameof(LogAction.ProfileRecognised), nameof(LogAction.QuestionAnswered), nameof(LogAction.OutputKept), nameof(LogAction.CalculatedAgain)];
+        nameof(LogAction.ProfileRecognised), nameof(LogAction.ColumnMissing), nameof(LogAction.QuestionAnswered), nameof(LogAction.OutputKept), nameof(LogAction.CalculatedAgain)];
 
     /// <summary>What a star can stand for where a key is put together from pieces.</summary>
     private static IEnumerable<string> RowKinds => new[] { RuleStage.Rows, RuleStage.Result }.SelectMany(stage => RowCatalog.For(stage, inFile: true)).Select(offer => offer.Key).Distinct();

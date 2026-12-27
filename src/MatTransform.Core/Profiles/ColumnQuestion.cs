@@ -16,6 +16,9 @@ namespace MatTransform.Core.Profiles;
 /// <param name="Candidate">The column that it most likely is now.</param>
 public sealed record ColumnQuestion(string Column, IReadOnlyList<string> Fields, bool CanStayEmpty, bool IsForRules, FoundColumn? Before, string? Candidate)
 {
+    /// <summary>The rules for rows that need it. A saved one stands here as what it does.</summary>
+    public IReadOnlyList<RowRule> Rules { get; init; } = [];
+
     /// <summary>The columns that the profile speaks of and the file does not have, as the engine finds them when it calculates.</summary>
     public static IReadOnlyList<string> Missing(Profile profile, IReadOnlyList<FoundColumn> now, IReadOnlyDictionary<string, RuleContent> rules)
     {
@@ -44,7 +47,10 @@ public sealed record ColumnQuestion(string Column, IReadOnlyList<string> Fields,
             var isNeeded = needing.Exists(row => row.Field.Required && mapped.Exists(mapping => mapping.FieldId == row.Field.Id && !mapping.Steps.Any(step => !step.Off && step is WhenEmpty or FixedValue)));
             var candidate = Closest(column, free, [.. needing.Where(row => mapped.Exists(mapping => mapping.FieldId == row.Field.Id))], words);
             free.Remove(candidate ?? "");
-            questions.Add(new ColumnQuestion(column, [.. needing.Select(row => row.Field.Name)], !isNeeded, ids.Count == 0, before.FirstOrDefault(one => Is(one.Name)), candidate));
+            questions.Add(new ColumnQuestion(column, [.. needing.Select(row => row.Field.Name)], !isNeeded, ids.Count == 0, before.FirstOrDefault(one => Is(one.Name)), candidate)
+            {
+                Rules = [.. content.Profile.RowRules.Where(rule => !rule.Off).Select(rule => rule is SavedRowRule saved ? rules.GetValueOrDefault(saved.Name)?.Row : rule).OfType<RowRule>().Where(rule => rule.Names().Any(Is))],
+            });
 
             bool Is(string? name) => string.Equals(name, column, StringComparison.OrdinalIgnoreCase);
         }

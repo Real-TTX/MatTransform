@@ -4,6 +4,7 @@
 @{
   var run = Model.Result.Shown!;
   var reasons = run.Reasons.Where(reason => reason.IsHint).ToList();
+  var isOdd = Model.Delivery.State == DeliveryState.Check && Model.IsOdd; // the rows are right, and still something is wrong with the list
   var known = run.Reasons.FirstOrDefault(reason => reason.Code == CheckCode.KnownLists);
   var findings = run.Findings.OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows).ToList();
   var shown = Model.ShowsAll ? findings : findings.Take(ShowModel.FirstHints).ToList();
@@ -15,7 +16,7 @@
   <div class="mat-card__head"><h2 class="mat-card__title">@T["Bench.Hints"]</h2><p class="mat-card__sub">@T.Rows(run.Read, run.Dropped, run.HeldBack)</p></div>
   @if (reasons.Count + findings.Count == 0 && !run.IsBlocked)
   {
-    <p class="tf-clear">@UiHtml.Icon("check-circle")<span>@T["Bench.Hints.None"]</span></p>
+    <p class="tf-clear @(isOdd ? "is-plain" : "")">@UiHtml.Icon(isOdd ? "check" : "check-circle")<span>@T[isOdd ? "Rows.NoError" : "Bench.Hints.None"]</span></p>
   }
   else if (reasons.Count + findings.Count > 0)
   {

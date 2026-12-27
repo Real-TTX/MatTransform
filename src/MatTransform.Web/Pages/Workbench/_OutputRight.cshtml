@@ -40,9 +40,9 @@
   <fieldset class="mat-fieldset">
     <legend class="mat-legend">@T["Bench.NextTime"]</legend>
     <div class="mat-checks tf-outputs">
-      @foreach (var (ask, text) in new[] { (false, T["Bench.NextTime.Go"]), (true, T["Bench.NextTime.Ask"]) })
+      @foreach (var (ask, text) in new[] { ("false", T["Bench.NextTime.Go"]), ("true", T["Bench.NextTime.Ask"]) })
       {
-        <label class="mat-check"><input type="radio" id="ask-@ask" name="AlwaysAsk" value="@ask" checked="@(view.Content.AlwaysAsk == ask)" /><span class="mat-check__text">@text</span></label>
+        <label class="mat-check"><input type="radio" id="ask-@ask" name="AlwaysAsk" value="@ask" checked="@(ask == (view.Content.AlwaysAsk ? "true" : "false"))" /><span class="mat-check__text">@text</span></label>
       }
     </div>
   </fieldset>

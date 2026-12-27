@@ -30,6 +30,8 @@
   "Profiles.OutputGone": { "de": "gelöschte Ausgabe", "en": "deleted output" },
   "Profiles.NoOutput": { "de": "keine Ausgabe", "en": "no output" },
   "Profiles.NoRule": { "de": "Keine Regel", "en": "No rule" },
+  "Profiles.AllRows": { "de": "Alle Zeilen bleiben", "en": "All rows stay" },
+  "Profiles.Filled": { "de": "{0} von {1} Feldern gefüllt", "en": "{0} of {1} fields filled" },
   "Profiles.NoStep": { "de": "Kein Schritt", "en": "No step" },
   "Profiles.Off": { "de": "{0} (aus)", "en": "{0} (off)" },
   "Profiles.Without": { "de": "ohne {0}", "en": "without {0}" },

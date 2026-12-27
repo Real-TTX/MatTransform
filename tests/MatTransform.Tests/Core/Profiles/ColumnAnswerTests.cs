@@ -86,6 +86,7 @@ public sealed class ColumnAnswerTests
     {
         Assert.False(Ask(["Nummer"], ["Nr"])[0].CanStayEmpty);
         Assert.Equal((true, true), Ask(["Status"], ["Nr"]) is [var one] ? (one.CanStayEmpty, one.IsForRules) : default);
+        Assert.Equal([Rules["row"].Row!], Ask(["Status"], ["Nr"])[0].Rules); // named by what it does, also when it is a saved one
         Assert.Equal((true, false, "Bezeichnung"), Ask(["Farbe"], ["Nr"]) is [var other] ? (other.CanStayEmpty, other.IsForRules, other.Fields.Single()) : default);
     }
 

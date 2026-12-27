@@ -50,6 +50,7 @@
   "Log.FileFailed": { "de": "Das Lesen ist fehlgeschlagen: {0}", "en": "Reading failed: {0}" },
   "Log.FileRetried": { "de": "Datei wird noch einmal gelesen: {0}", "en": "Reading the file {0} once more" },
   "Log.DeliveryDeleted": { "de": "Lieferung gelöscht: {0}", "en": "Deleted the delivery {0}" },
+  "Log.ColumnMissing": { "de": "{0}: Spalte fehlt: {1}", "en": "{0}: column missing: {1}" },
   "Log.ProfileRecognised": { "de": "{1} als {0} erkannt", "en": "Recognised {1} as {0}" },
   "Log.QuestionAnswered": { "de": "Frage zu {1} beantwortet: {0}", "en": "Answered the question about {1}: {0}" },
   "Log.OutputKept": { "de": "Alte Ausgabe behalten: {0}", "en": "Kept the old export of {0}" },

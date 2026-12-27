@@ -92,6 +92,7 @@ public enum LogAction
     ProfileReleased,
     ProfileSaved,
     ProfileRecognised,
+    ColumnMissing,
     ProfileChanged,
     ProfileDeleted,
     QuestionAnswered,

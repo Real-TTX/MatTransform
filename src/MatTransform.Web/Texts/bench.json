@@ -298,6 +298,7 @@
   "Out.HeldBack": { "de": "Was draußen bleibt", "en": "Rows that stay out" },
   "Rows.Look": { "de": "Zeilen ansehen, die draußen bleiben", "en": "Look at the rows that stay out" },
   "Rows.LeftOut": { "de": "{0} durch Regeln weggelassen", "en": "{0} left out by rules" },
+  "Rows.NoError": { "de": "Keine Zeile hat einen Fehler", "en": "No row has an error" },
   "Rows.LeftOut.One": { "de": "1 durch eine Regel weggelassen", "en": "1 left out by a rule" },
   "Rows.Wrong": { "de": "{0} mit Fehler", "en": "{0} with errors" },
   "Rows.Wrong.One": { "de": "1 mit Fehler", "en": "1 with an error" },

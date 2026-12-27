@@ -14,6 +14,7 @@
 :is(.tf-lines, .tf-split--wide) .mat-card__foot .mat-btn--ghost { margin-left: calc(var(--mat-space-3) * -1); }
 .tf-clear { display: flex; align-items: center; gap: var(--mat-space-3); margin: 0; padding: var(--mat-space-5) var(--mat-card-pad); color: var(--mat-text-muted); }
 .tf-clear .mat-icon { color: var(--mat-success-text); font-size: 1.25rem; }
+.tf-clear.is-plain .mat-icon { color: inherit; }
 .mat-timeline > li:last-child { padding-bottom: 0; }
 .tf-state { display: flex; align-items: center; gap: var(--mat-space-4); }
 .tf-samples { display: flex; flex-wrap: wrap; gap: var(--mat-space-1); text-align: left; }
@@ -114,6 +115,8 @@
 .tf-asked .mat-card__body { display: grid; gap: var(--mat-space-5); }
 .tf-asked .mat-card__title { overflow-wrap: anywhere; }
 .tf-asked .mat-checks { display: grid; gap: var(--mat-space-1); }
+.tf-asked .mat-card__head { display: block; } /* a rule is a whole sentence, below the name of the column */
+.tf-asked .mat-card__sub p { margin: 0; }
 .tf-asked__other { display: none; gap: var(--mat-space-2); padding: 0 0 var(--mat-space-2) 30px; } /* below the words of its choice */
 .mat-check:has([value="Other"]:checked) + .tf-asked__other { display: grid; }
 .tf-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-3); } /* also on a phone: whoever compares wants both side by side */
@@ -127,6 +130,7 @@
 .tf-flow .mat-item__main { align-items: flex-start; }
 .tf-flow .mat-item__main:hover { background: none; } /* only its button leads somewhere */
 .tf-flow .mat-item__body { gap: var(--mat-space-1); overflow-wrap: anywhere; }
+.tf-lines a .mat-item__title { overflow-wrap: anywhere; white-space: normal; } /* names of files, which have no blanks */
 .tf-flow :is(.mat-item__title, .mat-item__text), #versions .mat-item__text { white-space: normal; }
 .tf-flow .mat-btn { flex: none; margin-right: calc(var(--mat-space-3) * -1); }
 .tf-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--mat-space-3); }
@@ -134,6 +138,16 @@
 .tf-compare :is(th, td) { vertical-align: top; overflow-wrap: anywhere; white-space: normal; }
 .tf-compare thead small { display: block; font-weight: 400; }
 .tf-pill-link { display: inline-block; }
+@media (max-width: 720px) { /* what is compared stands above both versions */
+  .tf-compare tbody th { display: block; width: auto; padding: 0; background: none; color: var(--mat-text); font-weight: 600; text-align: left; }
+  .tf-compare tbody td { justify-content: flex-start; gap: var(--mat-space-3); text-align: left; }
+  .tf-compare tbody td::before { flex: none; min-width: 5.5em; }
+}
+@media (pointer: coarse) { /* 44 px for the finger, the look stays */
+  .mat-page__sub a { padding-block: 12px; margin-block: -12px; }
+  .tf-flow .mat-btn { position: relative; }
+  .tf-flow .mat-btn::before { content: ""; position: absolute; inset: -8px 0; }
+}
 @media (min-width: 721px) {
   .tf-profiles table, .tf-versions table, .tf-compare table { table-layout: fixed; }
   .tf-profiles :is(a, td:nth-child(2)), .tf-versions td { overflow-wrap: anywhere; }

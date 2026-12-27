@@ -1,4 +1,6 @@
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
+using MatTransform.Engine.Running;
 
 namespace MatTransform.Web.Infrastructure;
 
@@ -16,6 +18,14 @@ public static class QuestionText
             [] => PageTexts.Get("State.Question"),
             _ => PageTexts.Get("Question.Missing.Many", questions.Count),
         };
+    }
+
+    /// <summary>What the rules do that need the column.</summary>
+    public static IEnumerable<string> Rules(ColumnQuestion asked)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+        var terms = new RuleTerms(new Dictionary<string, RuleField>(), new Dictionary<string, string>(), PageTexts.ColumnOf);
+        return asked.Rules.Select(rule => terms.Sentence(PageTexts.Language, Stage.Rows, rule));
     }
 
     /// <summary>What the page asks.</summary>

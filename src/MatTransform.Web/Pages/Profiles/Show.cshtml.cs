@@ -65,9 +65,15 @@ public sealed class ShowModel(ProfileService profiles, ProfileRemover remover, D
 
     public async Task<IActionResult> OnPostCopyAsync(long id)
     {
-        var copy = await profiles.CopyAsync(Person, id, Ct);
-        Flash(T("Profiles.Copied"));
-        return Redirect($"/profiles/{copy}/details");
+        var copy = 0L;
+        if (await TryAsync(async () => copy = await profiles.CopyAsync(Person, id, Ct)))
+        {
+            Flash(T("Profiles.Copied"));
+            return Redirect($"/profiles/{copy}/details");
+        }
+
+        await LoadAsync(id);
+        return Page();
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(long id)
@@ -101,8 +107,8 @@ public sealed class ShowModel(ProfileService profiles, ProfileRemover remover, D
         [
             new("tag", T("Profiles.Step.Name"), T("Profiles.Step.Name.Text", profile.Name, words.Target ?? T("Profiles.TargetGone")), [], null, words.Target is null),
             new("file-text", T("Bench.Reading"), text.Reading, [], WorkPlace.Reading),
-            new("filter", T("Stage.Rows"), content.Profile.RowRules.Count == 0 ? T("RowRules.AllStay") : text.Rules(Stage.Rows), [], "rows"),
-            new("columns", T("Bench.Fields"), T("Bench.Filled", filled.Count, words.Fields.Rows.Count), named.Count > 0 && filled.Count > named.Count ? [.. named, T("Profiles.More", filled.Count - named.Count)] : named, "fields"),
+            new("filter", T("Stage.Rows"), content.Profile.RowRules.Count == 0 ? T("Profiles.AllRows") : text.Rules(Stage.Rows), [], "rows"),
+            new("columns", T("Bench.Fields"), T("Profiles.Filled", filled.Count, words.Fields.Rows.Count), named.Count > 0 && filled.Count > named.Count ? [.. named, T("Profiles.More", filled.Count - named.Count)] : named, "fields"),
             new("sliders", T("Stage.Result"), text.Rules(Stage.Result), [], "result"),
             new("check-circle", T("Profiles.Step.Check"), text.NextTime, [], "output"),
             new("export", T("Bench.Output"), content.Outputs.Count == 0 ? T("Profiles.NoOutput") : string.Join(", ", content.Outputs.Select(key => words.Outputs.GetValueOrDefault(key) ?? T("Profiles.OutputGone"))), [], "output", content.Outputs.All(key => !words.Outputs.ContainsKey(key))),

@@ -43,6 +43,7 @@
   "History.FileUnreadable": { "de": "Nicht lesbar", "en": "Not readable" },
   "History.FileFailed": { "de": "Lesen fehlgeschlagen", "en": "Reading failed" },
   "History.FileRetried": { "de": "Noch einmal gelesen", "en": "Read once more" },
+  "History.ColumnMissing": { "de": "Spalte fehlt: {1}", "en": "Column missing: {1}" },
   "History.ProfileRecognised": { "de": "Als {0} erkannt", "en": "Recognised as {0}" },
   "History.QuestionAnswered": { "de": "Geantwortet: {0}", "en": "Answered: {0}" },
   "History.OutputKept": { "de": "Alte Ausgabe behalten", "en": "Kept the old export" },

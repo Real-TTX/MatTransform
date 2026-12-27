@@ -191,6 +191,12 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, RunIn
 
     private async Task LogAsync(RunOrder order, SupplierProfile profile, DeliveryRun run, Delivery delivery, IReadOnlyList<OutputFile> files, CancellationToken cancel)
     {
+        if (delivery.State == DeliveryState.Question)
+        {
+            log.AddCalculated(LogAction.ColumnMissing, null, delivery, profile, delivery.FileName, string.Join(", ", run.Reasons.First(reason => reason.Code == CheckCode.ColumnsMissing).Values));
+            return;
+        }
+
         if (files.Count == 0)
         {
             log.AddCalculated(LogAction.Calculated, null, delivery, profile, delivery.FileName, Of(run.Good), Of(run.HeldBack), Of(run.Dropped));
