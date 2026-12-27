@@ -20,6 +20,9 @@ public enum ReadProblem
 
     /// <summary>More than 16,384 columns. Most likely another list in the file is the right one.</summary>
     TooWide,
+
+    /// <summary>More cells than whoever opens the file wants to have.</summary>
+    TooManyCells,
 }
 
 /// <summary>The file as a whole cannot be read. Wrong values in single rows never throw.</summary>

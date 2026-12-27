@@ -33,6 +33,7 @@ public sealed class SourceTable : IDisposable
     private const int RowsToFindHeader = 50;
     private const int RowsToShow = 20;
     private const int MostColumns = 16_384;
+    private const int RowsBetweenCounts = 1000;
 
     private readonly RawReader _reader;
     private readonly int[] _places;
@@ -45,10 +46,11 @@ public sealed class SourceTable : IDisposable
     /// <summary>Only for CSV, null for all others.</summary>
     private readonly RowLengths? _lengths;
 
-    private SourceTable(FileKind kind, RawReader reader, ReadOptions options)
+    private SourceTable(FileKind kind, RawReader reader, ReadOptions options, long mostCells, CancellationToken stop)
     {
         Kind = kind;
         _reader = reader;
+        Stop = stop;
         if (reader is DelimitedReader delimited)
         {
             Delimiter = delimited.Delimiter;
@@ -60,7 +62,7 @@ public sealed class SourceTable : IDisposable
         var start = new List<RawRow>();
         var show = new List<SourceRow>();
         int? header = options.HeaderRow;
-        using (var rows = reader.Rows().GetEnumerator())
+        using (var rows = RawRows().GetEnumerator())
         {
             // the first rows wait until it is known which of them holds the names
             while (start.Count < RowsToFindHeader && rows.MoveNext())
@@ -140,6 +142,11 @@ public sealed class SourceTable : IDisposable
                     {
                         scouts[i].Look(row.Cells[i]);
                     }
+
+                    if (RowCount % RowsBetweenCounts == 0)
+                    {
+                        CountCells();
+                    }
                 }
             }
         }
@@ -155,12 +162,22 @@ public sealed class SourceTable : IDisposable
             scouts[i].Header = OneLine(reader.Names[i]);
         }
 
+        CountCells();
+
         Start = show;
         UsualNumbers = kind is FileKind.Json or FileKind.Xml ? NumberStyle.English : NumberStyle.German;
         _named = [.. Enumerable.Range(0, scouts.Count).Where(i => scouts[i].Header.Length > 0)];
         _numbers = [.. _named.Where(i => ValueName.Of(scouts[i].Header).IsNumber)];
         _articles = [.. _numbers, .. _named.Where(i => ValueName.Of(scouts[i].Header).IsArticles)];
         (Columns, _places) = Name(scouts, noHeader: HeaderRow == 0 && reader.Names is null, UsualNumbers);
+
+        void CountCells()
+        {
+            if ((long)RowCount * scouts.Count(scout => scout.IsColumn) > mostCells)
+            {
+                throw new ReadException(ReadProblem.TooManyCells, reader.List) { Lists = reader.Lists };
+            }
+        }
     }
 
     public FileKind Kind { get; }
@@ -194,13 +211,18 @@ public sealed class SourceTable : IDisposable
     /// <summary>The first rows as they stand in the file, with title and header.</summary>
     public IReadOnlyList<SourceRow> Start { get; }
 
+    /// <summary>Whoever reads rows after this was cancelled gets an <see cref="OperationCanceledException"/>.</summary>
+    public CancellationToken Stop { get; set; }
+
     /// <summary>JSON and XML come from programs, and those write 1.5.</summary>
     internal NumberStyle UsualNumbers { get; }
 
     /// <param name="stream">Has to be seekable: the file is read more than once.</param>
     /// <param name="fileName">Only the ending counts, and only when the content does not say what the file is.</param>
+    /// <param name="mostCells">Rows times columns. A list with more is refused as soon as it is known.</param>
+    /// <param name="stop">Breaks the opening off. It also becomes <see cref="Stop"/>.</param>
     /// <exception cref="ReadException">The file as a whole cannot be read.</exception>
-    public static SourceTable Open(Stream stream, string fileName, ReadOptions? options = null)
+    public static SourceTable Open(Stream stream, string fileName, ReadOptions? options = null, long mostCells = long.MaxValue, CancellationToken stop = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(fileName);
@@ -218,14 +240,14 @@ public sealed class SourceTable : IDisposable
         var kind = options.Kind ?? FileKinds.Detect(stream, fileName);
         RawReader reader = kind switch
         {
-            FileKind.Excel => new ExcelFileReader(stream, options),
-            FileKind.Json => new JsonFileReader(stream, options),
+            FileKind.Excel => new ExcelFileReader(stream, options, stop),
+            FileKind.Json => new JsonFileReader(stream, options, stop),
             FileKind.Xml => new XmlFileReader(stream, options),
             _ => new DelimitedReader(stream, options),
         };
         try
         {
-            return new SourceTable(kind, reader, options);
+            return new SourceTable(kind, reader, options, mostCells, stop);
         }
         catch
         {
@@ -237,7 +259,7 @@ public sealed class SourceTable : IDisposable
     /// <summary>All rows below the header that are not empty.</summary>
     public IEnumerable<SourceRow> Rows()
     {
-        foreach (var raw in _reader.Rows())
+        foreach (var raw in RawRows())
         {
             var row = WithoutHeader(raw);
             if (row.Number <= HeaderRow || row.IsBlank)
@@ -258,6 +280,16 @@ public sealed class SourceTable : IDisposable
                 RepeatedNumber = HasRepeatedNumber(row),
                 MergedAcross = row.CoveredByNumber?.Any(i => _named.Contains(i) && !IsFilled(row, i)) == true,
             };
+        }
+    }
+
+    /// <summary>All rows as they stand in the file, also the empty ones: a sheet may have a million of them, and nothing is read from the stream meanwhile.</summary>
+    private IEnumerable<RawRow> RawRows()
+    {
+        foreach (var row in _reader.Rows())
+        {
+            Stop.ThrowIfCancellationRequested();
+            yield return row;
         }
     }
 
@@ -330,7 +362,7 @@ public sealed class SourceTable : IDisposable
                 name = $"Empty{++unnamed}";
             }
 
-            if (scout.Filled == 0 && scout.Header.Length == 0)
+            if (!scout.IsColumn)
             {
                 continue;
             }

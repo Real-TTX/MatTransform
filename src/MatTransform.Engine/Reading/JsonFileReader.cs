@@ -19,11 +19,11 @@ internal sealed class JsonFileReader : RawReader, IDisposable
     private readonly NameList _names = new();
     private readonly bool _rowsAreLists;
 
-    public JsonFileReader(Stream stream, ReadOptions options)
+    public JsonFileReader(Stream stream, ReadOptions options, CancellationToken stop)
     {
         _document = Parse(stream, options.Encoding);
         var root = new ListNode(string.Empty, null);
-        Look(_document.RootElement, root);
+        Look(_document.RootElement, root, stop);
         var lists = root.All().Where(node => node.Rows > 0 || node.Repeats).ToList();
 
         // without articles a list of words, else the whole file is one entry
@@ -76,7 +76,7 @@ internal sealed class JsonFileReader : RawReader, IDisposable
     }
 
     /// <summary>Notes everything inside the element, for the choice of the list.</summary>
-    private static void Look(JsonElement element, ListNode node)
+    private static void Look(JsonElement element, ListNode node, CancellationToken stop)
     {
         if (element.ValueKind == JsonValueKind.Array)
         {
@@ -84,23 +84,24 @@ internal sealed class JsonFileReader : RawReader, IDisposable
             foreach (var item in element.EnumerateArray())
             {
                 node.HoldsRecords |= item.ValueKind is JsonValueKind.Object or JsonValueKind.Array;
-                LookAtOne(item, node);
+                LookAtOne(item, node, stop);
             }
         }
         else if (element.ValueKind != JsonValueKind.Null)
         {
-            LookAtOne(element, node);
+            LookAtOne(element, node, stop);
         }
     }
 
-    private static void LookAtOne(JsonElement element, ListNode node)
+    private static void LookAtOne(JsonElement element, ListNode node, CancellationToken stop)
     {
+        stop.ThrowIfCancellationRequested();
         node.Rows++;
         if (element.ValueKind == JsonValueKind.Object)
         {
             foreach (var property in element.EnumerateObject())
             {
-                Look(property.Value, node.Child(Name(property)));
+                Look(property.Value, node.Child(Name(property)), stop);
             }
         }
         else if (node.WantsText && element.ValueKind is JsonValueKind.String or JsonValueKind.Number)
