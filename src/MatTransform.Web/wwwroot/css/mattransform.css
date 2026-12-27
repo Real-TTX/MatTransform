@@ -347,9 +347,11 @@ form #taken { justify-self: start; margin-top: var(--mat-space-2); }
 .tf-effect--big strong { margin-right: var(--mat-space-2); }
 .tf-effect--big.is-none strong { color: var(--mat-text-muted); font-weight: 400; }
 .tf-effect--big.is-all strong { color: var(--mat-danger-text); }
-.tf-rowproof { overflow-x: auto; border: 1px solid var(--mat-border); border-radius: var(--mat-radius); }
+.tf-rowproof { margin-top: var(--mat-space-2); overflow-x: auto; border: 1px solid var(--mat-border); border-radius: var(--mat-radius); }
 .tf-rowproof:focus-visible { outline: 2px solid var(--mat-accent); outline-offset: -2px; }
 .tf-rowproof .tf-probe { table-layout: auto; }
+.tf-rowproof td { max-width: 280px; overflow-wrap: break-word; } /* a price stays in one piece, a long title of a column may break */
+.tf-rowproof th { hyphens: auto; }
 .tf-rowproof :is(th, td):first-child { width: 1%; white-space: nowrap; }
 .tf-rowproof .is-left td { color: var(--mat-text-muted); text-decoration: line-through; }
 .tf-rowproof .is-instead small { display: block; }
