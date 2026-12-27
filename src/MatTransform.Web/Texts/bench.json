@@ -136,7 +136,7 @@
   "Bench.Outputs": { "de": "Ausgaben", "en": "Outputs" },
   "Bench.Outputs.None": { "de": "Ausgabe anlegen", "en": "Create an output" },
   "Bench.NextTime": { "de": "Nächstes Mal", "en": "Next time" },
-  "Bench.NextTime.AtOnce": { "de": "Ohne Hinweis sofort ausgeben", "en": "Put out at once without a hint" },
+  "Bench.NextTime.AtOnce": { "de": "Ohne Hinweise sofort ausgeben", "en": "Put out at once when there are no hints" },
   "Bench.NextTime.Ask": { "de": "Immer erst fragen", "en": "Always ask first" },
   "Bench.SaveAndOut": { "de": "Speichern und {0} ausgeben", "en": "Save and put out {0}" },
   "Bench.SaveOnly": { "de": "Nur speichern", "en": "Only save" },
