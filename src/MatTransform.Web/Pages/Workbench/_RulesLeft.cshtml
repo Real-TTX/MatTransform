@@ -82,16 +82,16 @@
     </tbody>
   </table>
 </div>
-@if (part.More > 0 || number > part.Rows.Count || view.Place.IsWide)
+@if (part.More > 0 || number > part.Rows.Count || part.IsWide)
 {
   <p class="tf-pane__note tf-more">
     @if (number > part.Rows.Count)
     {
       <span>@T["RowRules.FirstOf", part.Rows.Count, UiHtml.Number(number.Value)]</span>
     }
-    @if (part.More > 0 || view.Place.IsWide)
+    @if (part.More > 0 || part.IsWide)
     {
-      <a id="wide" href="@Model.AddressOf(view.Place with { IsWide = !view.Place.IsWide })" data-fetch>@(view.Place.IsWide ? T["Bench.FewerColumns"] : T["Bench.MoreColumns", part.More])</a>
+      <a id="wide" href="@Model.AddressOf(view.Place with { IsWide = !part.IsWide })" data-fetch>@(part.IsWide ? T["Bench.FewerColumns"] : T["Bench.MoreColumns", part.More])</a>
     }
   </p>
 }

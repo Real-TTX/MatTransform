@@ -15,6 +15,7 @@
      data-scroll="name"                                  keeps its position as long as it has the same name
    Whoever has more to do after an exchange listens to "tf:drawn" and "tf:lost", see js/bench.js.
    data-keep on a part of the answer: the old one is better, it stays.
+   A part that holds others is left alone while it holds the same ones. With data-whole all of it is exchanged.
    The part "dialog" holds a dialog that opens by itself. data-back names what has the cursor once it is closed, or when the button that was pressed is gone. */
 (function () {
   'use strict';
@@ -99,7 +100,7 @@
       if (!there || !next || next.dataset.keep === 'True') { return; }
       if (name === 'dialog') { showDialog(there, next); return; }
       there.className = next.className;
-      if (inside(next) && inside(next) === inside(there)) { return; } // its parts take care of themselves
+      if (inside(next) && inside(next) === inside(there) && !('whole' in there.dataset)) { return; } // its parts take care of themselves
       var html = next.innerHTML.replace(/(name="__RequestVerificationToken"[^>]*value=")[^"]*/g, '$1');
       if (drawn.get(there) === html || isTyping(there)) { return; }
       drawn.set(there, html);

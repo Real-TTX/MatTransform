@@ -49,7 +49,7 @@
 .tf-source { display: grid; gap: var(--mat-space-2); }
 .tf-source > .mat-btn { justify-self: start; }
 .tf-pane__note { flex: none; margin: 0; padding: var(--mat-space-2) var(--mat-space-4); border-top: 1px solid var(--mat-border); color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
-.tf-more { display: flex; justify-content: space-between; gap: var(--mat-space-3); }
+.tf-more { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-3); }
 .tf-pane .mat-alert__title { text-wrap: pretty; }
 .tf-options { display: grid; gap: var(--mat-space-4); }
 .tf-options .mat-btn { justify-self: start; }
@@ -209,6 +209,7 @@
 @media (pointer: coarse) {
   .tf-fieldline { min-height: 44px; }
   .tf-grid tbody th button { min-height: 44px; }
+  .tf-more a { display: flex; align-items: center; min-height: 44px; }
   .tf-grid--rows :is(td, th) { height: 44px; }
 }
 
@@ -231,5 +232,6 @@
 .tf-stand small { display: block; max-width: 220px; overflow: hidden; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); text-overflow: ellipsis; }
 .tf-stand strong { font-size: inherit; }
 
-/* ---- a note with a button: unlike the rest of a toast it takes the tap ---- */
+/* ---- a note with a button: unlike the rest of a toast it takes the tap; on a wide page it stands beside the way on, not over it ---- */
 .mat-toast .tf-undo { display: flex; margin: var(--mat-space-1) 0 calc(-1 * var(--mat-space-1)) calc(-1 * var(--mat-space-3)); color: var(--mat-accent-text); pointer-events: auto; }
+@media (min-width: 1200px) { .mat-toasts { right: calc(352px + 2 * var(--mat-space-4) + var(--mat-space-3)); } }

@@ -43,6 +43,16 @@ public sealed partial class PageTests
         Repository.Clean(wrong);
     }
 
+    /// <summary>A closed dialog is still there. A part of it with the name of a part of the page would take what belongs into that one, and the page would stay empty.</summary>
+    [Fact]
+    public void The_parts_of_a_dialog_have_names_of_their_own()
+    {
+        var parts = Pages.SelectMany(page => Razor.Tags(page.Text).Where(tag => !tag.Closes && tag.Attributes.ContainsKey("data-part")).Select(tag => (page.Path, Name: tag.Attributes["data-part"]))).ToList();
+        var shared = parts.Where(part => part.Path.Contains("/Pages/Shared/", StringComparison.Ordinal)).Select(part => part.Name).ToHashSet();
+        Assert.Contains("trial", shared);
+        Repository.Clean(parts.Where(part => !part.Path.Contains("/Pages/Shared/", StringComparison.Ordinal) && shared.Contains(part.Name)).Select(part => $"{part.Path}: {part.Name}"));
+    }
+
     [Fact]
     public void Every_form_that_sends_something_carries_its_token()
     {

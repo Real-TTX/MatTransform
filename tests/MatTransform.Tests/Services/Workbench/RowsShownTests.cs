@@ -72,7 +72,7 @@ public sealed class RowsShownTests(TestApp app) : IClassFixture<TestApp>
         var part = (await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Rows))).RowRules!;
         Assert.Equal((60, 34, "sku", "name", "Extra 80", "Extra 1"), (part.Columns.Count, part.More, part.Columns[0].Name, part.Columns[1].Name, part.Columns[2].Name, part.Columns[3].Name));
         part = (await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Rows, IsWide: true))).RowRules!;
-        Assert.Equal((94, 0), (part.Columns.Count, part.More));
+        Assert.Equal((94, 0, true), (part.Columns.Count, part.More, part.IsWide));
     }
 
     /// <summary>Only the first rows that a rule leaves out are remembered. Another rule may name one of the others.</summary>

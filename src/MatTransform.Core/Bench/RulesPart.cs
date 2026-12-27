@@ -13,7 +13,11 @@ namespace MatTransform.Core.Bench;
 /// <param name="Columns">What stands in the cells of the rows: first the number and the name of the article, then what the rules speak of.</param>
 /// <param name="More">Columns that are left out.</param>
 /// <param name="Rows">In the order of the file.</param>
-public sealed record RulesPart(RuleStage Stage, IReadOnlyList<RuleItem> Rules, RowShow Show, IReadOnlyList<RowsOf> Counts, IReadOnlyList<RuleColumn> Columns, int More, IReadOnlyList<RuleRow> Rows);
+public sealed record RulesPart(RuleStage Stage, IReadOnlyList<RuleItem> Rules, RowShow Show, IReadOnlyList<RowsOf> Counts, IReadOnlyList<RuleColumn> Columns, int More, IReadOnlyList<RuleRow> Rows)
+{
+    /// <summary>All columns are shown, and there are more than the few at the beginning.</summary>
+    public bool IsWide { get; init; }
+}
 
 /// <summary>Which rows somebody wants to see beside the rules.</summary>
 public enum RowShow

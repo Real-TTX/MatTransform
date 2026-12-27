@@ -29,7 +29,7 @@ internal static class RuleViews
         var shown = columns.OrderBy(column => column.Field is { } field && first.IndexOf(field) is var at and >= 0 ? at : column.Column.IsNamed ? first.Count : first.Count + 1).Take(place.IsWide ? MostWideColumns : MostColumns).ToList();
         var notes = new RowNotes(source.Input);
         return new RulesPart(stage, Items(source, Lacks(source), stage), show, counts, [.. shown.Select(column => column.Column)], columns.Count - shown.Count,
-            [.. Rows(source, stage, show, show == RowShow.All ? place.Row : null, notes).Select(row => ToRow(source, stage, row, shown, notes))]);
+            [.. Rows(source, stage, show, show == RowShow.All ? place.Row : null, notes).Select(row => ToRow(source, stage, row, shown, notes))]) { IsWide = shown.Count > MostColumns };
     }
 
     private static IReadOnlyList<RowsOf> Counts(BenchSource source, RuleStage stage)

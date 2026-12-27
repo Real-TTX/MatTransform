@@ -15,7 +15,7 @@
   <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
   <input type="hidden" name="Row" value="@view.Place.Row" />
   <input type="hidden" name="Shape" value="@view.Place.Shape" />
-  <input type="hidden" name="Wide" value="@(view.Place.IsWide ? "true" : null)" />
+  <input type="hidden" name="Wide" value="@(part.IsWide ? "true" : null)" />
   @if (part.Rules.Count == 0)
   {
     <div class="tf-norule">@UiHtml.Icon(ofFile ? "filter" : "list-checks")<strong>@T["Rules.None"]</strong><p class="mat-muted">@T[ofFile ? "RowRules.Why" : "RowRules.Why.Result"]</p></div>

@@ -2,14 +2,13 @@
 @* The result, and the button that lets it go out. *@
 @{
   var (run, written) = (Model.Result.Run!, Model.Result.Written);
-  var articles = T[run.Good == 1 ? "Out.Articles.One" : "Out.Articles"];
 }
 <section class="mat-card">
   <div class="mat-card__head"><h2 class="mat-card__title">@T["Delivery.PutOut"]</h2></div>
   <div class="mat-card__body">
     <form class="tf-put" method="post" action="@Model.Here?handler=PutOut" asp-antiforgery="true">
       <input type="hidden" name="Run" value="@run.Id" />
-      <p class="tf-big"><strong data-news>@UiHtml.Number(run.Good)</strong><span>@if (run.HeldBack == 0) { @articles } else { @articles<text>, </text><a href="@Model.Here/rows">@T.Count(run.HeldBack, "Out.StayOut")</a> }</span></p>
+      <p class="tf-big"><strong data-news>@UiHtml.Number(run.Good)</strong><span>@T[run.Good == 1 ? "Out.Articles.One" : "Out.Articles"]</span></p>
       @if (Model.MayWork)
       {
         <partial name="_Outputs" model="Model" />

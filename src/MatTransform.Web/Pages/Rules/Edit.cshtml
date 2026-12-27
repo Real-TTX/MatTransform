@@ -9,7 +9,7 @@
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Rules"], "/rules") };
   var isUsed = Model.Uses.Count > 0;
 }
-<form class="mat-form" id="rule" method="post" action="@Model.Here?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved" data-live="@Model.Here?handler=Probe" data-live-parts="chain proof probe rows values">
+<form class="mat-form" id="rule" method="post" action="@Model.Here?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved" data-live="@Model.Here?handler=Probe" data-live-parts="chain proof probe rows help">
   <partial name="_EnterSaves" />
   <div data-part="notes">
     @if (Model.Dialog is null) @* else the message stands in the dialog *@
@@ -32,7 +32,7 @@
             }
           </div>
         </div>
-        <div class="tf-steps" id="Steps" data-part="chain">
+        <div class="tf-steps" id="Steps" data-part="chain" data-whole>
           <input type="hidden" name="Document" value="@Model.Document" data-now />
           @if (Model.Row is not null)
           {

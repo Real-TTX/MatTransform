@@ -3,7 +3,7 @@
 @{
   var values = Model.Values.Select(one => (Text: RowRuleLook.Typed(one.Value), one.Rows)).Where(one => one.Text is not null).ToList();
 }
-<div class="mat-field--full tf-values" data-part="values">
+<div class="mat-field--full tf-values" data-part="help">
   @if (Model.ReadAs is { } readAs)
   {
     <p class="tf-readas" role="status">@T["Trial.ReadAs", readAs]</p>

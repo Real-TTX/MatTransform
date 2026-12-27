@@ -3,7 +3,7 @@
   var offer = Model.Offer;
 }
 <dialog class="mat-dialog mat-dialog--lg" id="step-dialog" aria-labelledby="step-title" data-static>
-  <form class="mat-dialog__form" method="post" action="@Model.Here?handler=RulePut" novalidate asp-antiforgery="true" data-with="@Model.Form" data-live="@Model.Here?handler=RuleTry" data-live-parts="trial values">
+  <form class="mat-dialog__form" method="post" action="@Model.Here?handler=RulePut" novalidate asp-antiforgery="true" data-with="@Model.Form" data-live="@Model.Here?handler=RuleTry" data-live-parts="trial help">
     <div class="mat-dialog__head">@UiHtml.Icon(RowRuleLook.IconOf(offer.Rule))<h2 class="mat-dialog__title" id="step-title">@offer.Name(PageTexts.Language)</h2><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="@T["Dialog.Close"]">@UiHtml.Icon("x")</button></div>
     <div class="mat-dialog__body tf-step">
       @if (Model.Note is { Length: > 0 } note)

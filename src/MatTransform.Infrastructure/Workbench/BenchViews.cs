@@ -34,7 +34,7 @@ internal static class BenchViews
         };
         return at switch
         {
-            { Rules: { } rules } when RuleViews.Draw(source, rules, at) is var part => view with { RowRules = part, Place = at.With(part.Show) },
+            { Rules: { } rules } when RuleViews.Draw(source, rules, at) is var part => view with { RowRules = part, Place = at.With(part.Show) with { IsWide = part.IsWide } },
             { Station: not BenchStation.Fields } or { Field: null } => view,
             { Field: ProfileEdit.All } => view with { Shared = SharedOf(source, marks) },
             _ => FieldViews.Draw(source, view, marks.Find(mark => mark.Key == at.Field)!, memory),

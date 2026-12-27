@@ -277,8 +277,6 @@
   "Out.Ready.One": { "de": "Artikel bereit", "en": "article ready" },
   "Out.Articles": { "de": "Artikel", "en": "articles" },
   "Out.Articles.One": { "de": "Artikel", "en": "article" },
-  "Out.StayOut": { "de": "{0} Zeilen bleiben draußen", "en": "{0} rows stay out" },
-  "Out.StayOut.One": { "de": "1 Zeile bleibt draußen", "en": "1 row stays out" },
   "Out.Do": { "de": "{0} ausgeben", "en": "Export {0}" },
   "Out.DoAll": { "de": "{0} Artikel ausgeben", "en": "Export {0} articles" },
   "Out.DoAll.One": { "de": "{0} Artikel ausgeben", "en": "Export {0} article" },

@@ -155,4 +155,4 @@
     <partial name="_KeepForm" model="keeping" />
   }
 </div>
-<form id="undo" method="post" action="@Model.Here?handler=Undo" asp-antiforgery="true"><input type="hidden" name="Revision" value="@view.Draft.Revision" data-now /></form>
+<div data-part="undo"><form id="undo" method="post" action="@Model.Here?handler=Undo" asp-antiforgery="true"></form></div>

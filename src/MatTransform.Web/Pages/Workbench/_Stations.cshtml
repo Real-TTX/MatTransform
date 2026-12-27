@@ -8,15 +8,16 @@
   var (lacksRows, lacksResult) = (Model.Lacks.Any(lack => lack.Place.Stage == Stage.Rows), Model.Lacks.Any(lack => lack.Place.Stage == Stage.Result));
   var takesAll = Model.IsOpen && !Model.IsCounting && tally is { TakesAll: true };
   var inResult = takesAll && tally!.DroppedBy(Stage.Result) > 0; // then the rules for the rows have left something over
+  var noneComes = takesAll && !inResult; // nobody knows whether the fields are right
   var stations = new[]
   {
     (Url: address + "/reading", Name: T["Bench.Reading"], Here: Model.Place.Station == BenchStation.Reading, Bad: failed, Done: Model.IsOpen,
      Text: failed ? T["Bench.Reading.Failed"] : Model.Count.Rows is { } rows ? T.Count(rows, "Deliveries.Rows") : T["Bench.Opening"]),
-    (Url: address + "/rows", Name: T["Stage.Rows"], Here: Model.Place.Station == BenchStation.Rows, Bad: lacksRows || takesAll && !inResult, Done: Model.IsOpen,
-     Text: lacksRows ? T["RowRules.Broken"] : takesAll && !inResult ? T["RowRules.NoneStays"] : !Model.IsOpen || tally is null ? T["Bench.Ready.Unknown"] : tally.DroppedBy(Stage.Rows) is > 0 and var left ? T["RowRules.Left", UiHtml.Number(left)] : T["RowRules.AllStay"]),
-    (Url: address + "/fields", Name: T["Bench.Fields"], Here: Model.Place.Station == BenchStation.Fields, Bad: Model.IsOpen && Model.Wrong > 0, Done: Model.IsOpen && !Model.IsCounting && Model.Wrong == 0,
+    (Url: address + "/rows", Name: T["Stage.Rows"], Here: Model.Place.Station == BenchStation.Rows, Bad: lacksRows || noneComes, Done: Model.IsOpen,
+     Text: lacksRows ? T["RowRules.Broken"] : noneComes ? T["RowRules.NoneStays"] : !Model.IsOpen || tally is null ? T["Bench.Ready.Unknown"] : tally.DroppedBy(Stage.Rows) is > 0 and var left ? T["RowRules.Left", UiHtml.Number(left)] : T["RowRules.AllStay"]),
+    (Url: address + "/fields", Name: T["Bench.Fields"], Here: Model.Place.Station == BenchStation.Fields, Bad: Model.IsOpen && Model.Wrong > 0, Done: Model.IsOpen && !Model.IsCounting && Model.Wrong == 0 && !noneComes,
      Text: Model.IsOpen && Model.Wrong > 0 ? T["Bench.Wrong", Model.Wrong] : T["Bench.Filled", Model.Filled, Model.Marks.Count]),
-    (Url: address + "/result", Name: T["Stage.Result"], Here: Model.Place.Station == BenchStation.Result, Bad: lacksResult || inResult, Done: Model.IsOpen && !Model.IsCounting && Model.Wrong == 0,
+    (Url: address + "/result", Name: T["Stage.Result"], Here: Model.Place.Station == BenchStation.Result, Bad: lacksResult || inResult, Done: Model.IsOpen && !Model.IsCounting && Model.Wrong == 0 && !noneComes,
      Text: lacksResult ? T["RowRules.Broken"] : Model.IsOpen && tally is not null ? T.Count(tally.Read - tally.Dropped, "Deliveries.Rows") : T["Bench.Ready.Unknown"]),
     (Url: address + "/output", Name: T["Bench.Output"], Here: Model.Place.Station == BenchStation.Output, Bad: Model.IsOpen && !Model.IsCounting && tally is { Good: 0 }, Done: false,
      Text: Model.IsOpen && tally is not null ? T["Bench.Ready", UiHtml.Number(tally.Good)] : T["Bench.Ready.Unknown"]),
