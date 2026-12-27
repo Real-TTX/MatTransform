@@ -28,7 +28,7 @@ const go = async (page, selector) => { await page.click(selector); await calm(pa
 const chain = page => page.locator('.tf-chain').innerText();
 const field = page => page.locator('.tf-fieldname').innerText();
 const filled = page => page.locator('.tf-pane--list .tf-pane__head').innerText();
-const station = page => page.locator('.tf-station').nth(1).innerText();
+const station = page => page.locator('.tf-station').nth(2).innerText();
 const numbers = page => page.locator('.tf-grid--rows tbody th').allInnerTexts();
 const closed = page => page.waitForFunction(() => !document.querySelector('#step-dialog[open]'));
 
@@ -65,10 +65,9 @@ async function mouse(page) {
   await calm(page);
   check(await page.locator('.tf-grid--rows tbody tr').count() > 10 && !page.url().includes('shape='), 'the way back works');
   const before = await numbers(page);
+  const answers = await page.locator('[name=advice]:visible').allInnerTexts();
+  check(answers.join('|') === 'Leeren, wenn „auf Anfrage“|Zeilen weglassen', `an error has two buttons that solve it: ${answers.join('|')}`);
   await answered(page, 'Advise', () => page.click('[name=advice]:visible'));
-  check(await page.inputValue('#step-dialog [name=Text]') === 'auf Anfrage', 'the button at an error opens the step that solves it, filled in');
-  await answered(page, 'Put', () => page.click('#step-dialog .mat-btn--primary'));
-  await closed(page);
   await calm(page);
   check(!(await text(page)).includes('keine Zahl') && (await numbers(page)).join() === before.join(), 'a step solves it, and no row jumps away');
   check(/Leeren, wenn „auf Anfrage“[^]*Erste Zahl/.test(await chain(page)) && await focused(page) === 'step-0', 'the step stands where it works, and has the cursor');
@@ -136,7 +135,7 @@ async function reading(page) {
   await shoot(page, 'workbench-unreadable-de-1440-light', false);
   await answered(page, 'Reset', () => page.click('[formaction$="handler=Reset"], form[action$="handler=Reset"] button'));
   await calm(page);
-  await go(page, '#station-1');
+  await go(page, '#station-2');
 }
 
 const filledStation = async page => !(await station(page)).includes('Fehler');
@@ -194,11 +193,13 @@ async function keyboard(page) {
   }
   await reach(page, '#next');
   await follow();
-  check(/\/output$/.test(at(page)) && (await page.locator('.tf-out').innerText()).startsWith('3 Artikel ohne Preis netto'), 'without an error left the main button leads to the files, where the articles without a price are named');
-  await page.goBack();
-  await calm(page);
+  check(/\/result$/.test(at(page)), 'without an error left the main button leads to the result');
+  await reach(page, '#next');
+  await follow();
+  check(/\/output$/.test(at(page)) && (await page.locator('.tf-out').innerText()).startsWith('3 Artikel ohne Preis netto'), 'and from there to the files, where the articles without a price are named');
+  for (let i = 0; i < 2; i++) { await page.goBack(); await calm(page); }
   check((await filled(page)).includes('22 von 27') && !(await station(page)).includes('Fehler'), 'the keyboard alone fills 22 fields too');
-  await reach(page, '#station-2');
+  await reach(page, '#station-4');
   await follow();
   await reach(page, '#next');
   await Promise.all([page.waitForURL(/\/deliveries\/\d+$/), page.keyboard.press('Enter')]);
@@ -227,7 +228,7 @@ async function phone(browser, state, address) {
     await page.waitForTimeout(50);
     if (await page.locator('#step-dialog[open]').count()) {
       for (const [name, value] of Object.entries(values)) if (await page.locator(`#step-dialog input[name="${name}"]:visible`).count()) await page.locator(`#step-dialog input[name="${name}"]`).first().fill(value);
-      for (const name of ['Column', 'Rule']) if (await page.locator(`#step-dialog [name="${name}"]`).count()) { await page.locator('#step-dialog .mat-picker__trigger').first().click(); await page.locator('[role=option]:visible').nth(1).click(); }
+      for (const name of ['Column', 'Rule']) if (await page.locator(`#step-dialog [name="${name}"]`).count()) { await page.locator('#step-dialog .mat-picker__trigger').first().click(); await page.locator('[role=option]:visible').last().click(); }
       await answered(page, 'Put', () => page.click('#step-dialog .mat-btn--primary'));
     }
     await calm(page);

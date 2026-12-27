@@ -38,7 +38,7 @@ async function first(page) {
   await add(page, 'EmptyWhen', { Text: 'auf Anfrage' });
   await closed(page);
   await calm(page);
-  await go(page, '#station-2');
+  await go(page, '#station-4');
   check((await page.locator('.tf-big').innerText()).startsWith('60'), 'the last station says how many articles are ready');
   check((await text(page)).includes('3 Artikel ohne Preis netto') && !(await text(page)).includes('Keine Hinweise'), 'and that some of them have no price');
   check(/LV-1001[^]*31,70/.test(await page.locator('.tf-out__table').innerText()), 'and shows how they arrive in the first file');
@@ -185,7 +185,7 @@ async function sheets(browser, page) {
   await answered(page, 'List', () => page.click('#list-right'));
   await calm(page);
   check(await page.locator('#list-right').count() === 0 && await page.inputValue('[name="File.List"]') !== '', 'one click settles it');
-  await go(page, '#station-2');
+  await go(page, '#station-4');
   check((await text(page)).includes('Gewählt ist „Preise“, nicht gelesen: '), 'and afterwards it is only mentioned');
 }
 
