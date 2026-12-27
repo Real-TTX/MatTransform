@@ -9,15 +9,19 @@ public sealed class SourceColumn
     private readonly ColumnScout _scout;
     private readonly FileStyle _file;
 
-    internal SourceColumn(string name, ColumnScout scout, FileStyle file)
+    internal SourceColumn(string name, int place, ColumnScout scout, FileStyle file)
     {
         Name = name;
+        Place = place;
         _scout = scout;
         _file = file;
     }
 
     /// <summary>The name from the header. Without a header it is <c>Column 1</c>, without a name <c>Empty1</c>, and the second column of the same name is <c>Preis_2</c>.</summary>
     public string Name { get; }
+
+    /// <summary>Where its values stand in the rows of <see cref="SourceTable.Start"/>, which hold the empty columns too.</summary>
+    public int Place { get; }
 
     /// <summary>In how many rows something stands in this column.</summary>
     public int Filled => _scout.Filled;

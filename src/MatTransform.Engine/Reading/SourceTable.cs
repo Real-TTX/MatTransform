@@ -373,7 +373,7 @@ public sealed class SourceTable : IDisposable
                 free = $"{name}_{suffix}";
             }
 
-            columns.Add(new SourceColumn(free, scout, file));
+            columns.Add(new SourceColumn(free, i, scout, file));
             places.Add(i);
         }
 

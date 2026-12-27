@@ -96,6 +96,16 @@ public sealed class DelimitedTests
         Assert.Equal("Preisliste Januar 2027", table.Start[0].Cells[0].AsText());
     }
 
+    /// <summary>Empty columns are left out of the table, but the raw rows still have them. So a page can say above which cells a column stands.</summary>
+    [Fact]
+    public void A_column_knows_its_place_in_the_raw_rows()
+    {
+        var table = Make.Csv("Nr;;Text;;Preis\n1;;a;;2,49\n2;;b;;3,49");
+        Assert.Equal([("Nr", 0), ("Text", 2), ("Preis", 4)], table.Columns.Select(column => (column.Name, column.Place)));
+        Assert.All(table.Columns, column => Assert.Equal(column.Name, table.Start[0].Cells[column.Place].AsText()));
+        Assert.Equal(["1|a|2,49", "2|b|3,49"], table.Lines());
+    }
+
     [Fact]
     public void A_file_that_starts_with_data_has_no_header()
     {
