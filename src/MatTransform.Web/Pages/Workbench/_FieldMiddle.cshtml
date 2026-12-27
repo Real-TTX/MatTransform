@@ -46,6 +46,10 @@
 {
   <div class="tf-stacked"><partial name="_Findings" model="Model" /></div> @* one below the other, this comes before the rows *@
 }
+@if (part.IsGrouped)
+{
+  <div class="tf-gone"><div class="mat-alert mat-alert--info">@UiHtml.Icon("fill")<div class="mat-alert__body">@T["Bench.Groups"]<div class="mat-alert__actions"><button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="fill-groups" form="bench" formnovalidate formaction="@Model.Here?handler=Fill" data-fetch data-opens>@EngineText.Kind(PageTexts.Language, new MatTransform.Engine.Rules.FillFromAbove(""))</button></div></div></div></div>
+}
 @if (part.Mark.IsColumnGone)
 {
   <p class="tf-none">@BenchText.Source(part.Mark)</p>

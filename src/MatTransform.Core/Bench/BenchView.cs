@@ -65,7 +65,8 @@ public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDict
 
 /// <param name="TargetId">The target it belongs to, for a rule of the result.</param>
 /// <param name="Row">What a rule for whole rows does.</param>
-public sealed record RuleName(string Name, RuleStage Stage, long? TargetId = null, RowRule? Row = null)
+/// <param name="Id">The number in its address.</param>
+public sealed record RuleName(string Name, RuleStage Stage, long? TargetId = null, RowRule? Row = null, long Id = 0)
 {
     /// <summary>Whether a profile of this target can use it there.</summary>
     public bool IsFor(RuleStage stage, long target) => Stage == stage && (TargetId is null || TargetId == target);
@@ -144,6 +145,9 @@ public sealed record RawColumn(int Place, string? Name, bool IsUsed);
 public sealed record FieldPart(FieldMark Mark, FieldMapping Mapping, Suggestion? Reason, IReadOnlyList<AdvisedFinding> Findings, IReadOnlyList<Chip> Chips, int MoreShapes, string? Title, IReadOnlyList<ExampleRow> Rows, ValuePath? Path, FieldRow? Next)
 {
     public ExampleRow? Picked { get; init; }
+
+    /// <summary>The column seems to have its value only in the first row of each group, and nothing fills the empty cells below it.</summary>
+    public bool IsGrouped { get; init; }
 }
 
 public sealed record AdvisedFinding(CountedFinding Finding, IReadOnlyList<Advice> Advice)

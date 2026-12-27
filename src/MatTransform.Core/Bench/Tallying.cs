@@ -24,10 +24,12 @@ public static class Tallying
         var watch = Stopwatch.StartNew();
         var (report, values, good) = (new RunReport(), new FindingValues(), new GoodRows(input.Fields));
         var (original, left) = ((SourceRow?)null, new Dictionary<int, RulePlace>());
+        var (notes, reported, noted) = (new RowNotes(input), 0, 0);
         var hits = new RuleHits(report)
         {
             OnLeftOut = (row, rule, isNew) =>
             {
+                reported += rule.Stage == Stage.Result && RowNotes.OfFile(row).Any() ? 1 : 0;
                 if (isNew || report.Read <= FirstLook)
                 {
                     left[row.Number] = rule;
@@ -64,6 +66,8 @@ public static class Tallying
                 }
             }
 
+            reported += row.Problems.Count > 0 && RowNotes.OfFile(row).Any() ? 1 : 0;
+            noted += notes.Any(row) ? 1 : 0;
             if (!row.HeldBack)
             {
                 worth |= good.Add(row);
@@ -86,6 +90,8 @@ public static class Tallying
             First = first,
             Rules = hits.Result(input.Profile),
             Left = left,
+            Reported = reported,
+            Noted = noted,
             Signs = good.Signs,
             Took = watch.Elapsed,
         };

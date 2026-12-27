@@ -124,6 +124,42 @@ public sealed class SolvingTests(TestApp app) : IClassFixture<TestApp>
         }
     }
 
+    /// <summary>Only the last row of the file cannot be read with the month first. It is not here, but its value is, and a row with it says that the step does not help.</summary>
+    [DbTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_value_far_below_counts_although_a_rule_against_duplicates_is_there(bool hasWrong)
+    {
+        var (person, draft) = await app.BeginEveryAsync(string.Concat(Enumerable.Range(1, 300).Select(row => $"{row};A;;1,00;;;{(row < 20 ? "12/31/2026" : row < 48 ? $"2027-01-{row - 19:00}" : row == 300 && hasWrong ? "31/31/2026" : "")};\n")));
+        await WithStepsAsync(person, draft, "since", new ReadDate(DateStyle.DayFirst));
+        await app.ChangeAsync(person, draft, content => RuleEdit.Add(content, RuleStage.Rows, new DropRepeated("sku", Occurrence.First), out _));
+        var found = await app.FoundAsync(person, draft, "since", ProblemCode.NotADate);
+        Assert.Equal(!hasWrong, found.Advice.Any(advice => advice is { Solves: true, Step: ReadDate }));
+    }
+
+    /// <summary>The value stands behind a step. As a cell the step would make something else of it, so a row with it says nothing about the solution.</summary>
+    [DbFact]
+    public async Task A_value_that_no_cell_holds_does_not_hide_a_solution()
+    {
+        var (person, draft) = await app.BeginEveryAsync("1;A;;1,00;;;Jahresende;\n2;B;;2,00;;;;\n");
+        await WithStepsAsync(person, draft, "since", new Translate([new WordPair("Jahresende", "12/31/2026"), new WordPair("12/31/2026", "31/12/2025")]), new ReadDate(DateStyle.DayFirst));
+        var found = await app.FoundAsync(person, draft, "since", ProblemCode.NotADate);
+        Assert.Equal("12/31/2026", Assert.Single(found.Finding.Values).Text);
+        Assert.Contains(found.Advice, advice => advice is { Solves: true, Step: ReadDate { Style: DateStyle.MonthFirst } });
+    }
+
+    /// <summary>Only the most frequent words are known. One that is not among them would keep the error.</summary>
+    [DbFact]
+    public async Task Words_are_emptied_only_when_all_of_them_are_known()
+    {
+        const string Signs = "#+*!";
+        var (person, draft) = await app.BeginEveryAsync(string.Concat(Enumerable.Range(0, 300).Select(row => $"{row};A;;{(row < 10 ? "auf Anfrage" : row == 299 ? "folgt" : $"5 Stk {Signs[row / 64 % 4]}{Signs[row / 16 % 4]}{Signs[row / 4 % 4]}{Signs[row % 4]}")};;;;\n")));
+        await WithStepsAsync(person, draft, "price");
+        var found = await app.FoundAsync(person, draft, "price", ProblemCode.NotANumber);
+        Assert.True(found.Finding.HasMore);
+        Assert.DoesNotContain(found.Advice, advice => advice.Solves);
+    }
+
     [DbFact]
     public async Task A_change_can_be_taken_back_until_something_else_is_changed()
     {
@@ -162,6 +198,10 @@ public sealed class SolvingTests(TestApp app) : IClassFixture<TestApp>
         var revision = (await app.OutputAsync(person, draft)).Draft.Revision;
         return await app.BenchAsync(service => service.SolveAsync(person, draft, revision, finding, advice));
     }
+
+    /// <summary>In place of the steps that were proposed.</summary>
+    private Task WithStepsAsync(Person person, long draft, string field, params Step[] steps) =>
+        app.ChangeAsync(person, draft, content => content with { Profile = content.Profile with { Fields = [.. content.Profile.Fields.Select(one => one.FieldId == field ? one with { Steps = steps } : one)] } });
 
     private async Task UndoAsync(Person person, long draft)
     {

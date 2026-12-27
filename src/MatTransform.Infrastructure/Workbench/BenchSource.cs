@@ -48,6 +48,9 @@ internal sealed class BenchSource(BenchDraft draft, PreparedRun prepared, OpenFi
     /// <summary>The row as it stands in the file, when it is there.</summary>
     public SourceRow? Original(int number) => file.Start.FirstOrDefault(row => row.Number == number) ?? file.Kept.Find(number);
 
+    /// <summary>The first rows as they stand in the file.</summary>
+    public IReadOnlyList<SourceRow> Start => file.Start;
+
     /// <summary>All columns with some of their values. A heading between the articles fills a single cell and is an example for nothing, so such rows count only when a column has no other.</summary>
     public IReadOnlyList<BenchColumn> Columns()
     {

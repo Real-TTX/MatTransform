@@ -44,12 +44,26 @@ internal static class FieldViews
             picked is null ? null : PathOf(source, run, picked, mapping, field), BenchViews.Next(view.Marks, mark.Key))
         {
             Picked = picked is null ? null : Example(picked),
+            IsGrouped = column >= 0 && field is { Type: FieldType.Text, Required: false } && IsGrouped(source, mark.Column!, column),
         };
         return view with { Field = part, Place = view.Place with { Row = picked?.Number, Shape = chosen?.Id } };
 
         bool IsFilled(ResultRow row) => column >= 0 && !row.Source.Cells[column].IsBlank;
 
         ExampleRow Example(ResultRow row) => new(row.Number, title is { } t ? row.Source.Cells[t] : Value.Empty, column < 0 ? Value.Empty : row.Source.Cells[column], new Outcome(row.Values[place], Of(row, mark.Key).FirstOrDefault()));
+    }
+
+    /// <summary>In the first rows a new value stands at the first article and then again and again, and most cells between them are empty. A column with notes begins empty or says the same twice.</summary>
+    private static bool IsGrouped(BenchSource source, string name, int column)
+    {
+        if (source.Input.ActiveRules().Any(one => one.Rule is FillFromAbove fill && string.Equals(fill.Column, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        var cells = source.Start.Where(row => row.Cells.Count(cell => !cell.IsBlank) > 1).Select(row => row.Cells[column]).ToList();
+        var filled = cells.Where(cell => !cell.IsBlank).Select(cell => cell.AsText()).ToList();
+        return filled.Count > 1 && !cells[0].IsBlank && filled.Distinct(StringComparer.OrdinalIgnoreCase).Count() == filled.Count && filled.Count * 3 <= cells.Count;
     }
 
     /// <summary>What is wrong with the field in a row, the worst first.</summary>
@@ -59,10 +73,13 @@ internal static class FieldViews
     /// <summary>The column by which somebody recognises an article: what the second required text comes from, mostly its name. For that field itself the number is better.</summary>
     public static int? TitleOf(SourceTable table, RunInput input, int column = -1)
     {
-        var named = input.Fields.Skip(1).Where(one => one is { Required: true, Type: FieldType.Text }).Take(1).Concat(input.Fields.Take(1)).Select(one => ProfileEdit.ColumnOf(input.Profile, one.Id)).OfType<string>();
+        var named = Naming(input).Reverse().Select(field => ProfileEdit.ColumnOf(input.Profile, field)).OfType<string>();
         var texts = table.Columns.Index().Where(one => one.Item.SampleValues.Any(value => value.Kind == ValueKind.Text && value.AsText().Any(char.IsLetter))).Select(one => one.Index);
         return named.Select(table.IndexOf).Concat(texts).Where(at => at >= 0 && at != column).Cast<int?>().FirstOrDefault();
     }
+
+    /// <summary>The fields that tell the articles apart: the number, which comes first, and mostly the name.</summary>
+    public static IEnumerable<string> Naming(RunInput input) => input.Fields.Take(1).Concat(input.Fields.Skip(1).Where(field => field.Type == FieldType.Text).OrderByDescending(field => field.Required).Take(1)).Select(field => field.Id);
 
     private static Suggestion? ReasonOf(BenchSource source, FieldMark mark)
     {

@@ -17,6 +17,12 @@ public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadO
     /// <summary>Rows that a rule has left out, with the rule: all of the first look, and the first ones of every rule.</summary>
     public IReadOnlyDictionary<int, RulePlace> Left { get; init; } = new Dictionary<int, RulePlace>();
 
+    /// <summary>Rows that a rule for the rows of the file has reported, and left where they are.</summary>
+    public int Reported { get; init; }
+
+    /// <summary>Rows that go out and that somebody should know something about.</summary>
+    public int Noted { get; init; }
+
     /// <summary>See <see cref="GoodRows.Signs"/>.</summary>
     public IReadOnlyDictionary<string, string> Signs { get; init; } = new Dictionary<string, string>();
 

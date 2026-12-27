@@ -76,6 +76,7 @@ public sealed partial class TextTests
         ["Check.*"] = () => [.. Enum.GetNames<CheckCode>().Except([nameof(CheckCode.Unreadable)]), .. new[] { nameof(CheckCode.ColumnsMissing), nameof(CheckCode.RulesMissing), nameof(CheckCode.RuleFieldsGone), nameof(CheckCode.FieldsGone) }.Select(name => name + ".One")],
         ["RuleLack.*"] = Enum.GetNames<RuleFault>,
         ["RowRules.Lack.*"] = Enum.GetNames<RuleFault>,
+        ["RowRules.Show.*"] = Enum.GetNames<RowShow>,
         ["RowRule.*"] = () => RowKinds,
         ["RowRule.*.Title"] = () => RowKinds.Except([nameof(SavedRowRule)]),
         ["RowRule.*.Text"] = () => RowKinds,

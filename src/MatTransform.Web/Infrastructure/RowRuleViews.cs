@@ -6,6 +6,7 @@ using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
 using MatTransform.Engine.Values;
+using MatTransform.Infrastructure.Rules;
 
 namespace MatTransform.Web.Infrastructure;
 
@@ -25,6 +26,9 @@ public sealed record RowForm(RuleStage Stage, RowOffer Offer, RowRuleInput Input
     /// <summary>The saved rules by their key.</summary>
     public IReadOnlyList<Choice> Rules { get; init; } = [];
 
+    /// <summary>The saved rule that is chosen, and what it does.</summary>
+    public SavedChoice? Saved { get; init; }
+
     /// <summary>Why it was not stored.</summary>
     public string? Note { get; init; }
 
@@ -37,6 +41,9 @@ public sealed record RowForm(RuleStage Stage, RowOffer Offer, RowRuleInput Input
     /// <summary>It is one part of a page, so it does not take the cursor.</summary>
     public bool IsPart { get; init; }
 }
+
+/// <param name="Id">The number in its address.</param>
+public sealed record SavedChoice(long Id, string Text);
 
 /// <summary>The dialog that asks for the name under which something is kept as a rule.</summary>
 /// <param name="Handler">What takes the name.</param>
@@ -95,6 +102,35 @@ public static class RowRuleLook
     {
         ArgumentNullException.ThrowIfNull(input);
         return input.RuleAt(place) is { } rule ? Terms(input).Sentence(Language, place.Stage, rule) : PageTexts.Get("RowRule.Gone");
+    }
+
+    /// <summary>What a saved rule does.</summary>
+    public static string Sentence(RuleLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line.Rule is null ? "" : new RuleTerms(line.Fields, new Dictionary<string, string>(), PageTexts.ColumnOf).Sentence(Language, line.Stage.ForEngine(), line.Rule);
+    }
+
+    /// <summary>What the line below the name of a rule says. A saved one says what the rule does that it stands for.</summary>
+    /// <param name="meant">Nothing when that one is gone.</param>
+    public static string Text(RuleTerms terms, Stage stage, RowRule rule, RowRule? meant)
+    {
+        ArgumentNullException.ThrowIfNull(terms);
+        return rule is not SavedRowRule || meant is null ? terms.Text(Language, stage, rule) : PageTexts.Get("RowRules.Saved", terms.Text(Language, stage, meant));
+    }
+
+    /// <summary>What somebody should know about a row: "without net price", or what a rule has found.</summary>
+    /// <param name="rule">What the rule is called that has found it.</param>
+    public static string Note(RowNote note, string? rule)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+        return note switch
+        {
+            { Rule: not null } => rule ?? "",
+            { Field: { } field, Problem.Code: ProblemCode.Missing } => PageTexts.Get("RowRules.Without", field.Name),
+            { Field: { } field } => PageTexts.Get("Finding.Field", field.Name, EngineText.InShort(Language, note.Problem.Code)),
+            _ => EngineText.InShort(Language, note.Problem.Code),
+        };
     }
 
     /// <summary>What a rule has found in some rows: "Net price is higher than list price".</summary>

@@ -68,7 +68,7 @@ public static class BenchText
         ArgumentNullException.ThrowIfNull(finding);
         if (rule is not null)
         {
-            return PageTexts.Get("Finding.Field", rule, finding.Code == ProblemCode.Reported ? PageTexts.CountOf(finding.Rows, "Deliveries.Rows") : PageTexts.Get(finding.Rows == 1 ? "Finding.Times.One" : "Finding.Times", UiHtml.Number(finding.Rows), WhatIsWrong(finding)));
+            return PageTexts.Get("Finding.Field", rule, finding.Code == ProblemCode.Reported ? PageTexts.CountOf(finding.Rows, "Deliveries.Rows") : HowOften(finding));
         }
 
         if (field is null)
@@ -82,18 +82,23 @@ public static class BenchText
             { IsWithoutPrice: true } => PageTexts.Get("Finding.WithoutPrice", PageTexts.CountOf(finding.Rows, "Out.Count"), field),
             { Code: ProblemCode.Missing } => PageTexts.Get("Finding.Field", field, PageTexts.CountOf(finding.Rows, "Finding.Empty")),
             { Limit: not null, Values.Count: > 0 } => PageTexts.Get("Finding.Limit", field, WhatIsWrong(finding), PageTexts.CountOf(finding.Rows, "Deliveries.Rows")),
-            _ => PageTexts.Get("Finding.Field", field, PageTexts.Get(finding.Rows == 1 ? "Finding.Times.One" : "Finding.Times", UiHtml.Number(finding.Rows), WhatIsWrong(finding))),
+            _ => PageTexts.Get("Finding.Field", field, HowOften(finding)),
         };
     }
 
-    private static string WhatIsWrong(CountedFinding finding)
-    {
-        if (finding is { Limit: not null, Values.Count: > 0 })
-        {
-            return EngineText.Of(Language, new Problem(finding.Code, finding.Values[0].Text, finding.Limit));
-        }
+    /// <summary>What is wrong, for a row of which nothing more is known.</summary>
+    private static string WhatIsWrong(CountedFinding finding) =>
+        finding is { Limit: not null, Values.Count: > 0 } ? EngineText.Of(Language, new Problem(finding.Code, finding.Values[0].Text, finding.Limit)) : WithExample(finding, Short(finding));
 
-        var text = finding.Code == ProblemCode.Rounded ? PageTexts.Get("Bench.Rounded") : EngineText.InShort(Language, finding.Code);
+    /// <summary>"38 times not a number, for example “on request”".</summary>
+    private static string HowOften(CountedFinding finding) => finding is { Limit: not null, Values.Count: > 0 }
+        ? PageTexts.Get(finding.Rows == 1 ? "Finding.Times.One" : "Finding.Times", UiHtml.Number(finding.Rows), WhatIsWrong(finding))
+        : WithExample(finding, PageTexts.Get(finding.Rows == 1 ? "Finding.Times.One" : "Finding.Times", UiHtml.Number(finding.Rows), Short(finding)));
+
+    private static string Short(CountedFinding finding) => finding.Code == ProblemCode.Rounded ? PageTexts.Get("Bench.Rounded") : EngineText.InShort(Language, finding.Code);
+
+    private static string WithExample(CountedFinding finding, string text)
+    {
         var example = finding.Values.Count == 0 || finding.Code == ProblemCode.ValuesInside ? "" : EngineText.Found(Language, new Problem(finding.Code, finding.Values[0].Text, finding.Limit));
         return example.Length == 0 ? text : PageTexts.Get("Finding.Example", text, CleanText.Cut(example, ShortValue));
     }

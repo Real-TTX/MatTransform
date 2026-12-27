@@ -82,7 +82,8 @@ public sealed partial class IndexModel
         var page = await PutRuleAsync();
         if (_put is { } at)
         {
-            Keeping = new KeepForm("RuleKept", StepKeys.Of(RowRules)[at], null, Here, FormId, null);
+            var name = RowRuleLook.Terms(View.Input).Sentence(PageTexts.Language, RowStage.ForEngine(), RowRules[at]);
+            Keeping = new KeepForm("RuleKept", StepKeys.Of(RowRules)[at], CleanText.Cut(name, Limits.Name - 1), Here, FormId, null);
         }
 
         return page;
@@ -95,7 +96,8 @@ public sealed partial class IndexModel
     {
         var page = await ShowFieldAsync();
         Cursor = "keep";
-        Keeping = new KeepForm("Kept", null, null, Here, FormId, null);
+        var name = string.Join(", ", Steps.Select(step => BenchText.Line(step, View.Rules, TypeOf(View))));
+        Keeping = new KeepForm("Kept", null, CleanText.Cut(name, Limits.Name - 1), Here, FormId, null);
         return page;
     }
 
@@ -104,7 +106,6 @@ public sealed partial class IndexModel
         Cursor = "step-0";
         return KeepAsync("Kept", null, () => bench.KeepStepsAsync(Person, Draft, Revision, Field ?? throw new NotFoundException(), Name, Ct));
     }
-
 
     /// <summary>Whoever works on the rules has a stage: the others have none of these buttons.</summary>
     private RuleStage RowStage => Place.Rules ?? throw new NotFoundException();
@@ -131,6 +132,13 @@ public sealed partial class IndexModel
         {
             ModelState.Clear();
             (_put, Cursor) = (placed, $"rule-{placed}");
+            var stored = await ShowAsync();
+            if (View.RowRules!.Rules[placed] is not { Meant: { } meant, Tally: null or { Rows: > 0 } } || Shows(meant) is not { } show)
+            {
+                return stored;
+            }
+
+            (Row, Shape) = (null, Place.With(show).Shape); // the rows that the rule hits may be anywhere in the file
             return await ShowAsync();
         }
 
@@ -144,6 +152,13 @@ public sealed partial class IndexModel
         await AskRuleAsync(OfferedRule(), TypedRule(), At, Newer ? T("Page.Conflict") : string.Join(' ', ModelState[""]?.Errors.Select(error => error.ErrorMessage) ?? []));
         return page;
     }
+
+    private static RowShow? Shows(RowRule rule) => rule.Effect() switch
+    {
+        RuleEffect.Drops or RuleEffect.Keeps => RowShow.Left,
+        RuleEffect.Reports => RowShow.Notes,
+        _ => null,
+    };
 
     private IReadOnlyList<RowRule> RowRules => RuleEdit.Of(View.Content.Profile, RowStage);
 
@@ -175,6 +190,22 @@ public sealed partial class IndexModel
         SortTiers => new SortTiers(Core.Rules.RowCatalog.TiersOf(new FieldList([.. View.Marks.Select(mark => mark.Row)]))),
         _ => rule,
     };
+
+    /// <summary>Opens the rule that fills the empty cells in the column of the field.</summary>
+    public async Task<IActionResult> OnPostFillAsync()
+    {
+        await ShowFieldAsync();
+        return await AskNewRuleAsync(RuleStage.Rows, new FillFromAbove(View.Field?.Mark.Column ?? throw new NotFoundException()));
+    }
+
+    /// <summary>Goes to the station of the rule with its form open, filled in as far as possible.</summary>
+    private async Task<IActionResult> AskNewRuleAsync(RuleStage stage, RowRule rule)
+    {
+        (Station, Field, Row, Shape) = (stage.ToString(), null, null, null);
+        var page = await ShowRulesAsync();
+        await AskRuleAsync(Core.Rules.RowCatalog.Of(rule, RowStage), RowRuleInput.Fill(PageTexts.Language, rule, TypeOfRuled), null);
+        return page;
+    }
 
     /// <summary>The rules of the station, for a dialog above them.</summary>
     private async Task<IActionResult> ShowRulesAsync()
@@ -217,6 +248,7 @@ public sealed partial class IndexModel
             Names = names,
             Values = RowRuleLook.NeedsValue(offer, input, tried) ? await bench.ValuesAsync(Person, Draft, RowStage, at, input.Of!, Ct) : [],
             Rules = SavedRules(),
+            Saved = input.Rule is { } saved && View.Rules.GetValueOrDefault(saved) is { Row: { } does } known ? new SavedChoice(known.Id, RowRuleLook.Terms(View.Input).Sentence(PageTexts.Language, RowStage.ForEngine(), does)) : null,
             Note = note,
         };
     }

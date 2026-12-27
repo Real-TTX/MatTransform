@@ -49,7 +49,7 @@ public sealed class RunInputs(AppDbContext db, FixedSettings settings)
         var all = await db.Outputs.AsNoTracking().Where(x => x.TargetId == target.Id).OrderBy(x => x.Place).ThenBy(x => x.Id).ToListAsync(cancel);
         var outputs = all.Where(output => content.Outputs.Contains(output.Key)).ToList();
         var whole = await db.Rules.AsNoTracking().Where(x => x.Stage == RuleStage.Rows || x.Stage == RuleStage.Result).Select(x => new { x.Key, x.Content }).ToDictionaryAsync(x => x.Key, x => x.Content.Row, cancel);
-        var names = await db.Rules.Select(x => new { x.Key, x.Name, x.Stage, x.TargetId }).ToDictionaryAsync(x => x.Key, x => new RuleName(x.Name, x.Stage, x.TargetId, whole.GetValueOrDefault(x.Key)), cancel);
+        var names = await db.Rules.Select(x => new { x.Key, x.Name, x.Stage, x.TargetId, x.Id }).ToDictionaryAsync(x => x.Key, x => new RuleName(x.Name, x.Stage, x.TargetId, whole.GetValueOrDefault(x.Key), x.Id), cancel);
         var used = ProfileCheck.RulesOf(content.Profile);
         var rules = used.Count == 0 ? [] : await db.Rules.AsNoTracking().Where(x => used.Contains(x.Key)).Select(x => new { x.Key, x.Content }).ToListAsync(cancel);
 

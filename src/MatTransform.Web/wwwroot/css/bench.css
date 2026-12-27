@@ -49,6 +49,7 @@
 .tf-source { display: grid; gap: var(--mat-space-2); }
 .tf-source > .mat-btn { justify-self: start; }
 .tf-pane__note { flex: none; margin: 0; padding: var(--mat-space-2) var(--mat-space-4); border-top: 1px solid var(--mat-border); color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+.tf-more { display: flex; justify-content: space-between; gap: var(--mat-space-3); }
 .tf-pane .mat-alert__title { text-wrap: pretty; }
 .tf-options { display: grid; gap: var(--mat-space-4); }
 .tf-options .mat-btn { justify-self: start; }

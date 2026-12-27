@@ -22,15 +22,15 @@
     <div class="mat-card">
       <div class="mat-card__body mat-form">
         <div class="mat-form__grid">
-          <mat-field name="Name" label="@T["Targets.Name"]" value="@Model.Name" required maxlength="@Limits.Name" autocomplete="off" msg-required="@T["Rule.RuleName"]" autofocus="@(Model.FocusOn(Model.Stored is null ? "Name" : null) == "Name")" />
-          <div>
+          <mat-field name="Name" label="@T["Targets.Name"]" value="@Model.Name" required full maxlength="@Limits.Name" autocomplete="off" msg-required="@T["Rule.RuleName"]" autofocus="@(Model.FocusOn(Model.Stored is null ? "Name" : null) == "Name")" />
+          <mat-field name="Description" label="@T["Targets.Description"]" value="@Model.Description" maxlength="@Limits.Description" autocomplete="off" full />
+          <div class="mat-field--full">
             <mat-field name="Stage" kind="select" label="@T["Rules.Stage"]" value="@Model.Stage" options="@Choices.Of<RuleStage>()" disabled="@isUsed" hint="@(isUsed ? T["Rules.UsedBy", string.Join(", ", Model.Uses)] : null)" />
             @if (isUsed)
             {
               <input type="hidden" name="Stage" value="@Model.Stage" />
             }
           </div>
-          <mat-field name="Description" label="@T["Targets.Description"]" value="@Model.Description" maxlength="@Limits.Description" autocomplete="off" full />
         </div>
         <div class="tf-steps" id="Steps" data-part="chain">
           <input type="hidden" name="Document" value="@Model.Document" data-now />

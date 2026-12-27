@@ -35,9 +35,9 @@ public sealed class RuleStationTests(TestApp app) : IClassFixture<TestApp>
         var view = await app.CountedAsync(person, draft, Rows);
         var part = view.RowRules!;
         Assert.Equal([(nameof(FillFromAbove), 3), (nameof(DropWhen), 1)], part.Rules.Select(rule => (rule.Rule.GetType().Name, rule.Tally!.Rows)));
-        Assert.Equal(["price", "weight"], part.Columns.TakeWhile(column => column.IsNamed).Select(column => column.Name)); // first what the rules speak of
+        Assert.Equal(["sku", "name", "price", "weight"], part.Columns.Take(4).Select(column => column.Name)); // which article it is, then what the rules speak of
         Assert.Equal([5], part.Rows.Where(row => row.Left is not null).Select(row => row.Number));
-        Assert.Equal((new RulePlace(Stage.Rows, 1), true), (part.Rows.Single(row => row.Number == 5).Left, part.Rows.Single(row => row.Number == 3).Cells[1].IsNew));
+        Assert.Equal((new RulePlace(Stage.Rows, 1), true), (part.Rows.Single(row => row.Number == 5).Left, part.Rows.Single(row => row.Number == 3).Cells[3].IsNew));
 
         part = (await app.CountedAsync(person, draft, Result)).RowRules!;
         Assert.DoesNotContain(part.Rows, row => row.Number == 5); // it never comes here

@@ -8,9 +8,24 @@ using MatTransform.Engine.Values;
 namespace MatTransform.Core.Bench;
 
 /// <summary>The rules for whole rows, those of the file or those of the result, with rows that show what they do.</summary>
-/// <param name="Columns">What stands in the cells of the rows, first what the rules speak of.</param>
+/// <param name="Show">Which rows are shown.</param>
+/// <param name="Counts">What else can be shown, with the number of rows; nothing as long as nobody has counted, and when there is only one kind.</param>
+/// <param name="Columns">What stands in the cells of the rows: first the number and the name of the article, then what the rules speak of.</param>
 /// <param name="More">Columns that are left out.</param>
-public sealed record RulesPart(RuleStage Stage, IReadOnlyList<RuleItem> Rules, IReadOnlyList<RuleColumn> Columns, int More, IReadOnlyList<RuleRow> Rows);
+/// <param name="Rows">In the order of the file.</param>
+public sealed record RulesPart(RuleStage Stage, IReadOnlyList<RuleItem> Rules, RowShow Show, IReadOnlyList<RowsOf> Counts, IReadOnlyList<RuleColumn> Columns, int More, IReadOnlyList<RuleRow> Rows);
+
+/// <summary>Which rows somebody wants to see beside the rules.</summary>
+public enum RowShow
+{
+    All,
+    Left,
+    Notes,
+    Errors,
+}
+
+/// <param name="Rows">How many there are in the whole file.</param>
+public sealed record RowsOf(RowShow Show, int Rows);
 
 /// <summary>A rule in its list.</summary>
 /// <param name="Key">Names it, see <see cref="StepKeys"/>.</param>
@@ -27,8 +42,9 @@ public sealed record RuleColumn(string Name, TargetField? Field, bool IsNamed);
 
 /// <summary>A row with what the rules have made of it.</summary>
 /// <param name="Left">The rule that has left it out.</param>
-/// <param name="Reported">The rules that have reported it.</param>
-public sealed record RuleRow(int Number, RulePlace? Left, IReadOnlyList<int> Reported, IReadOnlyList<RuleCell> Cells);
+/// <param name="IsWrong">It does not go out because of an error.</param>
+/// <param name="Notes">What somebody should know about it, what a rule has reported first.</param>
+public sealed record RuleRow(int Number, RulePlace? Left, bool IsWrong, IReadOnlyList<RowNote> Notes, IReadOnlyList<RuleCell> Cells);
 
 /// <param name="IsNew">A rule has put the value there.</param>
 /// <param name="Problem">What is wrong with it.</param>

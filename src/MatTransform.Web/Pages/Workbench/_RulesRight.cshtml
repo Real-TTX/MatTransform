@@ -14,6 +14,8 @@
 <form class="tf-pane__body" id="bench" method="post" action="@here?handler=RuleSort" novalidate asp-antiforgery="true" data-scroll="rules">
   <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
   <input type="hidden" name="Row" value="@view.Place.Row" />
+  <input type="hidden" name="Shape" value="@view.Place.Shape" />
+  <input type="hidden" name="Wide" value="@(view.Place.IsWide ? "true" : null)" />
   @if (part.Rules.Count == 0)
   {
     <div class="tf-norule">@UiHtml.Icon(ofFile ? "filter" : "list-checks")<strong>@T["Rules.None"]</strong><p class="mat-muted">@T[ofFile ? "RowRules.Why" : "RowRules.Why.Result"]</p></div>
@@ -28,10 +30,10 @@
           var line = terms.Sentence(PageTexts.Language, stage, rule);
           <li class="mat-item @(rule.Off ? "is-off" : "") @(item.Lacks.Count > 0 ? "is-bad" : "")" data-item-key="@item.Key">
             <button type="submit" class="tf-chain__open" id="rule-@at" name="At" value="@item.Key" formnovalidate formaction="@here?handler=RuleOpen" data-fetch data-opens>
-              <span class="tf-chain__icon">@UiHtml.Icon(RowRuleLook.IconOf(rule))</span>
+              <span class="tf-chain__icon">@UiHtml.Icon(RowRuleLook.IconOf(item.Meant ?? rule))</span>
               <span class="tf-chain__text mat-item__title">
                 <strong>@(title ?? T["RowRule.Gone"])</strong>
-                <span class="mat-muted">@terms.Text(PageTexts.Language, stage, rule)</span>
+                <span class="mat-muted">@RowRuleLook.Text(terms, stage, rule, item.Meant)</span>
                 @if (rule.Off)
                 {
                   <span class="tf-empty">@T["Steps.IsOff"]</span>

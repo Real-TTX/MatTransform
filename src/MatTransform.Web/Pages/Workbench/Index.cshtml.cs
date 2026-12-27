@@ -41,6 +41,10 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
     [BindProperty(SupportsGet = true)]
     public string? Shape { get; set; }
 
+    /// <summary>All columns are shown beside the rules, and not only the first.</summary>
+    [BindProperty(SupportsGet = true)]
+    public bool? Wide { get; set; }
+
     /// <summary>The state of the draft that the person has seen.</summary>
     [BindProperty]
     public int Revision { get; set; }
@@ -103,12 +107,12 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
     public string Cursor { get; private set; } = NewStep;
 
     /// <summary>The address of the place without its row: that one stands in the form.</summary>
-    public string Here => $"/workbench/{Draft}{(View.Place with { Row = null, Shape = null }).Address}";
+    public string Here => $"/workbench/{Draft}{(View.Place with { Row = null, Shape = null, IsWide = false }).Address}";
 
     /// <summary>Only the page itself is asked for, without the frame around it.</summary>
     public bool IsPart => Request.Headers.ContainsKey("X-Parts");
 
-    private BenchPlace Place => BenchPlace.Of(Station, Field, Row, Shape);
+    private BenchPlace Place => BenchPlace.Of(Station, Field, Row, Shape, Wide == true);
 
     public string AddressOf(BenchPlace place) => $"/workbench/{Draft}{place.Address}";
 

@@ -68,15 +68,22 @@ public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields
     /// <summary>Whether the field stands in one of the files.</summary>
     public bool Carries(string field) => Outputs.Any(output => Carries(output.Output, field));
 
+    /// <summary>What is worth a word. A missing price is, when it is one of <see cref="ExpectedPrices"/>.</summary>
+    public IReadOnlyList<CountedFinding> Relevant(IEnumerable<CountedFinding> findings)
+    {
+        var prices = ExpectedPrices();
+        return [.. findings.Where(finding => !finding.IsWithoutPrice || prices.Contains(finding.Field!))];
+    }
+
     /// <summary>
-    /// What is worth a word. A missing price is, when its field stands in one of the files. When nobody has mapped the field that counts for the first price only: a supplier who names no
+    /// The prices that every article should have: those whose field stands in one of the files. When nobody has mapped the field that counts for the first price only: a supplier who names no
     /// list price would get the same hint with every list.
     /// </summary>
-    public IReadOnlyList<CountedFinding> Relevant(IEnumerable<CountedFinding> findings)
+    public IReadOnlyList<string> ExpectedPrices()
     {
         var prices = Prices.Where(Carries).ToList();
         prices.RemoveAll(price => price != prices[0] && !Profile.Fields.Any(field => field.FieldId == price && ProfileEdit.IsFilled(field)));
-        return [.. findings.Where(finding => !finding.IsWithoutPrice || prices.Contains(finding.Field!))];
+        return prices;
     }
 
     /// <summary>Signs that one of the files cannot hold and that are replaced there.</summary>

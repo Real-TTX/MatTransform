@@ -18,12 +18,9 @@ namespace MatTransform.Infrastructure.Rules;
 
 /// <param name="Steps">How many there are; none for a rule for whole rows.</param>
 /// <param name="Target">The name of the target it belongs to.</param>
-/// <param name="Row">What it does with whole rows, as it is stored.</param>
-public sealed record RuleLine(long Id, string Name, RuleStage Stage, int Steps, string? Target, string? Row)
-{
-    /// <summary>The kind of a rule for whole rows.</summary>
-    public RowRule? Rule => Row is null ? null : EngineJson.Read<RowRule>(Row);
-}
+/// <param name="Rule">What it does with whole rows.</param>
+/// <param name="Fields">What the fields of the target are called, for a rule for the result.</param>
+public sealed record RuleLine(long Id, string Name, RuleStage Stage, int Steps, string? Target, RowRule? Rule, IReadOnlyDictionary<string, RuleField> Fields);
 
 /// <summary>A rule for its form.</summary>
 /// <param name="Uses">The suppliers and rules that use it. What it works on cannot change then.</param>
@@ -35,11 +32,21 @@ public sealed class RuleService(AppDbContext db, LogWriter log)
     public async Task<IReadOnlyList<RuleLine>> ListAsync(Person actor, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        return await db.Database.SqlQuery<RuleLine>($"""
-            select rule."Id", rule."Name", rule."Stage", coalesce(json_array_length(rule."Content"->'steps'), 0) as "Steps", target."Name" as "Target", rule."Content"->>'row' as "Row"
-            from "SavedRule" rule left join "Target" target on target."Id" = rule."TargetId" order by rule."Name", rule."Id"
+        var lines = await db.Database.SqlQuery<StoredLine>($"""
+            select rule."Id", rule."Name", rule."Stage", coalesce(json_array_length(rule."Content"->'steps'), 0) as "Steps", rule."TargetId", rule."Content"->>'row' as "Row"
+            from "SavedRule" rule order by rule."Name", rule."Id"
             """).ToListAsync(cancel);
+        var used = lines.Select(line => line.TargetId).OfType<long>().Distinct().ToList();
+        var targets = used.Count == 0 ? [] : await db.Targets.AsNoTracking().Where(x => used.Contains(x.Id)).Select(x => new { x.Id, x.Name, x.Fields })
+            .ToDictionaryAsync(x => x.Id, x => (x.Name, Fields: RuleTerms.Of([.. x.Fields.Rows.Select(row => row.Field)], x.Fields.Gone)), cancel);
+        return [.. lines.Select(line =>
+        {
+            var (target, fields) = line.TargetId is { } its && targets.TryGetValue(its, out var known) ? known : (null, new Dictionary<string, RuleField>());
+            return new RuleLine(line.Id, line.Name, line.Stage, line.Steps, target, line.Row is null ? null : EngineJson.Read<RowRule>(line.Row), fields);
+        })];
     }
+
+    private sealed record StoredLine(long Id, string Name, RuleStage Stage, int Steps, long? TargetId, string? Row);
 
     public async Task<RuleView> GetAsync(Person actor, long id, CancellationToken cancel = default)
     {

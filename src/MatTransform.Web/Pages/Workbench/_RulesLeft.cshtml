@@ -11,24 +11,32 @@
   var ofFile = part.Stage == RuleStage.Rows;
   var stage = part.Stage.ForEngine();
   var terms = RowRuleLook.Terms(view.Input);
-  var tally = view.Count.Tally;
-  var all = tally is null ? null : ofFile ? T.Count(tally.Read - tally.DroppedBy(Stage.Rows), "Effect.Stay") : T.Count(tally.Read - tally.Dropped, "Deliveries.Rows");
-  var dropped = tally?.DroppedBy(stage) ?? 0;
+  var all = view.Count.Tally is { } tally ? tally.Read - (ofFile ? 0 : tally.DroppedBy(Stage.Rows)) : (int?)null;
+  var number = part.Counts.FirstOrDefault(one => one.Show == part.Show)?.Rows ?? all;
 
-  string? NameOf(int at) => view.Input.RuleAt(new RulePlace(stage, at)) switch
+  string? NameOf(RulePlace place) => view.Input.RuleAt(place) switch
   {
     null => null,
-    { } rule when rule is DropWhen or KeepWhen or ReportWhen or ReportHigher => terms.Text(PageTexts.Language, stage, rule),
+    { } rule when rule is DropWhen or KeepWhen or ReportWhen or ReportHigher => terms.Text(PageTexts.Language, place.Stage, rule),
     { } rule => terms.Title(PageTexts.Language, rule),
   };
 }
-<div class="tf-pane__head"><h2 id="rows-title">@T[ofFile ? "RowRules.Examples" : "RowRules.Finished"]</h2>@if (all is not null) { <span class="mat-muted @(view.IsCounting ? "is-old" : "")">@all@(dropped > 0 ? ", " + T["RowRules.Left", UiHtml.Number(dropped)] : "")</span> }</div>
+<div class="tf-pane__head"><h2 id="rows-title">@T[ofFile ? "RowRules.Examples" : "RowRules.Finished"]</h2>@if (part.Counts.Count == 0 && all is { } there) { <span class="mat-muted @(view.IsCounting ? "is-old" : "")">@T.Count(there, "Deliveries.Rows")</span> }</div>
+@if (part.Counts.Count > 0)
+{
+  <div class="tf-chips @(view.IsCounting ? "is-old" : "")" role="group" aria-label="@T["RowRules.Show"]">
+    @foreach (var (show, rows) in part.Counts)
+    {
+      <a class="tf-chip @(show == RowShow.Errors ? "is-bad" : "") @(show == part.Show ? "is-here" : "")" id="show-@show" href="@Model.AddressOf((view.Place with { Row = null }).With(show))" data-fetch aria-current="@(show == part.Show ? "true" : null)"><span>@T["RowRules.Show." + show]</span><b>@UiHtml.Number(rows)</b></a>
+    }
+  </div>
+}
 @if (part.Rows.Count == 0)
 {
   <p class="tf-none">@T["Bench.NoRows"]</p>
   return;
 }
-<div class="tf-rows" data-scroll="rules-@part.Stage" tabindex="0" role="region" aria-labelledby="rows-title">
+<div class="tf-rows" data-scroll="rules-@part.Stage-@part.Show" tabindex="0" role="region" aria-labelledby="rows-title">
   <table class="tf-grid tf-grid--rules">
     <thead>
       <tr>
@@ -43,21 +51,21 @@
     <tbody>
       @foreach (var row in part.Rows)
       {
-        var isWrong = row.Cells.Any(cell => cell.Problem is { Blocks: true });
+
         <tr class="@(row.Left is null ? "" : "is-left")">
           <th scope="row" id="row-@row.Number">@row.Number</th>
           <td data-label="@T["RowRules.State"]" class="tf-stand">
             @if (row.Left is { } left)
             {
-              <strong class="tf-warn">@T["RowRules.LeftOut"]</strong><small>@NameOf(left.Rule)</small>
+              <strong class="tf-warn">@T["RowRules.LeftOut"]</strong><small>@NameOf(left)</small>
             }
-            else if (isWrong)
+            else if (row.IsWrong)
             {
               <strong class="tf-bad">@T["Bench.Status.Error"]</strong><small>@T["RowRules.StaysOut"]</small>
             }
-            else if (row.Reported.Count > 0)
+            else if (row.Notes is [var note, ..])
             {
-              <strong class="tf-warn">@T["Bench.Status.Hint"]</strong><small>@NameOf(row.Reported[0])</small>
+              <strong class="tf-warn">@T["Bench.Status.Hint"]</strong><small>@RowRuleLook.Note(note, note.Rule is { } rule ? NameOf(new RulePlace(note.Stage, rule)) : null)</small>
             }
             else
             {
@@ -74,7 +82,16 @@
     </tbody>
   </table>
 </div>
-@if (part.More > 0)
+@if (part.More > 0 || number > part.Rows.Count || view.Place.IsWide)
 {
-  <p class="tf-pane__note">@T["Bench.MoreColumns", part.More]</p>
+  <p class="tf-pane__note tf-more">
+    @if (number > part.Rows.Count)
+    {
+      <span>@T["RowRules.FirstOf", part.Rows.Count, UiHtml.Number(number.Value)]</span>
+    }
+    @if (part.More > 0 || view.Place.IsWide)
+    {
+      <a id="wide" href="@Model.AddressOf(view.Place with { IsWide = !view.Place.IsWide })" data-fetch>@(view.Place.IsWide ? T["Bench.FewerColumns"] : T["Bench.MoreColumns", part.More])</a>
+    }
+  </p>
 }

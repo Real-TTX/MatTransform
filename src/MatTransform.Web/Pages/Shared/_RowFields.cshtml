@@ -45,6 +45,12 @@
       break;
     case SavedRowRule:
       <mat-field name="Rule" kind="select" label="@T["Steps.Rule"]" value="@input.Rule" options="@Model.Rules" required msg-required="@T["Rule.WhichRule"]" full autofocus="@(!Model.IsPart)" />
+      <div class="mat-field--full tf-values" data-part="values">
+        @if (Model.Saved is { } saved)
+        {
+          <p class="tf-savedrule"><span>@saved.Text</span><a class="mat-btn mat-btn--ghost mat-btn--sm" href="/rules/@saved.Id">@UiHtml.Icon("wrench")<span>@T["Rows.Rule"]</span></a></p>
+        }
+      </div>
       break;
   }
 </div>

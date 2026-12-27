@@ -119,6 +119,93 @@ public sealed class WorkbenchRulePageTests(SampleApp app) : IClassFixture<Sample
         Assert.Equal([new SavedRowRule(rule.Key)], (await ContentAsync(id)).Profile.ResultRules);
         var choose = await browser.PostAsync(bench + Result + "?handler=RuleChoose", token, ("Revision", "3"), ("Offer", nameof(SavedRowRule)));
         Assert.Contains($"data-value=\"{rule.Key}\"", choose.Html, StringComparison.Ordinal);
+
+        // it says what it does, and there is a way to it
+        Assert.Contains("wenn Preis netto kleiner als 2,5 ist · gespeichert", (await browser.GetAsync(bench + Result)).Text, StringComparison.Ordinal);
+        var open = await browser.PostAsync(bench + Result + "?handler=RuleOpen", token, ("Revision", "3"), ("At", StepKeys.Of([new SavedRowRule(rule.Key)])[0]));
+        Assert.Contains("Zeile weglassen, wenn Preis netto kleiner als 2,5 ist", open.Text, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/rules/{rule.Id}\"", open.Html, StringComparison.Ordinal);
+        Assert.Contains("Zeile weglassen, wenn Preis netto kleiner als 2,5 ist", (await browser.GetAsync("/rules")).Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task A_name_is_proposed_for_what_is_kept()
+    {
+        var (browser, bench, _, token) = await BeginAsync();
+        using var _ = browser;
+        var ask = await browser.PostAsync(bench + Rows + "?handler=RuleKeep", token, ("Revision", "1"), ("Offer", nameof(DropWhen)), ("Of", "Farbe"), ("Comparison", nameof(Comparison.IsEmpty)));
+        Assert.Equal(["Zeile weglassen, wenn Farbe leer ist"], ask.Values("Name"));
+        await browser.PostAsync(bench + "/fields/name?handler=Choose", token, ("Revision", "2"), ("Offer", nameof(TidySpaces)));
+        ask = await browser.PostAsync(bench + "/fields/name?handler=Keep", token, ("Revision", "3"));
+        Assert.Equal(["Leerzeichen aufräumen"], ask.Values("Name"));
+    }
+
+    /// <summary>Whoever adds a rule sees the rows that it hits. A rule that hits none changes nothing on the page.</summary>
+    [DbFact]
+    public async Task After_a_rule_is_added_the_rows_that_it_leaves_out_are_shown()
+    {
+        var (browser, bench, _, token) = await BeginAsync();
+        using var _ = browser;
+        await SettledAsync(browser, bench + Rows);
+        var none = await browser.PostAsync(bench + Rows + "?handler=RulePut", token, ("Revision", "1"), ("Offer", nameof(DropWhen)), ("Of", "Farbe"), ("Comparison", nameof(Comparison.Is)), ("Value", "grün"));
+        Assert.Contains($"data-bench=\"{bench}/rows\"", none.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"show-All\"", none.Html, StringComparison.Ordinal); // there is only one kind of row
+        var left = await browser.PostAsync(bench + Rows + "?handler=RulePut", token, ("Revision", "2"), ("Offer", nameof(DropWhen)), ("Of", "Farbe"), ("Comparison", nameof(Comparison.Is)), ("Value", "blau"));
+        Assert.Contains($"data-bench=\"{bench}/rows?shape=left\"", left.Html, StringComparison.Ordinal);
+        Assert.Contains("Alle 3", left.Text, StringComparison.Ordinal);
+        Assert.Contains("Weggelassen 1", left.Text, StringComparison.Ordinal);
+        Assert.Contains("id=\"row-4\"", left.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"row-2\"", left.Html, StringComparison.Ordinal);
+        Assert.Contains("id=\"row-2\"", (await browser.GetAsync(bench + Rows)).Html, StringComparison.Ordinal);
+        var notes = await browser.PostAsync(bench + Rows + "?handler=RulePut", token, ("Revision", "3"), ("Offer", nameof(ReportWhen)), ("Of", "Farbe"), ("Comparison", nameof(Comparison.Is)), ("Value", "rot"));
+        Assert.Contains($"data-bench=\"{bench}/rows?shape=notes\"", notes.Html, StringComparison.Ordinal);
+        Assert.Contains("Hinweis wenn Farbe „rot“ ist", notes.Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task The_form_helps_with_the_value()
+    {
+        var (browser, bench, id, token) = await BeginAsync("Artikel-Nr.;Bezeichnung;Netto-EK;Zustand\n1;A;1,50 €;Auslauf\n2;B;2,50 €;Auslauf\n3;C;3,50 €;neu\n4;D;4,50 €;neu\n5;E;5,50 €;neu\n");
+        using var _ = browser;
+        var typed = await TryAsync(Rows, "Zustand", Comparison.Is, "Auslaufartikel");
+        Assert.Contains("Häufig: neu 3 Auslauf 2", typed.Text, StringComparison.Ordinal);
+        Assert.Contains("data-fill=\"Value\" data-value=\"Auslauf\"", typed.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Häufig:", (await TryAsync(Rows, "Zustand", Comparison.Is, "Auslauf")).Text, StringComparison.Ordinal);
+        Assert.Contains("Gelesen als 1249", (await TryAsync(Rows, "Netto-EK", Comparison.IsGreater, "1.249")).Text.Replace("1.249 ", "1249 ", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("Keine Zeile bleibt übrig", (await TryAsync(Rows, "Zustand", Comparison.IsNotEmpty, "")).Text, StringComparison.Ordinal);
+        Assert.Contains("„Farbe“ fehlt in dieser Datei.", (await TryAsync(Rows, "Farbe", Comparison.Is, "rot")).Text, StringComparison.Ordinal);
+        Assert.Empty((await ContentAsync(id)).Profile.RowRules);
+
+        Task<Answer> TryAsync(string station, string of, Comparison comparison, string value) =>
+            browser.PostAsync(bench + station + "?handler=RuleTry", token, ("Revision", "1"), ("Offer", nameof(DropWhen)), ("Of", of), ("Comparison", comparison.ToString()), ("Value", value));
+    }
+
+    [DbFact]
+    public async Task Of_duplicates_the_row_that_stays_is_shown_too()
+    {
+        var (browser, bench, _, token) = await BeginAsync();
+        using var _ = browser;
+        var tried = await browser.PostAsync(bench + Rows + "?handler=RuleTry", token, ("Revision", "1"), ("Offer", nameof(DropRepeated)), ("Of", "Artikel-Nr."), ("Keep", nameof(Occurrence.Last)));
+        Assert.Contains("Es bleibt Zeile 4", tried.Text, StringComparison.Ordinal);
+        Assert.Contains("1.249,00 €", tried.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>A column whose value stands only at the first article of each group gets a word and a way to the rule. One with notes does not.</summary>
+    [DbFact]
+    public async Task A_column_with_groups_can_be_filled_from_its_field()
+    {
+        var (browser, bench, id, token) = await BeginAsync("Artikel-Nr.;Bezeichnung;Netto-EK;Marke;Einheit\n1;A;1;Falkner;\n2;B;1;;\n3;C;1;;\n4;D;1;Pellin;Stk\n5;E;1;;\n6;F;1;;Stk\n7;G;1;;\n");
+        using var _ = browser;
+        const string Ask = "Steht der Wert nur in der ersten Zeile jeder Gruppe?";
+        Assert.DoesNotContain(Ask, (await browser.GetAsync(bench + "/fields/unit")).Text, StringComparison.Ordinal);
+        Assert.Contains(Ask, (await browser.GetAsync(bench + "/fields/brand")).Text, StringComparison.Ordinal);
+        var form = await browser.PostAsync(bench + "/fields/brand?handler=Fill", token, ("Revision", "1"));
+        Assert.Contains($"data-bench=\"{bench}/rows\"", form.Html, StringComparison.Ordinal);
+        Assert.Contains("Marke", form.Values("Of"));
+        Assert.Contains(nameof(FillFromAbove), form.Values("Offer"));
+        Assert.Empty((await ContentAsync(id)).Profile.RowRules);
+        await browser.PostAsync(bench + Rows + "?handler=RulePut", token, ("Revision", "1"), ("Offer", nameof(FillFromAbove)), ("Of", "Marke"));
+        Assert.DoesNotContain(Ask, (await browser.GetAsync(bench + "/fields/brand")).Text, StringComparison.Ordinal);
     }
 
     /// <summary>A rule for the result speaks of the fields of its target.</summary>
@@ -159,10 +246,10 @@ public sealed class WorkbenchRulePageTests(SampleApp app) : IClassFixture<Sample
 
     private Task<ProfileContent> ContentAsync(long id) => app.WithDbAsync(db => db.Drafts.AsNoTracking().Where(x => x.Id == id).Select(x => x.Content).SingleAsync());
 
-    private async Task<(Browser Browser, string Bench, long Id, (string Name, string Value) Token)> BeginAsync()
+    private async Task<(Browser Browser, string Bench, long Id, (string Name, string Value) Token)> BeginAsync(string? list = null)
     {
         var person = await app.AddPersonAsync("Rows" + Guid.NewGuid().ToString("N")[..8], AppRole.Editor);
-        var id = await app.BeginAsync(person, "list.csv", List, "Falkner " + person.Id);
+        var id = await app.BeginAsync(person, "list.csv", list is null ? List : Encoding.UTF8.GetBytes(list), "Falkner " + person.Id);
         var browser = await app.BrowserAsync(person);
         return (browser, $"/workbench/{id}", id, await browser.TokenAsync($"/workbench/{id}{Rows}"));
     }

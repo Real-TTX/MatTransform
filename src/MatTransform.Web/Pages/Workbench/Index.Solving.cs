@@ -42,9 +42,7 @@ public sealed partial class IndexModel
 
         if (chosen is { Rule: { } rule })
         {
-            (Station, Field, Row, Shape) = (chosen.Stage.ToString(), null, null, null);
-            page = await ShowRulesAsync();
-            await AskRuleAsync(Core.Rules.RowCatalog.Of(rule, RowStage), RowRuleInput.Fill(PageTexts.Language, rule, TypeOfRuled), null);
+            page = await AskNewRuleAsync(chosen.Stage, rule);
         }
         else if (chosen is { Step: { } step })
         {

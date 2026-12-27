@@ -40,6 +40,16 @@ public sealed class RuleCheckTests
         Refused("Rule.LimitMissing", new RuleContent([new KeepBetween()]));
     }
 
+    /// <summary>A profile switches a rule off for itself. The rule that others use too must not be off with it: nobody would see why it does nothing.</summary>
+    [Fact]
+    public void A_rule_that_is_switched_off_is_kept_switched_on()
+    {
+        foreach (var stage in new[] { RuleStage.Rows, RuleStage.Result })
+        {
+            Assert.Equal(new RuleContent(Row: new DropRepeated("sku", Occurrence.Last)), RuleCheck.Demand(new RuleContent(Row: new DropRepeated("sku", Occurrence.Last) { Off = true }), stage, "de"));
+        }
+    }
+
     private static RuleException Refused(string key, RuleContent content, RuleStage stage = RuleStage.Field)
     {
         var refused = Assert.Throws<RuleException>(() => RuleCheck.Demand(content, stage, "de"));
