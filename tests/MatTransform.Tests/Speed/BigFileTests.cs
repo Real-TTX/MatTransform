@@ -59,15 +59,30 @@ public sealed class BigFileTests(SampleApp app, ITestOutputHelper output) : ICla
 
     /// <summary>All rows into three files. The goals are 30 s and the same 600 MB; the page has to know all the time how far it is.</summary>
     [SpeedTheory]
-    [InlineData("out.csv")]
-    [InlineData("out.xlsx")]
-    public async Task A_large_list_goes_out_into_three_files(string name)
+    [InlineData("out.csv", false)]
+    [InlineData("ruled.csv", true)]
+    [InlineData("out.xlsx", false)]
+    [InlineData("ruled.xlsx", true)]
+    public async Task A_large_list_goes_out_into_three_files(string name, bool hasRules)
     {
         var person = await app.AddPersonAsync(name, AppRole.Editor);
         var draft = await app.BeginAsync(person, name, name.EndsWith(".csv", StringComparison.Ordinal) ? Csv() : Xlsx(), name);
         await app.BenchAsync(service => service.ChangeAsync(person, draft, 1, (content, _) => ProfileEdit.AddStep(ProfileEdit.AddStep(content, "currency", new FixedValue("EUR"), out var _1), "tax_rate", new FixedValue("19"), out var _2)));
+        if (hasRules)
+        {
+            await app.ChangeAsync(person, draft, content => content with
+            {
+                Profile = content.Profile with
+                {
+                    RowRules = [new DropWhen(new Condition("Merkmal 11", Comparison.Is, "Wert 3"))],
+                    ResultRules = [new DropRepeated("sku", Occurrence.Last), new ReportHigher(["price_net"], "price_list")],
+                },
+            });
+        }
+
         var view = await app.OutputAsync(person, draft);
         Assert.True(view.Count.Tally!.Good > 0);
+        Assert.Equal(hasRules, view.Count.Tally.Dropped > 0);
         var saved = await app.SaveAsync(person, draft, new SaveOrder(view.Draft.Revision, PutOut: true, view.Output!.Seen));
         var clock = Stopwatch.StartNew();
         var work = app.WorkAsync("files");
@@ -90,7 +105,7 @@ public sealed class BigFileTests(SampleApp app, ITestOutputHelper output) : ICla
         Assert.All(result.Files.Where(file => file.OutputKey is not null), file => Assert.Equal(result.Run.Good, file.Rows));
         using var process = Process.GetCurrentProcess();
         var memory = process.PeakWorkingSet64 / 1024 / 1024;
-        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20 into three files with {result.Files.Sum(file => file.Size) / 1024 / 1024} MB: {time:0.0} s, {result.Run.HeldBack} rows held back, {seen.Count} steps of progress seen, at most {memory} MB with the test beside it"));
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20 into three files with {result.Files.Sum(file => file.Size) / 1024 / 1024} MB: {time:0.0} s, {result.Run.HeldBack} rows held back, {result.Run.Dropped} left out by {result.Run.Rules.Count} rules, {seen.Count} steps of progress seen, at most {memory} MB with the test beside it"));
         Assert.True(seen.Count > 5, "The progress stands still.");
         Assert.True(time < 30 * Patience, $"It takes {time} s.");
         Assert.True(memory < 600 * Patience, $"{memory} MB.");

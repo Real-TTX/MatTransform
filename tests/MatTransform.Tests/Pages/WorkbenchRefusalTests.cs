@@ -168,17 +168,20 @@ public sealed class WorkbenchRefusalTests(SampleApp app) : IClassFixture<SampleA
     }
 
     [DbFact]
-    public async Task An_error_has_a_button_that_opens_the_step_filled_in()
+    public async Task An_error_has_a_button_that_solves_it_with_one_click()
     {
         var (browser, bench, id, token) = await BeginAsync();
         using var _ = browser;
         var page = await browser.GetAsync(bench + Price);
         Assert.Contains("einmal keine Zahl, z. B. „auf Anfrage“", page.Text, StringComparison.Ordinal);
         var advice = System.Text.RegularExpressions.Regex.Match(page.Html, "name=\"advice\" value=\"([^\"]+)\"").Groups[1].Value;
-        var open = await browser.PostAsync(bench + Price + "?handler=Advise", token, ("Revision", "1"), ("advice", advice));
-        Assert.Contains("auf Anfrage", open.Values("Text"));
-        Assert.Contains("id=\"step-dialog\"", open.Html, StringComparison.Ordinal);
+        var late = await browser.PostAsync(bench + Price + "?handler=Advise", token, ("Revision", "0"), ("advice", advice));
+        Assert.Contains("an anderer Stelle geändert", late.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(await StepsAsync(id), step => step is EmptyWhen);
+        var done = await browser.PostAsync(bench + Price + "?handler=Advise", token, ("Revision", "1"), ("advice", advice));
+        Assert.DoesNotContain("id=\"step-dialog\"", done.Html, StringComparison.Ordinal);
+        Assert.Contains(await StepsAsync(id), step => step is EmptyWhen { Text: "auf Anfrage" });
+        Assert.DoesNotContain("keine Zahl", done.Text, StringComparison.Ordinal);
     }
 
     [DbFact]

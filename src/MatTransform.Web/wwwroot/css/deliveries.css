@@ -66,7 +66,7 @@
 .tf-put { display: grid; gap: var(--mat-space-4); }
 .tf-put p { margin: 0; }
 .tf-hints .mat-item__body, .tf-files .mat-item__body { overflow-wrap: anywhere; }
-.tf-hints :is(.mat-item__title, .mat-item__text), .tf-files :is(.mat-item__title, .mat-item__text) { white-space: normal; }
+:is(.tf-hints, .tf-files, .tf-rulelist) :is(.mat-item__title, .mat-item__text) { white-space: normal; }
 .tf-files .mat-item__end { color: var(--mat-accent-text); font-size: 1.2rem; }
 .tf-files .tf-older { color: var(--mat-warning-text); }
 .tf-after { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--mat-space-2) var(--mat-space-5); }

@@ -19,7 +19,7 @@
                 @foreach (var reason in row.Reasons)
                 {
                   var text = reason.Text(PageTexts.Language, Model.Names);
-                  <span>@text @if (Model.MayOpen) { <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" name="Place" value="@WorkPlace.Of(reason.Field, row.Number)" aria-label="@T["Rows.Fix.Row", row.Number, text]">@T["Rows.Fix"]</button> }</span>
+                  <span>@text @if (Model.MayOpen) { <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" name="Place" value="@(reason.Rule is { } rule ? WorkPlace.Of(rule, row.Number) : WorkPlace.Of(reason.Field, row.Number))" aria-label="@T["Rows.Fix.Row", row.Number, text]">@T["Rows.Fix"]</button> }</span>
                 }
               </td>
               @foreach (var (at, cell) in row.Cells.Index())

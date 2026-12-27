@@ -23,9 +23,13 @@
   {
     <div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Bench.WasLost"]</div></div>
   }
-  else if (Model.Dialog is null) @* else the message stands in the dialog *@
+  else if (!Model.HasDialog) @* else the message stands in the dialog *@
   {
     <partial name="_FormNotes" model="Model" />
+  }
+  @if (Model.Said is { } said)
+  {
+    <div class="mat-alert mat-alert--success" role="status">@UiHtml.Icon("check-circle")<div class="mat-alert__body">@said</div></div>
   }
 </div>
 <div class="tf-notes" data-part="saving">
@@ -66,7 +70,7 @@
   }
 </div>
 <nav class="tf-stations" data-part="stations" aria-label="@T["Bench.Stations"]"><partial name="_Stations" model="view" /></nav>
-<div class="tf-panes @(reading || output ? "tf-panes--two" : "")" data-part="panes">
+<div class="tf-panes @(view.Place.Station == BenchStation.Fields ? "" : "tf-panes--two")" data-part="panes">
   @if (view.Draft.Delivery is null)
   {
     <section class="tf-pane tf-pane--alone">
@@ -94,6 +98,11 @@
   {
     <section class="tf-pane" data-part="hints" aria-labelledby="hints-title"><partial name="_OutputLeft" model="Model" /></section>
     <section class="tf-pane" data-part="output" aria-labelledby="output-title"><partial name="_OutputRight" model="Model" /></section>
+  }
+  else if (view.RowRules is not null)
+  {
+    <section class="tf-pane" data-part="rows" aria-labelledby="rows-title"><partial name="_RulesLeft" model="Model" /></section>
+    <section class="tf-pane" data-part="rules" aria-labelledby="rules-title"><partial name="_RulesRight" model="Model" /></section>
   }
   else
   {
@@ -129,5 +138,17 @@
   else if (Model.Dialog is { } dialog)
   {
     <partial name="_StepForm" model="dialog" />
+  }
+  else if (Model.RowCatalog is { } rules)
+  {
+    <partial name="_RowCatalog" model="rules" />
+  }
+  else if (Model.RowDialog is { } rule)
+  {
+    <partial name="_RowForm" model="rule" />
+  }
+  else if (Model.Keeping is { } keeping)
+  {
+    <partial name="_KeepForm" model="keeping" />
   }
 </div>

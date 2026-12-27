@@ -49,13 +49,13 @@
     @UiHtml.Icon("x-circle")
     <div class="mat-alert__body">
       <strong class="mat-alert__title">@T[isDone ? "Delivery.Blocked.Again" : "Delivery.Blocked"]</strong>
-      @foreach (var line in stopped.Where(reason => reason.IsNews || reason.Blocks).SelectMany(reason => MissingColumns.Lines(reason, run!.Input)))
+      @foreach (var line in BlockedText.Lines(stopped.Where(reason => reason.IsNews || reason.Blocks), run!.Input))
       {
         <p>@line</p>
       }
       @if (Model.MayOpen)
       {
-        <form class="mat-alert__actions" method="post" action="@Model.Here?handler=Open" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--primary mat-btn--sm" name="Place" value="@MissingColumns.PlaceOf(stopped, run!.Input)">@UiHtml.Icon("edit")<span>@T["Delivery.Open"]</span></button></form>
+        <form class="mat-alert__actions" method="post" action="@Model.Here?handler=Open" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--primary mat-btn--sm" name="Place" value="@BlockedText.PlaceOf(stopped, run!.Input)">@UiHtml.Icon("edit")<span>@T["Rows.Fix"]</span></button></form>
       }
       else if (!Model.MayEdit)
       {

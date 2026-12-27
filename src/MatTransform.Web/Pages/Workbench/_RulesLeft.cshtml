@@ -1,0 +1,80 @@
+@using MatTransform.Core.Bench
+@using MatTransform.Core.Rules
+@using MatTransform.Engine.Rules
+@using MatTransform.Engine.Running
+@using MatTransform.Engine.Values
+@model IndexModel
+@* Rows of the file with what the rules make of them, or the finished rows. *@
+@{
+  var view = Model.View;
+  var part = view.RowRules!;
+  var ofFile = part.Stage == RuleStage.Rows;
+  var stage = part.Stage.ForEngine();
+  var terms = RowRuleLook.Terms(view.Input);
+  var tally = view.Count.Tally;
+  var all = tally is null ? null : ofFile ? T.Count(tally.Read - tally.DroppedBy(Stage.Rows), "Effect.Stay") : T.Count(tally.Read - tally.Dropped, "Deliveries.Rows");
+  var dropped = tally?.DroppedBy(stage) ?? 0;
+
+  string? NameOf(int at) => view.Input.RuleAt(new RulePlace(stage, at)) switch
+  {
+    null => null,
+    { } rule when rule is DropWhen or KeepWhen or ReportWhen or ReportHigher => terms.Text(PageTexts.Language, stage, rule),
+    { } rule => terms.Title(PageTexts.Language, rule),
+  };
+}
+<div class="tf-pane__head"><h2 id="rows-title">@T[ofFile ? "RowRules.Examples" : "RowRules.Finished"]</h2>@if (all is not null) { <span class="mat-muted @(view.IsCounting ? "is-old" : "")">@all@(dropped > 0 ? ", " + T["RowRules.Left", UiHtml.Number(dropped)] : "")</span> }</div>
+@if (part.Rows.Count == 0)
+{
+  <p class="tf-none">@T["Bench.NoRows"]</p>
+  return;
+}
+<div class="tf-rows" data-scroll="rules-@part.Stage" tabindex="0" role="region" aria-labelledby="rows-title">
+  <table class="tf-grid tf-grid--rules">
+    <thead>
+      <tr>
+        <th scope="col">@T["Bench.Row"]</th>
+        <th scope="col">@T["RowRules.State"]</th>
+        @foreach (var column in part.Columns)
+        {
+          <th scope="col" class="@(column.IsNamed ? "is-focus" : "")">@(column.Field?.Name ?? T.Column(column.Name))</th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @foreach (var row in part.Rows)
+      {
+        var isWrong = row.Cells.Any(cell => cell.Problem is { Blocks: true });
+        <tr class="@(row.Left is null ? "" : "is-left")">
+          <th scope="row" id="row-@row.Number">@row.Number</th>
+          <td data-label="@T["RowRules.State"]" class="tf-stand">
+            @if (row.Left is { } left)
+            {
+              <strong class="tf-warn">@T["RowRules.LeftOut"]</strong><small>@NameOf(left.Rule)</small>
+            }
+            else if (isWrong)
+            {
+              <strong class="tf-bad">@T["Bench.Status.Error"]</strong><small>@T["RowRules.StaysOut"]</small>
+            }
+            else if (row.Reported.Count > 0)
+            {
+              <strong class="tf-warn">@T["Bench.Status.Hint"]</strong><small>@NameOf(row.Reported[0])</small>
+            }
+            else
+            {
+              <span class="mat-muted">@T["RowRules.Stays"]</span>
+            }
+          </td>
+          @foreach (var (at, cell) in row.Cells.Index())
+          {
+            var column = part.Columns[at];
+            <td data-label="@(column.Field?.Name ?? T.Column(column.Name))" class="@(column.IsNamed ? "is-focus" : "") @(cell.IsNew ? "is-new" : "") @(cell.Problem is { Blocks: true } ? "is-bad" : "")">@(column.Field is { } field ? StepLook.Of(new Outcome(cell.Value, cell.Problem), type: field.Type, inShort: true) : BenchText.Of(cell.Value))</td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+@if (part.More > 0)
+{
+  <p class="tf-pane__note">@T["Bench.MoreColumns", part.More]</p>
+}

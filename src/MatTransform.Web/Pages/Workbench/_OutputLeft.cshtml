@@ -7,17 +7,14 @@
   var marks = view.Marks.ToDictionary(mark => mark.Key);
   var gone = view.Marks.Where(mark => mark.IsColumnGone).ToList(); // each has a line with its field, and what else is wrong with it comes from that
   var hints = part.Reasons.Where(reason => reason.IsHint || reason.Blocks && reason.Code is not (CheckCode.NoRowGood or CheckCode.NoOutput)).Select(Rest).OfType<CheckReason>().ToList(); // those two stand at the button
+  var left = RowRuleLook.LeftOut(view.Input, view.Count.Tally?.Rules ?? []);
   var known = part.Reasons.FirstOrDefault(reason => reason.Code == CheckCode.KnownLists);
   var findings = part.Findings.Where(finding => gone.All(mark => mark.Key != finding.Field)).ToList();
   var missing = view.Marks.Where(mark => mark.Row.Field.Required && !mark.IsFilled && findings.All(finding => finding.Field != mark.Key)).ToList();
-  var all = hints.Count + gone.Count + findings.Count + missing.Count;
+  var all = hints.Count + view.Lacks.Count + gone.Count + findings.Count + missing.Count;
 
-  // a column that only a step uses belongs to no field here
-  CheckReason? Rest(CheckReason reason)
-  {
-    var others = reason.Code == CheckCode.ColumnsMissing ? reason.Values.Where(column => gone.All(mark => !string.Equals(mark.Column, column, StringComparison.OrdinalIgnoreCase))).ToList() : null;
-    return others is null ? reason : others.Count == 0 ? null : new CheckReason(reason.Code, others);
-  }
+  // each field and each rule has a line of its own; what is left is what only a step uses
+  CheckReason? Rest(CheckReason reason) => BlockedText.Rest(reason, view.Lacks, column => gone.Any(mark => string.Equals(mark.Column, column, StringComparison.OrdinalIgnoreCase)));
 }
 <div class="tf-pane__head"><h2 id="hints-title">@T["Bench.Hints"]</h2>@if (all > 0) { <span class="mat-badge mat-badge--soft">@UiHtml.Number(all)</span> }</div>
 <div class="tf-out" data-scroll="hints">
@@ -41,6 +38,14 @@
           }
         </li>
       }
+      @foreach (var lack in view.Lacks)
+      {
+        <li class="mat-item"><a class="mat-item__main" href="/workbench/@view.Draft.Id/@WorkPlace.Of(lack.Place)" data-fetch>
+          <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--error">@UiHtml.Icon("x-circle")</span></span>
+          <span class="mat-item__body"><span class="mat-item__title">@RowRuleLook.Lack(view.Input, lack)</span></span>
+          <span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
+        </a></li>
+      }
       @foreach (var mark in gone)
       {
         <li class="mat-item"><a class="mat-item__main" href="/workbench/@view.Draft.Id/fields/@mark.Key" data-fetch>
@@ -52,8 +57,8 @@
       @foreach (var finding in findings)
       {
         var at = finding.Field is null ? null : marks.GetValueOrDefault(finding.Field);
-        <li class="mat-item"><a class="mat-item__main" href="@(finding.Field is null ? $"/workbench/{view.Draft.Id}/reading" : $"/workbench/{view.Draft.Id}/fields/{finding.Field}")" data-fetch>
-          <partial name="_Hint" model="(finding, at?.Row.Field.Name, at?.IsFilled ?? true)" />
+        <li class="mat-item"><a class="mat-item__main" href="/workbench/@view.Draft.Id/@(finding.By() is { } rule ? WorkPlace.Of(rule) : WorkPlace.Of(finding.Field))" data-fetch>
+          <partial name="_Hint" model="(finding, at?.Row.Field.Name, at?.IsFilled ?? true, RowRuleLook.Reported(view.Input, finding))" />
           <span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
         </a></li>
       }
@@ -70,6 +75,16 @@
   @if (known is not null)
   {
     <p class="tf-pane__note">@known.Text(PageTexts.Language)</p>
+  }
+  @if (left.Count > 0)
+  {
+    <div class="tf-pane__head tf-out__head"><h2>@T["RowRules.LeftBy"]</h2></div>
+    <ul class="mat-itemlist tf-hints @(view.IsCounting ? "is-old" : "")">
+      @foreach (var one in left)
+      {
+        <li class="mat-item"><a class="mat-item__main" href="/workbench/@view.Draft.Id/@one.Place" data-fetch><partial name="_LeftOut" model="one" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></a></li>
+      }
+    </ul>
   }
   @if (part.First is { } first)
   {

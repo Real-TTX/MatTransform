@@ -2,6 +2,7 @@
 @model BenchView
 @{
   var part = Model.Field!;
+  var type = part.Mark.Row.Field.Type;
 }
 @foreach (var one in part.Findings)
 {
@@ -22,7 +23,7 @@
             @switch (advice.Place)
             {
               case AdvicePlace.Step:
-                <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" form="bench" name="advice" value="@advice.Id" formnovalidate formaction="/workbench/@Model.Draft.Id/fields/@part.Mark.Key?handler=Advise" data-fetch data-opens>@UiHtml.Icon(StepLook.IconOf(advice.Step!))<span>@BenchText.Button(advice, Model.Rules)</span></button>
+                <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" form="bench" name="advice" value="@advice.Id" formnovalidate formaction="/workbench/@Model.Draft.Id/fields/@part.Mark.Key?handler=Advise" data-fetch data-opens="@(advice.Solves ? null : "")">@UiHtml.Icon(BenchText.Icon(advice))<span>@BenchText.Button(advice, Model.Rules, type)</span></button>
                 break;
               case AdvicePlace.Reading:
                 <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/workbench/@Model.Draft.Id/reading" data-fetch>@T["Bench.OnlyReading"]</a>

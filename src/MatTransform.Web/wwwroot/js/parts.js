@@ -15,7 +15,7 @@
      data-scroll="name"                                  keeps its position as long as it has the same name
    Whoever has more to do after an exchange listens to "tf:drawn" and "tf:lost", see js/bench.js.
    data-keep on a part of the answer: the old one is better, it stays.
-   The part "dialog" holds a dialog that opens by itself. data-back names what has the cursor once it is closed. */
+   The part "dialog" holds a dialog that opens by itself. data-back names what has the cursor once it is closed, or when the button that was pressed is gone. */
 (function () {
   'use strict';
   var REST = 250;
@@ -92,6 +92,7 @@
 
   /** @param went where somebody has gone; nothing when the page has only changed */
   function exchange(page, names, went) {
+    var hadCursor = document.activeElement !== document.body;
     names.forEach(function (name) {
       var there = part(document, name);
       var next = part(page, name);
@@ -112,6 +113,9 @@
       scrolled(there).forEach(function (el, key) { if (places.has(key)) { el.scrollTop = places.get(key).at.top; el.scrollLeft = places.get(key).at.left; } });
       if (focus) { focusAgain(there, focus.id, held && held.dataset.itemKey, nth, line); }
     });
+    var place = part(page, 'dialog');
+    var back = place && document.getElementById(place.dataset.back);
+    if (back && hadCursor && document.activeElement === document.body) { back.focus(); } // the button that was pressed is gone
     tell('tf:drawn', { went: went });
   }
 
@@ -156,6 +160,8 @@
     }
     if (open && open.open) { // stays where it is, only what stands in it is new
       open.className = dialog.className;
+      open.id = dialog.id; // another dialog can take its place
+      open.setAttribute('aria-labelledby', dialog.getAttribute('aria-labelledby'));
       open.replaceChildren.apply(open, Array.from(dialog.childNodes));
       window.MatUi.refresh(open);
       var first = open.querySelector('[aria-invalid="true"], [autofocus]') || open.querySelector('input:not([type=hidden]):not([disabled]), button');
@@ -336,13 +342,13 @@
     if (add) {
       var lines = document.getElementById(add.dataset.addLine);
       lines.append(document.getElementById(add.dataset.addLine + '-new').content.cloneNode(true));
-      lines.lastElementChild.querySelector('input').focus();
+      lines.lastElementChild.querySelector('input, select').focus();
     } else if (remove) {
       var form = remove.form;
       var line = remove.closest('[data-line]');
       var beside = line.nextElementSibling || line.previousElementSibling;
       line.remove();
-      if (beside) { beside.querySelector('input').focus(); }
+      if (beside) { beside.querySelector('input, select').focus(); }
       typed(form);
     }
   });

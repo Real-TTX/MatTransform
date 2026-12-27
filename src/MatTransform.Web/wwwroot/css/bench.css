@@ -196,7 +196,7 @@
   .tf-stations ol { display: flex; }
   .tf-stations li:has(.is-here) { flex: 1 1 auto; min-width: 0; }
   .tf-station { padding-inline: var(--mat-space-3); }
-  .tf-station:not(.is-here) .tf-station__text small { display: none; }
+  .tf-station:not(.is-here) .tf-station__text { display: none; }
   .tf-stations__busy { display: none; }
   .tf-grid--rows .tf-grid__row { width: 1px; max-width: 1px; padding: 0; font-size: 0; }
   .tf-grid--rows .is-bad .tf-bad { font-size: 0; }
@@ -219,3 +219,20 @@
   .tf-grid--rows :is(td, th) { height: 44px; }
 }
 
+
+/* ---- rules for whole rows ---- */
+.tf-norule { display: grid; justify-items: center; gap: var(--mat-space-1); padding: var(--mat-space-4) var(--mat-space-3) var(--mat-space-2); text-align: center; }
+.tf-norule > .mat-icon { color: var(--mat-text-faint); font-size: 1.6rem; }
+.tf-chain--rules > li.is-bad .tf-chain__icon { background: var(--mat-danger-bg); color: var(--mat-danger-text); }
+.tf-chain--rules .tf-chain__text > .tf-bad { color: var(--mat-danger-text); }
+.tf-chain--rules .tf-chain__text > .tf-warn { color: var(--mat-warning-text); }
+.tf-bench .tf-chain__text > .mat-muted { color: var(--mat-text-muted); }
+.tf-effect { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tf-chain__text > .tf-effect.is-none, .tf-effect--big.is-none strong { color: var(--mat-text-muted); font-weight: 400; }
+.tf-grid--rules .is-focus { background: color-mix(in srgb, var(--mat-accent) 6%, var(--mat-surface)); }
+.tf-grid--rules thead .is-focus { background: color-mix(in srgb, var(--mat-accent) 14%, var(--mat-surface)); }
+.tf-grid--rules .is-new { color: var(--mat-accent-text); font-weight: 600; }
+.tf-grid--rules td.is-bad { background: var(--mat-danger-bg); }
+.tf-grid--rules .is-left td:not(.tf-stand) { color: var(--mat-text-muted); text-decoration: line-through; }
+.tf-stand small { display: block; max-width: 220px; overflow: hidden; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); text-overflow: ellipsis; }
+.tf-stand strong { font-size: inherit; }

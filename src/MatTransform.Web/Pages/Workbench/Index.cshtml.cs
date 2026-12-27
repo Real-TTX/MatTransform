@@ -94,6 +94,8 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
     /// <summary>A change was sent twice, because the answer to the first one got lost: whether it was stored shows the page.</summary>
     public bool WasLost { get; private set; }
 
+    public bool HasDialog => Dialog is not null || RowDialog is not null || Keeping is not null;
+
     /// <summary>The last change was not stored: whoever wanted to go on after it stays here.</summary>
     public bool IsRefused => WasLost || Newer || !ModelState.IsValid;
 
@@ -200,13 +202,27 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
         return page;
     }
 
-    /// <summary>Opens the step that was proposed for an error, filled in as far as possible.</summary>
+    /// <summary>Does what was offered for an error. A step that still needs an answer is opened, filled in as far as possible.</summary>
     public async Task<IActionResult> OnPostAdviseAsync(string advice)
     {
         var page = await ShowFieldAsync();
-        if (View.Field?.Findings.SelectMany(finding => finding.Advice).FirstOrDefault(one => one.Id == advice) is { Step: { } step, At: var at })
+        var chosen = View.Field?.Findings.SelectMany(finding => finding.Advice).FirstOrDefault(one => one.Id == advice);
+        if (chosen is { Solves: true })
         {
-            await AskAsync(StepCatalog.Of(step), FormOf(step), at);
+            page = await ChangeAsync((content, _) => chosen.Apply(content, View.Place.Field!));
+            Said = chosen.Rule is null || IsRefused ? null : T("Bench.Solved.Rule");
+            Cursor = chosen.Step is { } added && StepKeys.Of(Steps).ToList().IndexOf(StepKeys.Of([added])[0]) is var at and >= 0 ? $"step-{at}" : NewStep;
+            return page;
+        }
+
+        if (chosen is null && IsAgain)
+        {
+            WasLost = true; // it has been stored the first time
+        }
+
+        if (chosen is { Step: { } step })
+        {
+            await AskAsync(StepCatalog.Of(step), FormOf(step), chosen.At);
         }
 
         return page; // without the error there is nothing to do any more
@@ -337,8 +353,8 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
 
         Dialog = new StepForm(offer, input, at, tried, problem, Here, FormId)
         {
-            Columns = [new Choice("", ""), .. View.Columns.Select(BenchText.Choice)],
-            Rules = [new Choice("", ""), .. RuleChoices()],
+            Columns = [.. View.Columns.Select(BenchText.Choice)],
+            Rules = RuleChoices(),
             Note = note,
         };
     }

@@ -62,9 +62,15 @@ public static class BenchText
     /// <summary>The field comes first, because that is what the person knows: "Net price: 38 times not a number, for example “on request”".</summary>
     /// <param name="field">The name of the field; nothing when the row itself is wrong.</param>
     /// <param name="isFilled">Something is mapped to the field.</param>
-    public static string Finding(CountedFinding finding, string? field, bool isFilled = true)
+    /// <param name="rule">What a rule has found, see <see cref="RowRuleLook.Reported"/>.</param>
+    public static string Finding(CountedFinding finding, string? field, bool isFilled = true, string? rule = null)
     {
         ArgumentNullException.ThrowIfNull(finding);
+        if (rule is not null)
+        {
+            return PageTexts.Get("Finding.Field", rule, finding.Code == ProblemCode.Reported ? PageTexts.CountOf(finding.Rows, "Deliveries.Rows") : PageTexts.Get(finding.Rows == 1 ? "Finding.Times.One" : "Finding.Times", UiHtml.Number(finding.Rows), WhatIsWrong(finding)));
+        }
+
         if (field is null)
         {
             return PageTexts.Get("Finding.Field", PageTexts.CountOf(finding.Rows, "Deliveries.Rows"), WhatIsWrong(finding));
@@ -102,11 +108,25 @@ public static class BenchText
     }
 
     /// <summary>What the button does. A step that still has to be filled in has only its name.</summary>
-    public static string Button(Advice advice, IReadOnlyDictionary<string, RuleName> rules)
+    /// <param name="type">The type of the field.</param>
+    public static string Button(Advice advice, IReadOnlyDictionary<string, RuleName> rules, FieldType type)
     {
         ArgumentNullException.ThrowIfNull(advice);
-        var step = advice.Step!;
-        return step is WhenEmpty or Translate ? StepCatalog.Of(step).Name(Language) : Line(step, rules, null);
+        return advice switch
+        {
+            { Rule: not null } => PageTexts.Get("Solve.LeaveOut"),
+            { Meaning: { } meaning } => PageTexts.Get("Solve.Means", EngineText.Of(Language, meaning, type)),
+            { Step: WhenEmpty or Translate } => StepCatalog.Of(advice.Step).Name(Language),
+            { Step: { } step, At: not null, Solves: false } => PageTexts.Get("Solve.Change", Line(step, rules, type)),
+            { More.Count: > 0 } => string.Join(", ", advice.More.Prepend(advice.Step!).Select(step => Line(step, rules, type))),
+            _ => Line(advice.Step!, rules, type),
+        };
+    }
+
+    public static string Icon(Advice advice)
+    {
+        ArgumentNullException.ThrowIfNull(advice);
+        return advice.Rule is { } rule ? RowRuleLook.IconOf(rule) : StepLook.IconOf(advice.Step!);
     }
 
     /// <summary>A field that the target does not have any more.</summary>

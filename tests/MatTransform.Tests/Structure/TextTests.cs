@@ -47,6 +47,8 @@ public sealed partial class TextTests
         nameof(LogAction.ProfileChosen), nameof(LogAction.ProfileReleased), nameof(LogAction.ProfileSaved), nameof(LogAction.Calculated), nameof(LogAction.CalculationFailed), nameof(LogAction.FilesWritten)];
 
     /// <summary>What a star can stand for where a key is put together from pieces.</summary>
+    private static IEnumerable<string> RowKinds => new[] { RuleStage.Rows, RuleStage.Result }.SelectMany(stage => RowCatalog.For(stage, inFile: true)).Select(offer => offer.Key).Distinct();
+
     private static readonly Dictionary<string, Func<IEnumerable<string>>> Families = new()
     {
         [Choices] = ChoicesOfTheEngine,
@@ -70,7 +72,17 @@ public sealed partial class TextTests
         ["FileTrouble.*"] = Enum.GetNames<FileTrouble>,
         ["FileTrouble.*.Do"] = Enum.GetNames<FileTrouble>,
         ["History.*"] = () => [.. OfDeliveries, .. new[] { nameof(LogAction.FileRead), nameof(LogAction.Calculated), nameof(LogAction.FilesWritten) }.Select(name => name + ".One")],
-        ["Check.*"] = () => [.. Enum.GetNames<CheckCode>().Except([nameof(CheckCode.Unreadable)]), .. new[] { nameof(CheckCode.ColumnsMissing), nameof(CheckCode.RulesMissing), nameof(CheckCode.FieldsGone) }.Select(name => name + ".One")],
+        ["Check.*"] = () => [.. Enum.GetNames<CheckCode>().Except([nameof(CheckCode.Unreadable)]), .. new[] { nameof(CheckCode.ColumnsMissing), nameof(CheckCode.RulesMissing), nameof(CheckCode.RuleFieldsGone), nameof(CheckCode.FieldsGone) }.Select(name => name + ".One")],
+        ["RuleLack.*"] = Enum.GetNames<RuleFault>,
+        ["RowRules.Lack.*"] = Enum.GetNames<RuleFault>,
+        ["RowRule.*"] = () => RowKinds,
+        ["RowRule.*.Title"] = () => RowKinds.Except([nameof(SavedRowRule)]),
+        ["RowRule.*.Text"] = () => RowKinds,
+        ["RowRule.DropRepeated.Line.*"] = Enum.GetNames<Occurrence>,
+        ["Comparison.*.Clause"] = Enum.GetNames<Comparison>,
+        ["Comparison.*.Sentence"] = Enum.GetNames<Comparison>,
+        ["Effect.*"] = () => [nameof(RuleEffect.Drops), nameof(RuleEffect.Changes), nameof(RuleEffect.Reports)],
+        ["Effect.*.One"] = () => [nameof(RuleEffect.Drops), nameof(RuleEffect.Changes), nameof(RuleEffect.Reports)],
         ["VersionPart.*"] = Enum.GetNames<VersionPart>,
         ["State.*"] = Enum.GetNames<DeliveryState>,
         ["Deliveries.Show.*"] = Enum.GetNames<DeliveryFilter>,
