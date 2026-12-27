@@ -22,6 +22,9 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     /// <summary>So long a page waits for the file or for exact numbers. Most lists are counted by then, and nobody sees a number that changes.</summary>
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>More rows than this are not counted in that time, so waiting for them would only make the page slower.</summary>
+    private const int SoonCounted = 15_000;
+
     /// <summary>So long the question for the numbers is held. Then the page hears how far it is.</summary>
     private static readonly TimeSpan Long = TimeSpan.FromSeconds(2);
 
@@ -154,7 +157,11 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         }
 
         using var rented = await files.RentAsync(loaded.File, loaded.Run.Input.Profile.Reading, cancel);
-        await HasAsync(job.Done, forNumbers, cancel);
+        if (forNumbers > Short || job.Opened.Result <= SoonCounted)
+        {
+            await HasAsync(job.Done, forNumbers, cancel);
+        }
+
         if (job.ErrorOf(job.Done) is { } error)
         {
             return await FailedAsync(loaded, place, job, error, cancel);

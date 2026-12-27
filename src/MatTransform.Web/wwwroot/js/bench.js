@@ -66,7 +66,7 @@
   document.body.addEventListener('click', function (e) { if (e.target.closest('[data-again-now]')) { window.TfParts.go(place().dataset.bench, true); } });
   document.body.addEventListener('change', function (e) { if (e.target.matches('[data-go]')) { window.TfParts.go(e.target.value); } });
 
-  // up and down through the fields and the rows
+  // up and down through the fields and the rows: the tab key stops only once in each list
   document.body.addEventListener('keydown', function (e) {
     var list = (e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.matches('a') && e.target.closest('.tf-fields, .tf-rows');
     if (!list) { return; }

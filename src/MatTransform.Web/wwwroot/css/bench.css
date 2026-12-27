@@ -106,7 +106,7 @@
 .tf-grid tbody th button:focus-visible { box-shadow: 0 0 0 2px var(--mat-accent); }
 .tf-grid tr:not(.is-above) .is-used { background: var(--mat-accent-soft); }
 .tf-grid .is-header :is(td, th) { background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); font-weight: 650; }
-.tf-grid .is-above :is(td, th) { color: var(--mat-text-faint); }
+.tf-grid .is-above :is(td, th) { color: var(--mat-text-muted); }
 .tf-grid--rows .is-focus { background: color-mix(in srgb, var(--mat-accent) 6%, var(--mat-surface)); font-weight: 600; }
 .tf-grid--rows thead .is-focus { background: color-mix(in srgb, var(--mat-accent) 14%, var(--mat-surface)); }
 .tf-grid--rows .is-bad .is-focus { background: var(--mat-danger-bg); }
@@ -176,8 +176,8 @@
   .tf-grid--cards td:first-child::before { content: none; }
 }
 @media (pointer: coarse) {
-  .tf-chip, .tf-fieldline { min-height: 40px; }
-  .tf-grid tbody th button { min-height: 40px; }
-  .tf-grid--rows :is(td, th) { height: 40px; }
+  .tf-chip, .tf-fieldline { min-height: 44px; }
+  .tf-grid tbody th button { min-height: 44px; }
+  .tf-grid--rows :is(td, th) { height: 44px; }
 }
 

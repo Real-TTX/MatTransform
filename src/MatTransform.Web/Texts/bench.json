@@ -95,5 +95,7 @@
   "Bench.Reach.Text": { "de": "Alle Textfelder", "en": "All text fields" },
   "Bench.Reach.All": { "de": "Alle Felder", "en": "All fields" },
   "Bench.Reach.Hint": { "de": "Diese Schritte laufen vor denen des Feldes.", "en": "These steps run before those of the field." },
-  "Bench.NoneReached": { "de": "Noch kein Feld mit Spalte", "en": "No field with a column yet" }
+  "Bench.NoneReached": { "de": "Noch kein Feld mit Spalte", "en": "No field with a column yet" },
+  "Bench.NoneShared": { "de": "Noch kein Schritt für alle Felder", "en": "No step for all fields yet" },
+  "Bench.NoneShared.Text": { "de": "Hier siehst du dann, was sich ändert.", "en": "What changes will be shown here." }
 }

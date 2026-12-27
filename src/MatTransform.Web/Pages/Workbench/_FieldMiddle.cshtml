@@ -61,7 +61,7 @@ else if (part.Chips.Count > 0)
         {
           var (picked, bad) = (row.Number == part.Picked?.Number, row.After.Problem is { Blocks: true });
           <tr class="@(picked ? "is-picked" : "") @(bad ? "is-bad" : "")">
-            <th scope="row" class="tf-grid__row"><a id="row-@row.Number" href="@Model.AddressOf(place with { Row = row.Number })" data-fetch aria-label="@T["Bench.ShowRow", row.Number]" aria-current="@(picked ? "true" : null)">@row.Number</a></th>
+            <th scope="row" class="tf-grid__row"><a id="row-@row.Number" href="@Model.AddressOf(place with { Row = row.Number })" data-fetch tabindex="@(picked ? 0 : -1)" aria-label="@T["Bench.ShowRow", row.Number]" aria-current="@(picked ? "true" : null)">@row.Number</a></th>
             @if (titled) { <td data-label="@T.Column(part.Title!)">@BenchText.Of(row.Title)</td> }
             <td data-label="@T["Steps.Before"]">@BenchText.Of(row.Before)</td>
             <td data-label="@field.Name" class="is-focus">@BenchText.Final(row.After, field.Type)</td>

@@ -70,13 +70,13 @@ public static class ReadingChoices
     public static Chosen Kinds(ReadOptions set, ReadingPart reading) =>
         Of(Enum.GetValues<FileKind>(), kind => kind.ToString(), kind => EngineText.Of(PageTexts.Language, kind), set.Kind, reading.Used.Kind, reading.Recognised?.Kind);
 
-    /// <summary>The sheets of a workbook, or the lists in JSON and XML with their number of articles.</summary>
+    /// <summary>The sheets of a workbook, or the lists in JSON and XML with their number of articles. A sheet has more rows than articles, so it goes without.</summary>
     public static Chosen Lists(ReadOptions set, ReadingPart reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
         var names = reading.Lists.ToDictionary(list => list.Id);
         var used = reading.Used.List is { } one && names.ContainsKey(one) ? one : null;
-        var chosen = Of([.. names.Keys], id => id, id => names[id].Rows is { } rows ? PageTexts.Get("Bench.List.Rows", names[id].Name, PageTexts.CountOf(rows, "Deliveries.Rows")) : names[id].Name, set?.List, used, set?.Kind is null ? reading.Recognised?.List : null);
+        var chosen = Of([.. names.Keys], id => id, id => names[id].Rows is { } rows && reading.Used.Kind != FileKind.Excel ? PageTexts.Get("Bench.List.Rows", names[id].Name, PageTexts.CountOf(rows, "Deliveries.Rows")) : names[id].Name, set?.List, used, set?.Kind is null ? reading.Recognised?.List : null);
         return used is null ? new Chosen([new Choice("", PageTexts.Get("Bench.List.Choose")), .. chosen.Choices.Where(choice => choice.Value.Length > 0)], "") : chosen;
     }
 

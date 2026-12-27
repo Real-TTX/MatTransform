@@ -9,7 +9,7 @@
 }
 <div class="tf-pane__head"><h2>@T["Bench.Fields"]</h2><span class="mat-muted">@T["Bench.Filled", view.Filled, view.Marks.Count]</span></div>
 <nav class="tf-fields" data-scroll="fields" aria-label="@T["Bench.Fields"]">
-  <a class="tf-fieldline tf-fieldline--all @(here == ProfileEdit.All ? "is-here" : "")" id="field-all" href="@Address(ProfileEdit.All)" data-fetch aria-current="@(here == ProfileEdit.All ? "true" : null)">
+  <a class="tf-fieldline tf-fieldline--all @(here == ProfileEdit.All ? "is-here" : "")" id="field-all" href="@Address(ProfileEdit.All)" data-fetch tabindex="@(here == ProfileEdit.All ? 0 : -1)" aria-current="@(here == ProfileEdit.All ? "true" : null)">
     <span><strong>@T["Bench.AllFields"]</strong><small>@T.Count(shared, "Bench.AllFields.Steps")</small></span>@UiHtml.Icon("layers")
   </a>
   @foreach (var group in view.Marks.GroupBy(mark => mark.Row.Group))
@@ -18,7 +18,7 @@
     foreach (var mark in group)
     {
       var (icon, look, text) = BenchText.Status(mark.Status);
-      <a class="tf-fieldline @look @(here == mark.Key ? "is-here" : "")" id="field-@mark.Key" href="@Address(mark.Key)" data-fetch aria-current="@(here == mark.Key ? "true" : null)">
+      <a class="tf-fieldline @look @(here == mark.Key ? "is-here" : "")" id="field-@mark.Key" href="@Address(mark.Key)" data-fetch tabindex="@(here == mark.Key ? 0 : -1)" aria-current="@(here == mark.Key ? "true" : null)">
         <span><strong>@mark.Row.Field.Name</strong><small>@BenchText.Source(mark)</small></span>@UiHtml.Icon(icon)<span class="mat-sr-only">@text</span>
       </a>
     }

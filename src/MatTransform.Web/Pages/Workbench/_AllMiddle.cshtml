@@ -3,7 +3,15 @@
   var view = Model.View;
 }
 <div class="tf-pane__head"><h2 id="values-title">@T["Bench.Changes"]</h2>@if (view.Count.Rows is { } all) { <span class="mat-muted">@T.Count(all, "Deliveries.Rows")</span> }</div>
-@if (view.Shared!.Lines.Count == 0)
+@if (view.Content.Profile.SharedSteps.Count == 0)
+{
+  <div class="mat-empty">
+    <span class="mat-empty__icon">@UiHtml.Icon("layers")</span>
+    <div class="mat-empty__title">@T["Bench.NoneShared"]</div>
+    <p>@T["Bench.NoneShared.Text"]</p>
+  </div>
+}
+else if (view.Shared!.Lines.Count == 0)
 {
   <p class="tf-none">@T["Bench.NoneReached"]</p>
 }

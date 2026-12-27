@@ -48,8 +48,8 @@ public static class SampleTarget
     private static readonly (string Key, string Word, string Field)[] Words =
     [
         ("word-ek", "EK netto", PriceKey), ("word-vk1", "VK1", PriceKey), (WordList.SameName, "", ""), ("word-gtin", "GTIN", GtinKey), ("word-ean", "EAN*", GtinKey), ("word-artnr", "Art*Nr*", SkuKey),
-        ("word-vpe", "VPE", PackKey), ("word-stock", "Bestand*", AvailableKey), ("word-dealer", "Händlerpreis*", PriceKey), ("word-net", "Nettopreis*", PriceKey), ("word-net-ek", "Netto-EK*", PriceKey), ("word-ek-any", "EK*", PriceKey), ("word-buy", "Einkaufspreis*", PriceKey), ("word-rrp", "UVP*", "price_list"),
-        ("word-brand", "Hersteller", "brand"), ("word-mpn", "Hersteller*Nr*", "mpn"), ("word-title", "Artikelbezeichnung*", NameField), ("word-unit", "ME", "unit"), ("word-group", "Produktgruppe*", "category"),
+        ("word-vpe", "VPE", PackKey), ("word-stock", "Bestand*", AvailableKey), ("word-dealer", "Händlerpreis*", PriceKey), ("word-net", "Nettopreis*", PriceKey), ("word-net-ek", "Netto-EK*", PriceKey), ("word-ek-any", "EK*", PriceKey), ("word-buy", "Einkaufspreis*", PriceKey), ("word-dealer-en", "Dealer price*", PriceKey), ("word-net-en", "Net price*", PriceKey), ("word-rrp", "UVP*", "price_list"),
+        ("word-brand", "Hersteller", "brand"), ("word-mpn", "Hersteller*Nr*", "mpn"), ("word-title", "Artikelbezeichnung*", NameField), ("word-title-en", "Title", NameField), ("word-stock-en", "Stock*", AvailableKey), ("word-unit", "ME", "unit"), ("word-group", "Produktgruppe*", "category"),
         ("word-vat", "MwSt*", "tax_rate"), ("word-lead", "Lieferzeit*", "lead_days"), ("word-weight", "Gewicht*", "weight_kg"),
     ];
 

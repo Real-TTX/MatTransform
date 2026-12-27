@@ -87,8 +87,7 @@ public static class BenchText
     }
 
     /// <summary>A value from the file, not longer than a line.</summary>
-    public static IHtmlContent Of(Value value) =>
-        StepLook.Of(new Outcome(value.Kind == ValueKind.Text && value.AsText().Length > ShortValue ? Value.Of(CleanText.Cut(value.AsText(), ShortValue)) : value));
+    public static IHtmlContent Of(Value value) => StepLook.Of(new Outcome(value.Kind == ValueKind.Text ? Value.Of(CleanText.Cut(NestedJson.Line(value.AsText()), ShortValue)) : value));
 
     /// <summary>What goes out in the field: a price always has two places.</summary>
     public static IHtmlContent Final(Outcome outcome, FieldType type) =>
