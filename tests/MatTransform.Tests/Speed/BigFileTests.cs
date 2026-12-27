@@ -12,6 +12,7 @@ using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Workbench;
 using MatTransform.Tests.Services.Targets;
 using MatTransform.Tests.Support;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
 
@@ -155,11 +156,13 @@ public sealed class BigFileTests(SampleApp app, ITestOutputHelper output) : ICla
         var time = clock.Elapsed.TotalSeconds;
         var delivery = await app.DeliveryAsync(sent);
         Assert.Equal((DeliveryState.Done, delivery.RunId), (delivery.State, delivery.WrittenRunId));
+        var kept = await app.WithDbAsync(db => db.Database.SqlQuery<int>($"""select pg_column_size("Articles") as "Value" from "DeliveryRun" where "Id" = {delivery.RunId}""").SingleAsync()) / 1024;
         using var process = Process.GetCurrentProcess();
         var memory = process.PeakWorkingSet64 / 1024 / 1024;
-        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20: read and recognised after {read:0.0} s, judged and written into three files after {time:0.0} s, at most {memory} MB with the test beside it"));
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20: {kept} KB of articles kept for the next list, read and recognised after {read:0.0} s, judged and written into three files after {time:0.0} s, at most {memory} MB with the test beside it"));
         Assert.True(time < 40 * Patience, $"It takes {time} s.");
         Assert.True(memory < 600 * Patience, $"{memory} MB.");
+        Assert.True(kept < 400, $"{kept} KB.");
     }
 
     private async Task ExactAsync(Person person, long id)

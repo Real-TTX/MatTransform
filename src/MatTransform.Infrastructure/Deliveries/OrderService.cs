@@ -44,7 +44,7 @@ public sealed class OrderService(AppDbContext db, RunInputs inputs, JobQueue job
         var both = await db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {profile} or "Id" = {delivery.ProfileId} order by "Id" for update""").ToListAsync(cancel);
         var supplier = both.Find(one => one.Id == profile) ?? throw new RuleException("Rule.ProfileMissing", "Profile");
         IReadOnlyList<string> files = delivery.ProfileId is null ? [] : await others.LeaveAsync(actor, delivery, both.Single(one => one.Id == delivery.ProfileId), cancel);
-        (delivery.State, delivery.ProfileId, delivery.Supplier, delivery.Answers) = (DeliveryState.Calculating, supplier.Id, supplier.Name, []);
+        (delivery.State, delivery.ProfileId, delivery.Supplier) = (DeliveryState.Calculating, supplier.Id, supplier.Name);
         jobs.AddRun(id, RunOrder.Judge(actor.Language) with { Because = CheckCode.ChosenByHand }); // MatTransform was not sure, so somebody has to see what comes of it
         log.AddProfile(LogAction.ProfileChosen, actor, id, supplier.Id, supplier.Name);
         await db.SaveChangesAsync(cancel);

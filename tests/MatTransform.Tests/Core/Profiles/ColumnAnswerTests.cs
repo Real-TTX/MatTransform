@@ -2,6 +2,7 @@ using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
 
 namespace MatTransform.Tests.Core.Profiles;
@@ -52,6 +53,15 @@ public sealed class ColumnAnswerTests
         Assert.Null(after.Fields[2].Column);
         Assert.Equal((3, true, false), (after.RowRules.Count, after.RowRules[0].Off, after.RowRules[1].Off));
         Assert.Equal([false, true], after.Fields[1].Steps.Select(step => step.Off));
+    }
+
+    /// <summary>Another row with the headings has other columns.</summary>
+    [Fact]
+    public void An_answer_does_not_count_when_the_list_is_read_another_way()
+    {
+        ColumnAnswer[] answers = [new(Content.Profile.Fields.First(field => field.Column is not null).Column!, AnswerKind.Once, "EK")];
+        Assert.Equal(answers, ColumnAnswers.For(Content, Content with { AlwaysAsk = true }, answers, Rules));
+        Assert.Empty(ColumnAnswers.For(Content, Content with { Profile = Content.Profile with { Reading = new ReadOptions { HeaderRow = 3 } } }, answers, Rules));
     }
 
     [Fact]

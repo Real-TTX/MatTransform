@@ -96,6 +96,7 @@ public sealed class WrongListTests
     {
         var once = Rows(count).ToList();
         Assert.EndsWith("verglichenen Artikeln stehen mehrmals in der Liste. Letztes Mal waren es 0.", Only(CheckCode.Repeated, Compare(once, [.. once, .. once])), StringComparison.Ordinal);
+        Only(CheckCode.Repeated, Compare(once, [.. once, .. once, .. once])); // no field tells these apart, but it is known which one did
         var twice = Run([.. once, .. once]).Run;
         Assert.Empty(Compare(twice, [.. once, .. once])); // this supplier sends every article twice
         Assert.Empty(Compare(once, [.. once, once[0], once[1]]));
@@ -112,9 +113,11 @@ public sealed class WrongListTests
     }
 
     /// <summary>A program for tables has taken the numbers for numbers.</summary>
-    [Fact]
-    public void Numbers_that_have_lost_their_zeros_wait() =>
-        Assert.Equal("40 von 100 verglichenen Artikeln haben neue Nummern.", Only(CheckCode.NewNumbers, Compare(Numbers("00"), Numbers(""))));
+    [Theory]
+    [InlineData("00", "")]
+    [InlineData("", "00")]
+    public void Numbers_that_have_lost_their_zeros_wait(string before, string now) =>
+        Assert.Equal("40 von 100 verglichenen Artikeln haben neue Nummern.", Only(CheckCode.NewNumbers, Compare(Numbers(before), Numbers(now))));
 
     /// <summary>One number for all sizes: the size belongs to it.</summary>
     [Fact]
@@ -142,10 +145,12 @@ public sealed class WrongListTests
         static IEnumerable<string> Sizes(int times) => Rows(4500, number: i => $"FK-{(i - 1) % 1500}", name: _ => "Hose", gtin: _ => "", colour: i => "SML"[(i - 1) / 1500].ToString(), price: i => i > 3000 ? Price(i) * times : Price(i));
     }
 
-    [Fact]
-    public void A_whole_number_tells_articles_apart_and_when_nothing_does_every_list_waits()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_whole_number_tells_articles_apart_and_when_nothing_does_every_list_waits(bool isRequired)
     {
-        TargetField[] whole = [.. Fields.Select(field => field.Id == "sku" ? field with { Type = FieldType.WholeNumber } : field)];
+        TargetField[] whole = [.. Fields.Select(field => field.Id == "sku" ? field with { Type = FieldType.WholeNumber, Required = isRequired } : field)];
         var last = Run(Numbered(0), fields: whole).Run;
         Assert.Empty(Compare(last, Numbered(0), fields: whole));
         Only(CheckCode.OtherArticles, Compare(last, Numbered(5000), fields: whole));

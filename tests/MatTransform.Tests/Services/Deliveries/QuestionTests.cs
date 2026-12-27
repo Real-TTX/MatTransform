@@ -182,6 +182,12 @@ public sealed class QuestionTests(TestApp app) : IClassFixture<TestApp>
         await AgainAsync(known, known.First);
         question = (await AskedAsync(known, known.First))!;
         Assert.Equal((true, false), (question.Written is not null, question.MayGo)); // its files are there and stay
+
+        var third = await known.SendAsync(Known.List(known.Tag, heading: "tariff"));
+        await known.AnswerAsync(third.Id, new TypedAnswer("price net", AnswerKind.Always, "tariff"));
+        await app.WorkAsync("files");
+        var both = await known.SendAsync(Known.List(known.Tag).Replace("d\n", "d;price net\n", StringComparison.Ordinal).Replace("z\n", "z;9\n", StringComparison.Ordinal));
+        Assert.Equal(("tariff", "price net"), ((await AskedAsync(known, both.Id))!.Columns[0] is var last ? last.Column : "", last.Candidate)); // "price" is called like the field, but "price net" was the last one
     }
 
     /// <summary>Whoever is locked out has had a say in nothing any more.</summary>
