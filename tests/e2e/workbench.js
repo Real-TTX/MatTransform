@@ -66,8 +66,8 @@ async function mouse(page) {
   check(await page.locator('.tf-grid--rows tbody tr').count() > 10 && !page.url().includes('shape='), 'the way back works');
   const before = await numbers(page);
   const answers = await page.locator('[name=advice]:visible').allInnerTexts();
-  check(answers.join('|') === 'Leeren, wenn „auf Anfrage“|Zeilen weglassen', `an error has two buttons that solve it: ${answers.join('|')}`);
-  await answered(page, 'Advise', () => page.click('[name=advice]:visible'));
+  check(answers.join('|') === 'Zeilen weglassen|Leeren, wenn „auf Anfrage“', `an error has two buttons that solve it: ${answers.join('|')}`);
+  await answered(page, 'Advise', () => page.locator('[name=advice]:visible', { hasText: 'Leeren' }).click());
   await calm(page);
   check(!(await text(page)).includes('keine Zahl') && (await numbers(page)).join() === before.join(), 'a step solves it, and no row jumps away');
   check(/Leeren, wenn „auf Anfrage“[^]*Erste Zahl/.test(await chain(page)) && await focused(page) === 'step-0', 'the step stands where it works, and has the cursor');
