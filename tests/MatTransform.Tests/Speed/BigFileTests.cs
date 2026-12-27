@@ -6,6 +6,7 @@ using MatTransform.Core.Bench;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Engine.Rules;
+using MatTransform.Engine.Values;
 using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Workbench;
 using MatTransform.Tests.Services.Targets;
@@ -55,6 +56,25 @@ public sealed class BigFileTests(SampleApp app, ITestOutputHelper output) : ICla
         Assert.True(middle < 150 * Patience, $"A change takes {middle} ms.");
         Assert.True(slowest < 4_000 * Patience, $"Exact numbers take {slowest} ms.");
         Assert.True(memory < 600 * Patience, $"{memory} MB.");
+    }
+
+    /// <summary>A button that solves an error counts all rows twice before it stores anything. Beside it stand two rules, one of them against duplicates.</summary>
+    [SpeedTheory]
+    [InlineData("solve.csv")]
+    [InlineData("solve.xlsx")]
+    public async Task An_error_is_solved_in_a_large_list(string name)
+    {
+        var person = await app.AddPersonAsync(name, AppRole.Editor);
+        var draft = await app.BeginAsync(person, name, name.EndsWith(".csv", StringComparison.Ordinal) ? Csv() : Xlsx(), name);
+        await app.ChangeAsync(person, draft, content => content with { Profile = content.Profile with { RowRules = [new DropWhen(new Condition("Merkmal 11", Comparison.Is, "Wert 3"))], ResultRules = [new DropRepeated("sku", Occurrence.Last)] } });
+        await ExactAsync(person, draft);
+        var found = await app.FoundAsync(person, draft, "price_net", ProblemCode.NotANumber);
+        var clock = Stopwatch.StartNew();
+        var result = await app.BenchAsync(service => service.SolveAsync(person, draft, 2, found.Finding, found.Advice.First(advice => advice.Solves)));
+        var time = clock.Elapsed.TotalSeconds;
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20: {result.Rows} rows solved after {time:0.0} s"));
+        Assert.Equal(new SolutionResult(found.Finding.Rows), result);
+        Assert.True(time < 4 * Patience, $"It takes {time} s.");
     }
 
     /// <summary>All rows into three files. The goals are 30 s and the same 600 MB; the page has to know all the time how far it is.</summary>
