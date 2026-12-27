@@ -63,7 +63,8 @@ async function walk(browser) {
     ['error-404-signed-in', '/nothing', 404]], await computer.storageState());
   await phone(browser, await computer.storageState());
   await deliveries(browser, page);
-  await output(browser, page, await workbench(browser, page));
+  await workbench(browser, page);
+  await output(browser, page);
   await targets(browser, page);
   await everybodyElse(browser, page);
   await other.close();

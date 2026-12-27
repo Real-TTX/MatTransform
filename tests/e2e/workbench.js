@@ -277,13 +277,12 @@ async function workbench(browser, page) {
   const next = at(page);
   await bring(page, list('tannhof_neu.csv', 25));
   const delivery = at(page).replace('import', 'deliveries');
-  await press(page, 'form.mat-form .mat-btn--primary');
+  await press(page, 'form:has([name=Name]) button[type=submit]'); // a new profile, although another one fits
   await calm(page);
   const fresh = at(page).replace(/\/fields.*/, '');
   await tour(browser, [['choose', next], ['workbench', `${fresh}/fields/price_net`], ['workbench-free', `${fresh}/fields/tier2_qty`], ['workbench-all', `${first}/fields/all`], ['workbench-none', `${fresh}/fields/all`],
     ['workbench-reading', `${fresh}/reading`], ['delivery-drafting', delivery]], state);
   await speak(page, 'de');
-  return first;
 }
 
-module.exports = { workbench, begin, mouse, list, bring, calm, go, closed };
+module.exports = { workbench, begin, keyboard, list, bring, calm, go, closed };

@@ -19,8 +19,8 @@ async function fetchFile(page, name) {
 /** Somebody else who works with the profiles. */
 async function colleague(browser, page) {
   await page.goto(HOME + '/settings/people/invite');
-  await page.fill('[name=Name]', 'Emil Beispiel');
-  await page.fill('[name=Email]', 'emil@example.com');
+  await page.fill('[name=Name]', 'Hanna Beispiel');
+  await page.fill('[name=Email]', 'hanna@example.com');
   await page.locator('label', { has: page.locator('[name=Role][value=Editor]') }).click();
   await press(page, 'form.mat-form .mat-btn--primary');
   const link = await page.locator('#once-link').innerText();
@@ -29,9 +29,13 @@ async function colleague(browser, page) {
   return guest;
 }
 
-/** From the last field to three files on the computer. */
-async function first(page, bench) {
-  await page.goto(`${HOME}${bench}/fields/supplier`);
+/** A new supplier, and three files on the computer. */
+async function first(page) {
+  await bring(page, list('falkner_preisliste_2027.csv'));
+  await press(page, 'form:has([name=Name]) button[type=submit]'); // a new profile, although another one fits
+  await calm(page);
+  await add(page, 'EmptyWhen', { Text: 'auf Anfrage' });
+  await closed(page);
   await calm(page);
   await go(page, '#station-2');
   check((await text(page)).includes('Keine Hinweise') && (await page.locator('.tf-big').innerText()).startsWith('60'), 'the last station says how many articles are ready, and that nothing is wrong');
@@ -46,7 +50,7 @@ async function first(page, bench) {
   await Promise.all([page.waitForURL(DELIVERY), page.locator('#next').dblclick()]);
   check(await told(page, 'Gespeichert als Fassung 1.'), 'saving and putting out are one click');
   await done(page);
-  check((await page.locator('h1').innerText()) === 'Lindvogel' && (await text(page)).includes('Profil, Fassung 1') && await page.locator('.tf-files a').count() === 3, 'and three files are there');
+  check((await page.locator('h1').innerText()) === 'Falkner' && (await text(page)).includes('Profil, Fassung 1') && await page.locator('.tf-files a').count() === 3, 'and three files are there');
 
   const csv = await fetchFile(page, '.csv');
   const lines = csv.text.split('\r\n');
@@ -60,7 +64,7 @@ async function first(page, bench) {
 
 /** A list like the first one, with a formula as a name and a price that is none. */
 function next() {
-  const { name, mimeType, buffer } = list('lindvogel_preisliste_2028.csv');
+  const { name, mimeType, buffer } = list('falkner_preisliste_2028.csv');
   return { name, mimeType, buffer: Buffer.from(buffer.toString().replace('Leuchte 3;', '=1+1;').replace('Lampe Nummer 3;', '-Lampe;').replace(';158,50 €;', ';nach Vereinbarung;')) };
 }
 
@@ -68,7 +72,7 @@ function next() {
 async function second(page) {
   await bring(page, next());
   const choose = at(page);
-  check((await text(page)).includes('21 von 21 Spalten passen.') && await page.locator('.mat-picker__trigger').first().innerText().then(words => words.includes('Lindvogel')), 'the profile whose columns fit is chosen already');
+  check((await text(page)).includes('21 von 21 Spalten passen.') && await page.locator('.mat-picker__trigger').first().innerText().then(words => words.includes('Falkner')), 'the profile whose columns fit is chosen already');
   await press(page, '[action$="handler=Profile"] button[type=submit]');
   await done(page);
   check((await text(page)).includes('Zu prüfen') && /1 Zeile: keine Zahl, z. B. „nach Vereinbarung“[^]*Preis netto\. Die Zeile bleibt draußen\./.test(await hints(page)), 'the page says which row stays out and why');
@@ -123,7 +127,7 @@ async function together(browser, page, bench, delivery) {
   await Promise.all([guest.waitForURL(DELIVERY), guest.click('#save')]);
   check(await told(guest, 'Gespeichert als Fassung 2.'), 'somebody else opens the same profile, changes it and saves');
   await Promise.all([page.waitForNavigation(), page.click('#save')]);
-  check((await text(page)).includes('Emil Beispiel hat Fassung 2 gespeichert.') && await page.locator('#save').count() === 0, 'whoever saves after that hears of it, and nothing is overwritten');
+  check((await text(page)).includes('Hanna Beispiel hat Fassung 2 gespeichert.') && await page.locator('#save').count() === 0, 'whoever saves after that hears of it, and nothing is overwritten');
   await tour(browser, [['workbench-overtaken', at(page)]], await page.context().storageState());
   await speak(page, 'de');
   await page.goto(`${HOME}${bench}/fields/name`);
@@ -144,8 +148,8 @@ async function without(browser, page) {
   await speak(page, 'de');
 }
 
-async function output(browser, page, bench) {
-  const old = await first(page, bench);
+async function output(browser, page) {
+  const old = await first(page);
   const { choose, delivery } = await second(page);
   const again = await change(browser, page, delivery);
   await bring(page, next());

@@ -59,11 +59,11 @@ async function words(page) {
 
 async function outputs(page) {
   await page.goto(HOME + TARGET + '/outputs/1');
-  check((await preview(page)).includes('F-4410;Ordner A4 breit, blau;Falkner'), 'the preview shows the file');
+  check((await preview(page)).includes('LV-1001;Leuchte 1;Lindvogel;;1;31,70'), 'the preview shows the file with the articles that went out last');
   await answered(page, 'Preview', () => pick(page, 'Csv.Separator', 'Komma'));
-  check((await preview(page)).includes('F-4410,"Ordner A4 breit, blau",Falkner'), 'and follows another separator at once');
+  check((await preview(page)).includes('LV-1001,Leuchte 1,Lindvogel,,1,"31,70"'), 'and follows another separator at once');
   await answered(page, 'Preview', () => page.click('label:has([value=Json])'));
-  check((await preview(page)).includes('"sku": "F-4410"') && !await page.locator('[name="Csv.Separator"]').isVisible(), 'another format shows its own settings and file');
+  check((await preview(page)).includes('"sku": "LV-1001"') && !await page.locator('[name="Csv.Separator"]').isVisible(), 'another format shows its own settings and file');
   await answered(page, 'Preview', () => pick(page, 'Json.Within', 'Eigene Vorlage'));
   await answered(page, 'Preview', () => page.fill('[name="Json.Template"]', '{ "artikel": '));
   check((await preview(page)).includes('Die Vorlage hat in Zeile 1 einen Fehler'), 'a broken template is told in words');
