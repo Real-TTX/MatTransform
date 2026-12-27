@@ -1,0 +1,117 @@
+using System.Globalization;
+using MatTransform.Core;
+using MatTransform.Core.Bench;
+using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Reading;
+using MatTransform.Engine.Values;
+using MatTransform.Web.Infrastructure;
+using MatUi.Razor;
+
+namespace MatTransform.Web.Pages.Workbench;
+
+/// <summary>How the file is read, as it was chosen. An empty value stands for what the file says about itself, so the next file may say something else.</summary>
+public sealed record ReadingInput
+{
+    private const string Tab = "tab";
+
+    public FileKind? Kind { get; init; }
+
+    public string? List { get; init; }
+
+    public int? HeaderRow { get; init; }
+
+    public string? Delimiter { get; init; }
+
+    public TextEncoding? Encoding { get; init; }
+
+    public NumberStyle? Numbers { get; init; }
+
+    public DateStyle? Dates { get; init; }
+
+    /// <summary>The key of the target.</summary>
+    public string? Target { get; init; }
+
+    /// <summary>What becomes of the options that hold now. Those that only made sense for the old kind of file or the old sheet are dropped.</summary>
+    public ReadOptions Over(ReadOptions now)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        if (Kind != now.Kind)
+        {
+            return new ReadOptions { Kind = Kind };
+        }
+
+        var list = List ?? (now.Kind is null && now.List?.Contains('/', StringComparison.Ordinal) == true ? now.List : null); // the path of a list in JSON or XML always stays set
+        return list == now.List
+            ? now with { HeaderRow = HeaderRow, Delimiter = Delimiter is null ? null : Delimiter == Tab ? '\t' : Delimiter[0], Encoding = Encoding }
+            : new ReadOptions { Kind = Kind, List = list, Delimiter = now.Delimiter, Encoding = now.Encoding };
+    }
+
+    public static string NameOf(char delimiter) => delimiter == '\t' ? Tab : delimiter.ToString();
+}
+
+/// <summary>The choices of one select, with the value that is chosen.</summary>
+public sealed record Chosen(IReadOnlyList<Choice> Choices, string Value);
+
+/// <summary>The selects that say how the file is read.</summary>
+public static class ReadingChoices
+{
+    private const int MostHeaderRows = 20;
+
+    /// <summary>Whether somebody has set something.</summary>
+    public static bool IsChanged(Profile profile, ReadingPart reading)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(reading);
+        var set = profile.Reading;
+        return set.Kind is not null || set.HeaderRow is not null || set.Delimiter is not null || set.Encoding is not null || profile.Numbers is not null || profile.Dates is not null
+            || (set.List is not null && reading.Recognised is { } found && set.List != found.List);
+    }
+
+    public static Chosen Kinds(ReadOptions set, ReadingPart reading) =>
+        Of(Enum.GetValues<FileKind>(), kind => kind.ToString(), kind => EngineText.Of(PageTexts.Language, kind), set.Kind, reading.Used.Kind, reading.Recognised?.Kind);
+
+    /// <summary>The sheets of a workbook, or the lists in JSON and XML with their number of articles.</summary>
+    public static Chosen Lists(ReadOptions set, ReadingPart reading)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+        var names = reading.Lists.ToDictionary(list => list.Id);
+        var used = reading.Used.List is { } one && names.ContainsKey(one) ? one : null;
+        var chosen = Of([.. names.Keys], id => id, id => names[id].Rows is { } rows ? PageTexts.Get("Bench.List.Rows", names[id].Name, PageTexts.CountOf(rows, "Deliveries.Rows")) : names[id].Name, set?.List, used, set?.Kind is null ? reading.Recognised?.List : null);
+        return used is null ? new Chosen([new Choice("", PageTexts.Get("Bench.List.Choose")), .. chosen.Choices.Where(choice => choice.Value.Length > 0)], "") : chosen;
+    }
+
+    public static Chosen HeaderRows(ReadOptions set, ReadingPart reading)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(reading);
+        var rows = Enumerable.Range(1, MostHeaderRows).Append(0);
+        rows = reading.Used.HeaderRow is > MostHeaderRows and { } far ? rows.Append(far) : rows;
+        return Of([.. rows], row => row.ToString(CultureInfo.InvariantCulture), row => row == 0 ? PageTexts.Get("Bench.NoHeader") : UiHtml.Number(row), set.HeaderRow, reading.Used.HeaderRow, set is { Kind: null, List: null } ? reading.Recognised?.HeaderRow : null);
+    }
+
+    public static Chosen Delimiters(ReadOptions set, ReadingPart reading) =>
+        Of([';', ',', '\t', '|'], ReadingInput.NameOf, delimiter => PageTexts.Get(delimiter switch { ';' => "Bench.Delimiter.Semicolon", ',' => "Bench.Delimiter.Comma", '\t' => "Bench.Delimiter.Tab", _ => "Bench.Delimiter.Bar" }), set.Delimiter, reading.Used.Delimiter, set.Kind is null ? reading.Recognised?.Delimiter : null);
+
+    public static Chosen Encodings(ReadOptions set, ReadingPart reading) =>
+        Of(Enum.GetValues<TextEncoding>(), encoding => encoding.ToString(), encoding => EngineText.Of(PageTexts.Language, encoding), set.Encoding, reading.Used.Encoding, set.Kind is null ? reading.Recognised?.Encoding : null);
+
+    /// <summary>Numbers and dates are recognised in every column on its own.</summary>
+    public static Chosen Styles<T>(T? set)
+        where T : struct, Enum => new([new Choice("", PageTexts.Get("Bench.PerColumn")), .. Web.Infrastructure.Choices.Of<T>()], set?.ToString() ?? "");
+
+    /// <param name="set">What somebody has chosen.</param>
+    /// <param name="used">What holds now.</param>
+    /// <param name="recognised">What the file says; nothing when that is not known.</param>
+    private static Chosen Of<T, TKept>(IReadOnlyList<T> all, Func<T, string> key, Func<T, string> label, TKept set, TKept used, TKept recognised)
+        where T : notnull
+    {
+        var found = set is null ? used : recognised;
+        var choices = all.Select(value => new Choice(Equals(value, found) ? "" : key(value), label(value))).ToList();
+        if (found is null)
+        {
+            choices.Insert(0, new Choice("", PageTexts.Get("Bench.Recognised")));
+        }
+
+        return new Chosen(choices, set is T chosen && !Equals(chosen, found) ? key(chosen) : "");
+    }
+}

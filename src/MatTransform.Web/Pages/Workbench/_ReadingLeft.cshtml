@@ -1,0 +1,49 @@
+@using MatTransform.Core.Bench
+@using MatTransform.Engine.Reading
+@model IndexModel
+@{
+  var view = Model.View;
+  var reading = view.Reading!;
+  var set = view.Content.Profile.Reading;
+  var named = reading.Used.Kind is FileKind.Json or FileKind.Xml;
+  var choices = named ? null : ReadingChoices.HeaderRows(set, reading).Choices.ToDictionary(choice => choice.Label, choice => choice.Value);
+}
+<div class="tf-pane__head">@UiHtml.Icon("table")<h2 class="tf-file__name">@view.Draft.FileName</h2></div>
+<form method="post" action="@Model.Here?handler=Header" asp-antiforgery="true" class="tf-raw" data-alone data-scroll="raw" tabindex="0" role="region" aria-label="@T["Bench.FirstRows"]">
+  <input type="hidden" name="Revision" value="@view.Draft.Revision" />
+  @if (reading.Table is { } table)
+  {
+    <table class="tf-grid">
+      @if (named)
+      {
+        <thead><tr><th scope="col"><span class="mat-sr-only">@T["Bench.Row"]</span></th>@foreach (var column in table.Columns) { <th scope="col" class="@(column.IsUsed ? "is-used" : "")">@T.Column(column.Name!)</th> }</tr></thead>
+      }
+      <tbody>
+        @foreach (var row in table.Rows)
+        {
+          var above = !named && row.Number < table.HeaderRow;
+          <tr class="@(!named && row.Number == table.HeaderRow ? "is-header" : above ? "is-above" : "")">
+            <th scope="row">
+              @if (!named && choices!.TryGetValue(UiHtml.Number(row.Number), out var value))
+              {
+                <button type="submit" id="header-@row.Number" name="File.HeaderRow" value="@value" data-fetch aria-label="@T["Bench.HeaderRow.Set", row.Number]" data-tip="@T["Bench.HeaderRow.Set", row.Number]" aria-pressed="@(row.Number == table.HeaderRow ? "true" : "false")">@row.Number</button>
+              }
+              else
+              {
+                @row.Number
+              }
+            </th>
+            @foreach (var column in table.Columns)
+            {
+              <td data-label="@(column.Name is null ? null : T.Column(column.Name))" class="@(column.IsUsed ? "is-used" : "")">@if (column.Place < row.Cells.Count && !row.Cells[column.Place].IsBlank) { @BenchText.Of(row.Cells[column.Place]) }</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</form>
+@if (reading.Table is { More: > 0 and var more })
+{
+  <p class="tf-pane__note">@T["Bench.MoreColumns", more]</p>
+}

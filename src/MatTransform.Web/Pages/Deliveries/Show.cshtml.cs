@@ -25,7 +25,22 @@ public sealed class ShowModel(DeliveryService deliveries) : PersonPage
 
     public bool MayWork => Person.Can(Right.Deliver);
 
-    public Task OnGetAsync(long id, bool all) => LoadAsync(id, all);
+    public bool MayEdit => MayWork && Person.Can(Right.EditProfiles);
+
+    /// <summary>A profile that was begun with it would go too.</summary>
+    public bool MayDelete => Delivery.State switch
+    {
+        DeliveryState.Reading => false,
+        DeliveryState.Drafting => MayEdit,
+        _ => MayWork,
+    };
+
+    /// <param name="go">Whoever has just imported the file goes on with it as soon as it is read.</param>
+    public async Task<IActionResult> OnGetAsync(long id, bool all, string? go)
+    {
+        await LoadAsync(id, all);
+        return go is not null && MayEdit && Delivery.State == DeliveryState.Choosing ? Redirect($"/import/{id}") : Page();
+    }
 
     public async Task<IActionResult> OnPostRetryAsync(long id)
     {

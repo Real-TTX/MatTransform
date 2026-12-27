@@ -60,7 +60,9 @@ public sealed class StepInputTests
         Refused("Rule.BelowMinimum", "Maximum", new StepInput { Kind = "KeepBetween", Minimum = "2", Maximum = "1" });
         Refused("Rule.NoWords", "From", new StepInput { Kind = "Translate", From = ["", null], To = ["x"] });
         Refused("Rule.TooLong", "Text", new StepInput { Kind = "RemoveText", Text = new string('x', 501) });
-        Assert.Throws<NotFoundException>(() => new StepInput { Kind = "AppendColumn" }.Read("de"));
+        Refused("Rule.ColumnMissing", "Column", new StepInput { Kind = "AppendColumn" });
+        Refused("Rule.ColumnMissing", "Column", new StepInput { Kind = "WhenEmptyColumn" });
+        Refused("Rule.WhichRule", "Rule", new StepInput { Kind = "SavedSteps" });
         Assert.Throws<NotFoundException>(() => new StepInput().Read("de"));
     }
 

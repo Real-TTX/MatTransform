@@ -98,7 +98,7 @@ public sealed class DeliveryPageTests(TestApp app) : IClassFixture<TestApp>
     {
         using var browser = await CheckerAsync("Pdf");
         var file = Encoding.UTF8.GetBytes("<!DOCTYPE html><html><body><script>alert(1)</script></body></html>");
-        var here = (await browser.UploadAsync("/import", ("Prüfliste „Mai“.html", file))).Location!;
+        var here = (await browser.UploadAsync("/import", ("Prüfliste „Mai“.html", file))).Location!.Replace("?go=1", "", StringComparison.Ordinal);
         await app.WorkAsync("files");
         var page = await browser.GetAsync(here);
         Assert.Contains("Das ist eine Webseite und keine Liste Lade die Datei beim Lieferanten neu herunter.", page.Text, StringComparison.Ordinal);

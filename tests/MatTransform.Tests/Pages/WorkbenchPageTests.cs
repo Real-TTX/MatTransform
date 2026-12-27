@@ -1,0 +1,145 @@
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using MatTransform.Core.Accounts;
+using MatTransform.Core.Profiles;
+using MatTransform.Core.Rights;
+using MatTransform.Engine.Reading;
+using MatTransform.Engine.Rules;
+using MatTransform.Engine.Values;
+using MatTransform.Tests.Services.Targets;
+using MatTransform.Tests.Support;
+using MatTransform.Web.Pages.Workbench;
+using Microsoft.EntityFrameworkCore;
+
+namespace MatTransform.Tests.Pages;
+
+/// <summary>The workbench the way a browser sees it.</summary>
+[Collection(DatabaseCollection.Name)]
+public sealed class WorkbenchPageTests(SampleApp app) : IClassFixture<SampleApp>
+{
+    private static readonly byte[] List = Encoding.UTF8.GetBytes("Artikel-Nr.;Bezeichnung;Netto-EK;Farbe\nT-1;Hammer <500 g>;1,50 €;rot\nT-2;Zange;auf Anfrage;blau\nT-3;Bohrer;1.249,00 €;rot\n");
+
+    [DbFact]
+    public async Task From_the_upload_to_the_first_field()
+    {
+        var person = await PersonAsync();
+        using var browser = await app.BrowserAsync(person);
+        var here = (await browser.UploadAsync("/", ("lindvogel_preise.csv", List))).Location!;
+        Assert.EndsWith("?go=1", here, StringComparison.Ordinal);
+        await app.WorkAsync("files");
+        var choose = (await browser.GetAsync(here)).Location!;
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(here[..^5])).Status); // whoever comes back to the delivery stays there
+
+        var page = await browser.GetAsync(choose);
+        Assert.Equal(["Lindvogel"], page.Values("Name"));
+        var refused = await browser.FillAsync(choose, ("Name", " "));
+        Assert.Contains("Der Lieferant fehlt noch.", refused.Text, StringComparison.Ordinal);
+        var bench = (await browser.FillAsync(choose, ("Name", "Lindvogel " + person.Id))).Location!;
+        Assert.Matches("^/workbench/[0-9]+/fields$", bench);
+        Assert.StartsWith("/deliveries/", (await browser.GetAsync(choose)).Location, StringComparison.Ordinal); // it has a profile now
+
+        var delivery = await browser.GetAsync(here[..^5]);
+        Assert.Contains("Weiter einrichten", delivery.Text, StringComparison.Ordinal);
+        Assert.Contains(bench[..^7], delivery.Html, StringComparison.Ordinal);
+        Assert.Contains("Erste Lieferung: ", (await browser.GetAsync("/")).Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task A_field_shows_its_error_and_a_step_solves_it()
+    {
+        var (browser, bench, _) = await BeginAsync();
+        using var _1 = browser;
+        var page = await browser.GetAsync(bench + "/fields/price_net");
+        Assert.Contains("„auf Anfrage“ ist keine Zahl", page.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("<500 g>", page.Html, StringComparison.Ordinal);
+        Assert.Contains("Hammer <500 g>", page.Text, StringComparison.Ordinal);
+
+        var token = await browser.TokenAsync(bench + "/fields/price_net");
+        var revision = ("Revision", page.Values("Revision")[0]);
+        var catalog = await browser.PostAsync(bench + "/fields/price_net?handler=Catalog", token, revision);
+        Assert.Contains("Leeren, wenn …", catalog.Text, StringComparison.Ordinal);
+        Assert.Contains("Fester Wert", catalog.Text, StringComparison.Ordinal);
+        Assert.Contains("Gespeicherte Regel", catalog.Text, StringComparison.Ordinal);
+
+        var asked = await browser.PostAsync(bench + "/fields/price_net?handler=Choose", token, revision, ("Offer", "EmptyWhen"));
+        Assert.Contains("id=\"step-dialog\"", asked.Html, StringComparison.Ordinal);
+        var missing = await browser.PostAsync(bench + "/fields/price_net?handler=Put", token, revision, ("Offer", "EmptyWhen"), ("Kind", "EmptyWhen"), ("Text", ""));
+        Assert.Contains("is-invalid", missing.Html, StringComparison.Ordinal);
+        var done = await browser.PostAsync(bench + "/fields/price_net?handler=Put", token, revision, ("Offer", "EmptyWhen"), ("Kind", "EmptyWhen"), ("Text", "auf Anfrage"));
+        Assert.DoesNotContain("ist keine Zahl", done.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"step-dialog\"", done.Html, StringComparison.Ordinal);
+        Assert.Equal("2", done.Values("Revision")[0]);
+
+        var late = await browser.PostAsync(bench + "/fields/price_net?handler=Remove", token, revision, ("At", "0"));
+        Assert.Contains("an anderer Stelle geändert", late.Text, StringComparison.Ordinal);
+        Assert.Contains("Leeren, wenn", late.Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task A_typed_number_counts_in_the_language_of_the_person()
+    {
+        var (browser, bench, id) = await BeginAsync("en");
+        using var _ = browser;
+        var token = await browser.TokenAsync(bench + "/fields/pack_size");
+        await browser.PostAsync(bench + "/fields/pack_size?handler=Put", token, ("Revision", "1"), ("Offer", "FixedValue"), ("Kind", "FixedValue"), ("Text", "1,125.5"));
+        var stored = await app.WithDbAsync(db => db.Drafts.AsNoTracking().SingleAsync(x => x.Id == id));
+        var step = Assert.IsType<FixedValue>(ProfileEdit.StepsOf(stored.Content, "pack_size").Single());
+        Assert.Equal(1125.5m, NumberReader.ReadTyped(step.Text)!.Value.Number);
+        var opened = await browser.PostAsync(bench + "/fields/pack_size?handler=Open", token, ("Revision", "2"), ("At", "0"));
+        Assert.Contains("1125.5", opened.Values("Text"));
+    }
+
+    [DbFact]
+    public async Task The_reading_and_the_supplier_are_changed_where_they_stand()
+    {
+        var (browser, bench, id) = await BeginAsync();
+        using var _ = browser;
+        var page = await browser.GetAsync(bench + "/reading");
+        Assert.Contains("So wird gelesen", page.Text, StringComparison.Ordinal);
+        var token = await browser.TokenAsync(bench + "/reading");
+        var changed = await browser.PostAsync(bench + "/reading?handler=Reading", token, ("Revision", "1"), ("File.HeaderRow", "2"), ("File.Numbers", "English"));
+        Assert.Contains("2 Zeilen", changed.Text, StringComparison.Ordinal);
+        var stored = (await app.WithDbAsync(db => db.Drafts.AsNoTracking().SingleAsync(x => x.Id == id))).Content.Profile;
+        Assert.Equal((2, NumberStyle.English), (stored.Reading.HeaderRow, stored.Numbers));
+        await browser.PostAsync(bench + "/reading?handler=Reset", token, ("Revision", "2"));
+        Assert.Equal(ReadOptions.Automatic, (await app.WithDbAsync(db => db.Drafts.AsNoTracking().SingleAsync(x => x.Id == id))).Content.Profile.Reading);
+        var renamed = await browser.PostAsync(bench + "/reading?handler=Supplier", token, ("Revision", "3"), ("Name", ""));
+        Assert.Contains("Der Lieferant fehlt noch.", renamed.Text, StringComparison.Ordinal);
+    }
+
+    [DbTheory]
+    [InlineData("/fields/nothing")]
+    [InlineData("/fields/price_net?shape=nothing&row=99999")]
+    [InlineData("/nothing")]
+    [InlineData("/fields/all?row=-1")]
+    public async Task An_address_that_somebody_made_up_shows_something_that_is_there(string address)
+    {
+        var (browser, bench, _) = await BeginAsync();
+        using var _1 = browser;
+        var answer = await browser.GetAsync(bench + address);
+        Assert.True(answer.Status is HttpStatusCode.OK or HttpStatusCode.NotFound or HttpStatusCode.Redirect, $"{address}: {answer.Status}");
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/workbench/999999")).Status);
+    }
+
+    /// <summary>What belonged to the old kind of file or the old sheet is dropped with it.</summary>
+    [Fact]
+    public void Another_kind_of_file_drops_the_options_of_the_old_one()
+    {
+        var now = new ReadOptions { Kind = FileKind.Excel, List = "Preise", HeaderRow = 4 };
+        Assert.Equal(new ReadOptions { Kind = FileKind.Delimited }, new ReadingInput { Kind = FileKind.Delimited, List = "Preise", HeaderRow = 4 }.Over(now));
+        Assert.Equal(new ReadOptions { Kind = FileKind.Excel, List = "Netto" }, new ReadingInput { Kind = FileKind.Excel, List = "Netto", HeaderRow = 4 }.Over(now));
+        Assert.Equal(now with { HeaderRow = 5 }, new ReadingInput { Kind = FileKind.Excel, List = "Preise", HeaderRow = 5 }.Over(now));
+        Assert.Equal('\t', new ReadingInput { Delimiter = "tab" }.Over(ReadOptions.Automatic).Delimiter);
+    }
+
+    private async Task<(Browser Browser, string Bench, long Id)> BeginAsync(string language = "de")
+    {
+        var person = await PersonAsync();
+        var id = await app.BeginAsync(person, "list.csv", List, "Supplier " + person.Id);
+        await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Language, language)));
+        return (await app.BrowserAsync(person), $"/workbench/{id}", id);
+    }
+
+    private Task<Person> PersonAsync() => app.AddPersonAsync("Editor" + Guid.NewGuid().ToString("N")[..8], AppRole.Editor);
+}

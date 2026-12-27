@@ -21,6 +21,15 @@ internal static class Deliver
         return await app.DeliveryAsync(id);
     }
 
+    /// <summary>Takes a file in and begins a profile for its supplier.</summary>
+    /// <returns>The number of the draft.</returns>
+    public static async Task<long> BeginAsync(this TestApp app, Person actor, string name, byte[] content, string? supplier = null)
+    {
+        var delivery = await app.ReadAsync(actor, name, content);
+        var target = await app.WithDbAsync(db => db.Targets.OrderBy(x => x.Id).Select(x => x.Key).FirstAsync());
+        return await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(actor, delivery.Id, supplier ?? Path.GetFileNameWithoutExtension(name), target));
+    }
+
     /// <summary>Takes a file in and lets the reading fail: its file is not there for a moment.</summary>
     public static async Task<long> FailAsync(this TestApp app, Person actor, string name)
     {

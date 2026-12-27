@@ -16,13 +16,17 @@ public sealed partial class PageTexts
     public string Day(DateTime local) => local.ToString(Language == Languages.German ? "dddd, d. MMMM yyyy" : "dddd, MMMM d, yyyy", CultureInfo.CurrentUICulture);
 
     /// <summary>A number with its word: the key ends in <c>.One</c> for a single one.</summary>
-    public string Count(int number, string key) => Get(number == 1 ? key + ".One" : key, UiHtml.Number(number));
+    public string Count(int number, string key) => CountOf(number, key);
+
+    public static string CountOf(int number, string key) => Get(number == 1 ? key + ".One" : key, UiHtml.Number(number));
 
     /// <summary>How large a list is, like "8.211 Zeilen, 24 Spalten".</summary>
-    public string Size(int? rows, int? columns) => $"{Count(rows ?? 0, "Deliveries.Rows")}, {Count(columns ?? 0, "Deliveries.Columns")}";
+    public string Size(int? rows, int? columns) => $"{CountOf(rows ?? 0, "Deliveries.Rows")}, {CountOf(columns ?? 0, "Deliveries.Columns")}";
 
     /// <summary>The name of a column. One that has none in the file got its name from the engine.</summary>
-    public string Column(string name) => Unnamed().Match(name) is { Success: true } made
+    public string Column(string name) => ColumnOf(name);
+
+    public static string ColumnOf(string name) => Unnamed().Match(name) is { Success: true } made
         ? made.Groups[1].Value == "Column " ? Get("Delivery.Column.Number", made.Groups[2].Value) : Get("Delivery.Column.Unnamed", made.Groups[2].Value)
         : name;
 

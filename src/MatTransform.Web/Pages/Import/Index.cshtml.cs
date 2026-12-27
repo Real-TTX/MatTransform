@@ -37,7 +37,7 @@ public sealed class IndexModel(DeliveryService deliveries) : PersonPage
 
         if (arrival.Added is [var only])
         {
-            return Redirect($"/deliveries/{only}");
+            return Redirect($"/deliveries/{only}?go=1");
         }
 
         Flash(T("Import.Done", arrival.Added.Count));

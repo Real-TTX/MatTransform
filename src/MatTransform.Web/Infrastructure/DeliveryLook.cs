@@ -10,6 +10,7 @@ public sealed record DeliveryLook(string Text, string Icon, string Pill, string 
         DeliveryState.Reading => new(PageTexts.Get("State.Reading"), "clock", "mat-pill--info", "mat-item__tile--info"),
         DeliveryState.Unreadable => new(PageTexts.Get("State.Unreadable"), "x-circle", "mat-pill--error", "mat-item__tile--error"),
         DeliveryState.Failed => new(PageTexts.Get("State.Failed"), "alert", "mat-pill--error", "mat-item__tile--error"),
+        DeliveryState.Drafting => new(PageTexts.Get("State.Drafting"), "edit", "mat-pill--info", "mat-item__tile--info"),
         _ => new(PageTexts.Get("State.Choosing"), "table", "mat-pill--warn", "mat-item__tile--warn"),
     };
 }

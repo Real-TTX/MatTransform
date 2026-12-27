@@ -1,0 +1,59 @@
+@using MatTransform.Core.Bench
+@model IndexModel
+@{
+  var view = Model.View;
+  var reading = view.Place.Station == BenchStation.Reading;
+}
+@* What js/parts.js exchanges. "place" says where that is, and whether somebody has to ask again for the numbers. *@
+<div class="mat-sr-only" data-part="place">
+  <span data-bench="@Model.AddressOf(view.Place)" data-title="@view.Draft.Name" data-counting="@(view.IsCounting ? view.Count.Key : null)" data-open="@(view.IsOpen ? "true" : "false")" data-field="@view.Place.Field"
+        data-news="@(view.IsOpen && !view.IsCounting ? T["Bench.News", view.Filled, view.Marks.Count, view.Wrong] : null)"></span>
+</div>
+<template id="bench-signed-out"><div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("lock")<div class="mat-alert__body">@T["Bench.SignedOut"]<div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/login">@T["Bench.SignIn"]</a></div></div></div></template>
+<template id="bench-no-network"><div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Bench.NoNetwork"]<div class="mat-alert__actions"><button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-again-now>@T["Bench.Again"]</button></div></div></div></template>
+<div data-part="notes">
+  @if (Model.Dialog is null) @* else the message stands in the dialog *@
+  {
+    <partial name="_FormNotes" model="Model" />
+  }
+</div>
+<nav class="tf-stations" data-part="stations" aria-label="@T["Bench.Stations"]"><partial name="_Stations" model="view" /></nav>
+<div class="tf-panes @(reading ? "tf-panes--two" : "")" data-part="panes">
+  @if (view.Failure is not null && !reading)
+  {
+    <section class="tf-pane tf-pane--alone"><partial name="_Failure" model="Model" /></section>
+  }
+  else if (!view.IsOpen && view.Failure is null)
+  {
+    <section class="tf-pane tf-pane--alone tf-state"><span class="mat-spinner mat-spinner--lg" aria-hidden="true"></span><strong>@T["Bench.Opening"]</strong></section>
+  }
+  else if (view.Reading is not null)
+  {
+    <section class="tf-pane" data-part="raw" aria-label="@T["Bench.FirstRows"]"><partial name="_ReadingLeft" model="Model" /></section>
+    <section class="tf-pane" data-part="options" aria-labelledby="options-title"><partial name="_ReadingRight" model="Model" /></section>
+  }
+  else
+  {
+    <section class="tf-pane tf-pane--list" data-part="fields" aria-label="@T["Bench.Fields"]"><partial name="_FieldList" model="Model" /></section>
+    @if (view.Field is not null)
+    {
+      <section class="tf-pane" data-part="values" aria-labelledby="values-title"><partial name="_FieldMiddle" model="Model" /></section>
+      <section class="tf-pane" data-part="value" aria-labelledby="value-title"><partial name="_FieldRight" model="Model" /></section>
+    }
+    else
+    {
+      <section class="tf-pane" data-part="values" aria-labelledby="values-title"><partial name="_AllMiddle" model="Model" /></section>
+      <section class="tf-pane" data-part="value" aria-labelledby="value-title"><partial name="_AllRight" model="Model" /></section>
+    }
+  }
+</div>
+<div data-part="dialog" data-back="@Model.Cursor">
+  @if (Model.Catalog is { } catalog)
+  {
+    <partial name="_StepCatalog" model="catalog" />
+  }
+  else if (Model.Dialog is { } dialog)
+  {
+    <partial name="_StepForm" model="dialog" />
+  }
+</div>

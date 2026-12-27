@@ -14,6 +14,16 @@
 {
   <div class="mat-alert mat-alert--info">@UiHtml.Icon("copy")<div class="mat-alert__body">@T["Delivery.Before"] <a href="/deliveries/@before.Id">@T.When(before.At)</a>.</div></div>
 }
+@if (one.State is DeliveryState.Choosing or DeliveryState.Drafting && Model.MayWork)
+{
+  <div class="mat-card tf-next-step">
+    <p>@(one.Draft is { } draft ? T["Delivery.Mapped", draft.Supplier, draft.Filled, draft.Fields] : T[Model.MayEdit ? "Choose.Sub" : "Choose.Others"])</p>
+    @if (Model.MayEdit)
+    {
+      <a class="mat-btn mat-btn--primary" href="@(one.Draft is null ? $"/import/{one.Id}" : $"/workbench/{one.Draft.Id}")"><span>@T[one.Draft is null ? "Delivery.Choose" : "Delivery.GoOn"]</span>@UiHtml.Icon("chevron-right")</a>
+    }
+  </div>
+}
 <div class="tf-split tf-split--wide">
   @switch (one.State)
   {
@@ -58,9 +68,9 @@
     <button type="submit" class="mat-btn mat-btn--primary" formaction="@Model.Here?handler=Retry">@UiHtml.Icon("refresh")<span>@T["Delivery.Retry"]</span></button>
   }
   <a class="mat-btn mat-btn--secondary @(alone ? "" : "mat-btn--collapse")" href="@Model.Here/original" download aria-label="@T["Delivery.Original"]">@UiHtml.Icon("download")<span>@T["Delivery.Original"]</span></a>
-  @if (Model.MayWork && one.State != DeliveryState.Reading)
+  @if (Model.MayDelete)
   {
     <span class="mat-btn-row__spacer"></span>
-    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", one.FileName]" data-confirm="@T["Delivery.Delete.Then"]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", one.FileName]" data-confirm="@T[one.Draft is null ? "Delivery.Delete.Then" : "Delivery.Delete.ThenDraft"]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
   }
 </form>

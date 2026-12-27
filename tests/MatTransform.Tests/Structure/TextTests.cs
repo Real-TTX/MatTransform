@@ -13,6 +13,7 @@ using MatTransform.Core.Rights;
 using MatTransform.Core.Rules;
 using MatTransform.Core.Seed;
 using MatTransform.Core.Targets;
+using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
 using MatTransform.Engine.Values;
@@ -41,7 +42,7 @@ public sealed partial class TextTests
     private const string Choices = "*.*";
 
     /// <summary>What stands in the history of a delivery.</summary>
-    private static readonly string[] OfDeliveries = [nameof(LogAction.FileImported), nameof(LogAction.FileRead), nameof(LogAction.FileUnreadable), nameof(LogAction.FileFailed), nameof(LogAction.FileRetried)];
+    private static readonly string[] OfDeliveries = [nameof(LogAction.FileImported), nameof(LogAction.FileRead), nameof(LogAction.FileUnreadable), nameof(LogAction.FileFailed), nameof(LogAction.FileRetried), nameof(LogAction.ProfileBegun)];
 
     /// <summary>What a star can stand for where a key is put together from pieces.</summary>
     private static readonly Dictionary<string, Func<IEnumerable<string>>> Families = new()
@@ -49,14 +50,15 @@ public sealed partial class TextTests
         [Choices] = ChoicesOfTheEngine,
         ["ProblemCode.*.Do"] = Enum.GetNames<ProblemCode>,
         ["OutputProblem.*"] = Enum.GetNames<OutputProblem>,
-        ["Step.*"] = () => StepCatalog.For(RuleStage.Field).Select(offer => offer.Key),
-        ["Step.*.Text"] = () => StepCatalog.For(RuleStage.Field).Select(offer => offer.Key),
+        ["Step.*"] = () => StepCatalog.For(RuleStage.Field, inFile: true).Select(offer => offer.Key),
+        ["Step.*.Text"] = () => StepCatalog.For(RuleStage.Field, inFile: true).Select(offer => offer.Key),
         ["Step.ReadNumber.*"] = Enum.GetNames<NumberStyle>,
         ["Step.ReadDate.*"] = Enum.GetNames<DateStyle>,
         ["Step.Calculate.*.Line"] = Enum.GetNames<Calculation>,
         ["OutputKind.*"] = Enum.GetNames<OutputKind>,
         ["Separator.*"] = Enum.GetNames<Separator>,
         ["DateChoice.*"] = Enum.GetNames<DateChoice>,
+        ["Bench.List.*"] = () => [nameof(FileKind.Excel), nameof(FileKind.Json), nameof(FileKind.Xml)],
         ["Sample.Field.*"] = () => SampleTarget.FieldKeys,
         ["Sample.FieldText.*"] = () => SampleTarget.DescribedKeys,
         ["Role.*"] = Enum.GetNames<AppRole>,
@@ -218,7 +220,7 @@ public sealed partial class TextTests
 
         foreach (var call in Calls())
         {
-            foreach (var key in CSharp.Values(call.Code, call.Start, call.End, follow: 2).Select(key => Stars().Replace(key, "*")).Where(key => key != "*"))
+            foreach (var key in CSharp.Values(call.Code, call.Start, call.End, follow: 3).Select(key => Stars().Replace(key, "*")).Where(key => key != "*"))
             {
                 yield return (call.At, key);
                 if (call.Counts)
@@ -238,7 +240,7 @@ public sealed partial class TextTests
             foreach (Match call in Call().Matches(code))
             {
                 var arguments = CSharp.Arguments(code, call.Index + call.Length - 1);
-                var counts = call.Value.EndsWith("Count(", StringComparison.Ordinal);
+                var counts = call.Value.EndsWith("Count(", StringComparison.Ordinal) || call.Value.EndsWith("CountOf(", StringComparison.Ordinal);
                 var place = counts || call.Value == "TextCatalog.Get(" ? 1 : 0;
                 if (arguments.Count <= place || code[arguments[place].Start..arguments[place].End].TrimStart().StartsWith("string ", StringComparison.Ordinal))
                 {
@@ -273,7 +275,7 @@ public sealed partial class TextTests
     /// <summary>The statuses the page of the errors knows, read from its code.</summary>
     private static IEnumerable<string> Statuses() => Status().Matches(Code.Single(file => file.Path.EndsWith("/Pages/Error.cshtml.cs", StringComparison.Ordinal)).Text).Select(match => match.Value).Distinct();
 
-    [GeneratedRegex(@"(?<![\w.])T[\[(]|\bPageTexts\.Get\(|\bTextCatalog\.(Get|Has)\(|\bnew RuleException\(|\b(T|texts)\.Count\(")]
+    [GeneratedRegex(@"(?<![\w.])T[\[(]|\bPageTexts\.Get\(|\bTextCatalog\.(Get|Has)\(|\bnew RuleException\(|\b(T|texts)\.Count\(|\bPageTexts\.CountOf\(")]
     private static partial Regex Call();
 
     [GeneratedRegex(@"\{(\w+)\}")]

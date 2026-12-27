@@ -1,0 +1,16 @@
+@using MatTransform.Core.Bench
+@model IndexModel
+@{
+  var reason = Model.View.Failure!;
+}
+<div class="mat-alert mat-alert--danger" role="alert">
+  @UiHtml.Icon("x-circle")
+  <div class="mat-alert__body">
+    <strong class="mat-alert__title">@reason.Heading(PageTexts.Language)</strong>
+    <p>@reason.WayOut(PageTexts.Language)</p>
+    @if (Model.View.Place.Station != BenchStation.Reading)
+    {
+      <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" id="to-reading" href="/workbench/@Model.Draft/reading" data-fetch>@T["Bench.OnlyReading"]</a></div>
+    }
+  </div>
+</div>

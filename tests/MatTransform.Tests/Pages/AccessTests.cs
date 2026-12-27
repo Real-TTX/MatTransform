@@ -36,6 +36,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/error"] = [404, 404, 404, 404, 404], // there is nothing to see when nothing went wrong
         ["/forgot"] = [Ok, Ok, Ok, Ok, Ok],
         ["/import"] = [Away, No, Ok, Ok, Ok],
+        ["/import/{id:long}"] = [Away, No, Ok, Ok, Ok],
         ["/invitation/{token}"] = [Ok, Ok, Ok, Ok, Ok],
         ["/language"] = [Away, Away, Away, Away, Away],
         ["/login"] = [Ok, Away, Away, Away, Away],
@@ -63,6 +64,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/targets/{id:long}/outputs/{output}"] = [Away, No, No, Ok, Ok],
         ["/targets/{id:long}/words"] = [Away, Ok, Ok, Ok, Ok],
         ["/targets/{id:long}/words/{word}"] = [Away, No, No, Ok, Ok],
+        ["/workbench/{draft:long}/{station=fields}/{field?}"] = [Away, No, No, Ok, Ok],
     };
 
     [Fact]
@@ -73,7 +75,9 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     {
         var browsers = await EverybodyAsync();
         var someone = await app.AddPersonAsync("Someone");
-        await app.SendAsync(await app.AddPersonAsync("Sender", AppRole.Checker), ("Falkner.csv", Lists.Csv())); // the first delivery, number 1
+        var sender = await app.AddPersonAsync("Sender", AppRole.Editor);
+        await app.ReadAsync(sender, "Falkner.csv", Lists.Csv()); // the first delivery, number 1
+        await app.BeginAsync(sender, "Tannhof.csv", Lists.Csv()); // and the first draft
         var wrong = new List<string>();
         foreach (var (address, expected) in Table)
         {
@@ -166,12 +170,15 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     /// <summary>The address with something in the places that stand for something.</summary>
     private string Real(string address, long person)
     {
-        var id = address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) ? 1 : person;
+        var id = address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
         return Places().Replace(address, place => place.Value switch
         {
             "{id:long}" => id.ToString(CultureInfo.InvariantCulture),
             "{token}" => "nothing",
             "{field}" => "sku",
+            "{draft:long}" => "1",
+            "{station=fields}" => "fields",
+            "{field?}" => "all",
             _ => "new",
         });
     }

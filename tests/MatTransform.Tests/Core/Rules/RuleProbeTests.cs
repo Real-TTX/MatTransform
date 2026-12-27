@@ -75,12 +75,12 @@ public sealed class RuleProbeTests
     [Fact]
     public void Each_step_is_found_in_the_catalog_again()
     {
-        foreach (var offer in StepCatalog.For(RuleStage.Field))
+        foreach (var offer in StepCatalog.For(RuleStage.Field, inFile: true))
         {
             Assert.Same(offer, StepCatalog.Of(offer.Step with { Off = true }));
         }
 
         Assert.Equal("RemoveText", StepCatalog.Of(new RemoveText("anything")).Key);
-        Assert.Throws<NotFoundException>(() => StepCatalog.Of(new SavedSteps("x")));
+        Assert.DoesNotContain(StepCatalog.For(RuleStage.Field), offer => offer.Step is SavedSteps or AppendColumn or WhenEmptyColumn or FixedValue); // a saved rule knows no file
     }
 }

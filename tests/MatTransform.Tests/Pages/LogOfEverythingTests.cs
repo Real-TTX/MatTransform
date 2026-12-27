@@ -110,9 +110,10 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
 
     private async Task DeliveriesAsync(Browser ada)
     {
-        await ada.UploadAsync("/", ("Falkner.csv", Lists.Csv()));
-        var broken = (await ada.UploadAsync("/import", ("Pellin.pdf", "%PDF-1.4"u8.ToArray()))).Location!;
+        var list = (await ada.UploadAsync("/", ("Falkner.csv", Lists.Csv()))).Location!;
+        var broken = (await ada.UploadAsync("/import", ("Pellin.pdf", "%PDF-1.4"u8.ToArray()))).Location!.Split('?')[0];
         await app.WorkAsync("files");
+        await ada.FillAsync((await ada.GetAsync(list)).Location!, ("Name", "Falkner"));
         await HandleAsync(ada, broken, "Delete");
         await HandleAsync(ada, "/deliveries/" + await app.FailAsync(await app.WithDbAsync(db => db.Accounts.Where(x => x.Name == "Ada").Select(x => new Person(x.Id, x.Name, x.Email, x.Language, x.Theme, x.Role)).SingleAsync()), "Tannhof.csv"), "Retry");
     }

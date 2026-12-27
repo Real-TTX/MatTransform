@@ -1,0 +1,37 @@
+@model IndexModel
+@{
+  var view = Model.View;
+}
+<div class="tf-pane__head"><h2 id="values-title">@T["Bench.Changes"]</h2>@if (view.Count.Rows is { } all) { <span class="mat-muted">@T.Count(all, "Deliveries.Rows")</span> }</div>
+@if (view.Shared!.Lines.Count == 0)
+{
+  <p class="tf-none">@T["Bench.NoneReached"]</p>
+}
+else
+{
+  <div class="tf-rows @(view.IsCounting ? "is-old" : "")" data-scroll="rows-all" tabindex="0" role="region" aria-labelledby="values-title">
+    <table class="tf-grid tf-grid--cards">
+      <thead><tr><th scope="col">@T["Bench.Field"]</th><th scope="col">@T["Steps.Before"]</th><th scope="col">@T["Steps.After"]</th><th scope="col" class="tf-right">@T["Bench.Changed"]</th></tr></thead>
+      <tbody>
+        @foreach (var line in view.Shared.Lines)
+        {
+          <tr>
+            <td data-label="@T["Bench.Field"]"><strong>@line.Field.Field.Name</strong></td>
+            @if (line.Change is { Rows: > 0 } change)
+            {
+              <td data-label="@T["Steps.Before"]">@BenchText.Of(change.Before)</td>
+              <td data-label="@T["Steps.After"]">@StepLook.Of(change.After)</td>
+              <td data-label="@T["Bench.Changed"]" class="tf-right">@T.Count(change.Rows, "Deliveries.Rows")</td>
+            }
+            else
+            {
+              <td data-label="@T["Steps.Before"]" class="mat-hide-sm">–</td>
+              <td data-label="@T["Steps.After"]" class="mat-hide-sm">–</td>
+              <td data-label="@T["Bench.Changed"]" class="tf-right">–</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}

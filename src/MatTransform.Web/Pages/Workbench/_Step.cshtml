@@ -1,0 +1,16 @@
+@using MatTransform.Core.Bench
+@model (int At, PathStep Step, string Here, string Line)
+@{
+  var (at, step, here, line) = Model;
+}
+<li class="mat-item @(step.Step.Off ? "is-off" : "")" data-item-key="@at">
+  <button type="submit" class="tf-chain__open" id="step-@at" name="At" value="@at" formnovalidate formaction="@here?handler=Open" data-fetch>
+    <span class="tf-chain__icon">@UiHtml.Icon(StepLook.IconOf(step.Step))</span>
+    <span class="tf-chain__text mat-item__title"><strong>@line</strong>@if (step.Step.Off) { <span class="tf-empty">@T["Steps.IsOff"]</span> } else if (step.After is { } after) { <span>@StepLook.Of(after, quoted: true)</span> }</span>
+  </button>
+  <span class="tf-chain__buttons">
+    <input type="hidden" name="Order" value="@at" />
+    <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="switch-@at" name="At" value="@at" formnovalidate formaction="@here?handler=Switch" data-fetch aria-label="@T[step.Step.Off ? "Steps.On.Of" : "Steps.Off.Of", line]" data-tip="@T[step.Step.Off ? "Steps.On" : "Steps.Off"]">@UiHtml.Icon(step.Step.Off ? "eye-off" : "eye")</button>
+    <button type="button" class="mat-item__handle" id="move-@at">@UiHtml.Icon("menu")</button>
+  </span>
+</li>

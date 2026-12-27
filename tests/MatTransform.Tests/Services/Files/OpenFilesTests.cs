@@ -135,10 +135,10 @@ public sealed class OpenFilesTests : IDisposable
             kept.Add(new SourceRow(i, [Value.Of("x")]));
         }
 
-        kept.Add(new SourceRow(9999, [Value.Of(new string('x', KeptRows.LongestRow + 1))]));
-        Assert.Equal((null, 2, null), (kept.Find(1)?.Number, kept.Find(2)?.Number, kept.Find(9999)?.Number));
-        kept.Add(new SourceRow(5000, new Value[KeptRows.MostCells]));
-        Assert.Equal((null, 5000), (kept.Find(KeptRows.MostRows)?.Number, kept.Find(5000)?.Number));
+        kept.Add(new SourceRow(99_999, [Value.Of(new string('x', KeptRows.LongestRow + 1))]));
+        Assert.Equal((null, 2, null), (kept.Find(1)?.Number, kept.Find(2)?.Number, kept.Find(99_999)?.Number));
+        kept.Add(new SourceRow(88_888, new Value[KeptRows.MostCells]));
+        Assert.Equal((null, 88_888), (kept.Find(KeptRows.MostRows)?.Number, kept.Find(88_888)?.Number));
     }
 
     private async Task<KnownFile> AddAsync(long id, int rows = 3, bool json = false)

@@ -1,5 +1,6 @@
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Common;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Web.Infrastructure;
@@ -17,6 +18,20 @@ public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) :
 
     public bool MayImport => Person.Can(Right.Deliver);
 
+    /// <summary>What a delivery asks for, and where to do that. Without a question the page says how large the list is.</summary>
+    public (string? Text, string Url) Ask(DeliveryLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var mayEdit = Person.Can(Right.EditProfiles);
+        return line switch
+        {
+            { State: DeliveryState.Failed } => (T("Deliveries.Failed"), $"/deliveries/{line.Id}"),
+            { State: DeliveryState.Choosing } when mayEdit => (T("Home.Choose"), $"/import/{line.Id}"),
+            { Draft: { } draft } => (T("Home.Drafting", draft.Filled, draft.Fields), mayEdit ? $"/workbench/{draft.Id}" : $"/deliveries/{line.Id}"),
+            _ => (null, $"/deliveries/{line.Id}"),
+        };
+    }
+
     /// <summary>What waits, the newest first.</summary>
     public PageOf<DeliveryLine> Waiting { get; private set; } = new([], 1, 1, 0);
 
@@ -25,7 +40,7 @@ public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) :
 
     public async Task OnGetAsync()
     {
-        Waiting = await deliveries.ListAsync(Person, DeliveryFilter.Open, null, 1, Ct);
+        Waiting = await deliveries.WaitingAsync(Person, Ct);
         IsNew = Waiting.Total == 0 && await deliveries.CountAsync(Person, Ct) == 0;
     }
 

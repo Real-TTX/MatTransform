@@ -22,7 +22,17 @@ public sealed record StepChoice(IReadOnlyList<StepOffer> Offers, string Here, st
 /// <param name="At">Its place in the chain; nothing for a new one.</param>
 /// <param name="Tried">What it makes of some values.</param>
 /// <param name="Problem">Why it cannot be tried yet.</param>
-public sealed record StepForm(StepOffer Offer, StepInput Input, int? At, IReadOnlyList<TriedValue> Tried, string? Problem, string Here, string Form);
+public sealed record StepForm(StepOffer Offer, StepInput Input, int? At, IReadOnlyList<TriedValue> Tried, string? Problem, string Here, string Form)
+{
+    /// <summary>The columns of the file, for the steps that need another one.</summary>
+    public IReadOnlyList<Choice> Columns { get; init; } = [];
+
+    /// <summary>The saved rules by their key.</summary>
+    public IReadOnlyList<Choice> Rules { get; init; } = [];
+
+    /// <summary>The state in which <see cref="At"/> names the step. In another one it could be the step beside it.</summary>
+    public int? Revision { get; init; }
+}
 
 /// <summary>How steps and values look.</summary>
 public static class StepLook
