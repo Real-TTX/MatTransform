@@ -123,3 +123,12 @@ The same command measures 200,000 rows with 20 columns into the three files of t
 |---|---|---|
 | CSV | 6.8 s | 342 MB |
 | XLSX | 9.9 s | 330 MB |
+
+The next list of a known supplier is judged before anything is written, which takes one more pass:
+
+| File | Read and recognised | Judged and all three files | Memory of the process |
+|---|---|---|---|
+| CSV | 0.4 s | 8.6 s | 418 MB |
+| XLSX | 3.3 s | 16.3 s | 343 MB |
+
+A busy disk adds to it: every file is on the disk for good before the delivery says that it is done.
