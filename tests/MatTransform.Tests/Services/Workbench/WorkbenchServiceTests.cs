@@ -163,7 +163,7 @@ public sealed class WorkbenchServiceTests(SampleApp app) : IClassFixture<SampleA
 
         await ChangeAsync(person, id, 3, content => ProfileEdit.Read(content, content.Profile.Reading with { Kind = Engine.Reading.FileKind.Json }, null, null));
         view = await ExactAsync(person, id, place);
-        Assert.NotNull(view.Failure);
+        Assert.Equal(FileTrouble.OtherKind, view.Failure!.Trouble); // the file is fine, so nobody is sent for a new one
         Assert.NotNull(view.Reading!.Table); // what stands in the file is still to be seen
     }
 

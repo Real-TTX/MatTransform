@@ -182,7 +182,8 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     /// <summary>The settings of the file are wrong, or it cannot be read at all any more.</summary>
     private async Task<BenchView> FailedAsync(LoadedDraft loaded, BenchPlace place, CountJob job, Exception error, CancellationToken cancel)
     {
-        var reason = CountFailure.Of(error) ?? new DeliveryReason(FileTrouble.Damaged);
+        var isOther = loaded.Run.Input.Profile.Reading.Kind is { } set && await KindAsync(loaded, cancel) is { } found && set != found;
+        var reason = isOther ? new DeliveryReason(FileTrouble.OtherKind) : CountFailure.Of(error) ?? new DeliveryReason(FileTrouble.Damaged);
         var view = BenchViews.Closed(loaded.Draft, place, loaded.Run, new BenchCount(job.Key, false, true, 0, null, null), reason);
         if (place.Station != BenchStation.Reading)
         {
@@ -193,12 +194,14 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         return view with { Reading = ReadingViews.Draw(automatic?.File, loaded.Run.Input.Profile, (error as ReadException)?.Lists) };
     }
 
+    /// <summary>What the file was when it arrived.</summary>
+    private Task<FileKind?> KindAsync(LoadedDraft loaded, CancellationToken cancel) => db.Deliveries.Where(x => x.Id == loaded.File!.Delivery).Select(x => x.Kind).SingleOrDefaultAsync(cancel);
+
     private async Task<RentedFile?> AutomaticAsync(LoadedDraft loaded, CancellationToken cancel)
     {
         try
         {
-            var kind = await db.Deliveries.Where(x => x.Id == loaded.File!.Delivery).Select(x => x.Kind).SingleOrDefaultAsync(cancel);
-            return await TryRentAsync(loaded.File! with { Kind = kind ?? loaded.File.Kind }, ReadOptions.Automatic, Long, cancel);
+            return await TryRentAsync(loaded.File! with { Kind = await KindAsync(loaded, cancel) ?? loaded.File.Kind }, ReadOptions.Automatic, Long, cancel);
         }
         catch (Exception ex) when (CountFailure.Of(ex) is not null && !cancel.IsCancellationRequested)
         {

@@ -33,6 +33,8 @@
   "FileTrouble.TooSlow.Do": { "de": "Teile die Datei oder speichere sie als CSV.", "en": "Split the file or save it as CSV." },
   "FileTrouble.TooLargeForServer": { "de": "Die Datei ist zu groß für diesen Server", "en": "The file is too large for this server" },
   "FileTrouble.TooLargeForServer.Do": { "de": "Teile sie in mehrere Dateien.", "en": "Split it into several files." },
+  "FileTrouble.OtherKind": { "de": "So lässt sich die Datei nicht lesen", "en": "The file cannot be read this way" },
+  "FileTrouble.OtherKind.Do": { "de": "Wähle eine andere Dateiart.", "en": "Choose another kind of file." },
   "History.FileImported": { "de": "Von Hand importiert", "en": "Imported by hand" },
   "History.FileRead": { "de": "{1} Zeilen gelesen", "en": "Read {1} rows" },
   "History.FileRead.One": { "de": "1 Zeile gelesen", "en": "Read 1 row" },

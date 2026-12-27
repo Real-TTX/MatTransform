@@ -129,7 +129,7 @@ async function reading(page) {
   check(await page.inputValue('[name="File.Numbers"]') === 'English' && await page.inputValue('[name="File.Dates"]') === 'DayFirst' && !(await text(page)).includes('an anderer Stelle'), 'two quick changes both count');
   await pick(page, 'File.Kind', 'JSON');
   await calm(page);
-  check((await station(page)).length > 0 && await page.locator('.tf-raw tbody tr').count() > 3 && await page.locator('main .mat-alert--danger').count() === 1, 'a kind that does not fit says so, and the file is still to be seen');
+  check((await page.locator('main .mat-alert--danger').innerText()).includes('Wähle eine andere Dateiart.') && await page.locator('.tf-raw tbody tr').count() > 3, 'a kind that does not fit says so, and the file is still to be seen');
   await shoot(page, 'workbench-unreadable-de-1440-light', false);
   await answered(page, 'Reset', () => page.click('[formaction$="handler=Reset"], form[action$="handler=Reset"] button'));
   await calm(page);

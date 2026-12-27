@@ -23,6 +23,9 @@ public enum FileTrouble
     TooManyCells,
     TooSlow,
     TooLargeForServer,
+
+    /// <summary>Somebody has set another kind than the file has. Nothing is wrong with the file.</summary>
+    OtherKind,
 }
 
 /// <param name="Values">What goes into the places of the heading.</param>
