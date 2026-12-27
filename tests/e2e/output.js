@@ -1,7 +1,7 @@
 // What the whole app is for: a profile is saved, its files go out and are what the list says. The next list of the supplier goes the same way, and two people with one profile lose nothing.
 'use strict';
 const fs = require('fs');
-const { HOME, check, open, at, press, text, told, confirm, shoot, speak, tour, answered, add } = require('./hands.js');
+const { HOME, check, SCREENS, LOCALES, open, at, press, fill, text, told, confirm, shoot, speak, tour, answered, add } = require('./hands.js');
 const { list, bring, calm, go, closed } = require('./workbench.js');
 
 const DELIVERY = /\/deliveries\/\d+$/;
@@ -14,6 +14,19 @@ const hints = page => page.locator('.tf-hints').innerText();
 async function fetchFile(page, name) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.click(`.tf-files a[download$="${name}"]`)]);
   return { name: download.suggestedFilename(), text: fs.readFileSync(await download.path(), 'utf8') };
+}
+
+/** Somebody else who works with the profiles. */
+async function colleague(browser, page) {
+  await page.goto(HOME + '/settings/people/invite');
+  await page.fill('[name=Name]', 'Emil Beispiel');
+  await page.fill('[name=Email]', 'emil@example.com');
+  await page.locator('label', { has: page.locator('[name=Role][value=Editor]') }).click();
+  await press(page, 'form.mat-form .mat-btn--primary');
+  const link = await page.locator('#once-link').innerText();
+  const guest = await open(await browser.newContext({ ...SCREENS[1440], locale: LOCALES.de }));
+  await fill(guest, link, { Password: 'Guest-3-Password' });
+  return guest;
 }
 
 /** From the last field to three files on the computer. */
@@ -95,6 +108,42 @@ async function change(browser, page, delivery) {
   return bench;
 }
 
+/** Two people change one profile. The second one hears of it before anything is saved, and decides. */
+async function together(browser, page, bench, delivery) {
+  const guest = await colleague(browser, page);
+  await page.goto(`${HOME}${bench}/fields/name`);
+  await calm(page);
+  await guest.goto(HOME + delivery);
+  await press(guest, '[formaction$="handler=Open"]');
+  await calm(guest);
+  await go(guest, '#field-description');
+  await add(guest, 'PutInFront', { Text: 'Info: ' });
+  await closed(guest);
+  await calm(guest);
+  await Promise.all([guest.waitForURL(DELIVERY), guest.click('#save')]);
+  check(await told(guest, 'Gespeichert als Fassung 2.'), 'somebody else opens the same profile, changes it and saves');
+  await Promise.all([page.waitForNavigation(), page.click('#save')]);
+  check((await text(page)).includes('Emil Beispiel hat Fassung 2 gespeichert.') && await page.locator('#save').count() === 0, 'whoever saves after that hears of it, and nothing is overwritten');
+  await tour(browser, [['workbench-overtaken', at(page)]], await page.context().storageState());
+  await speak(page, 'de');
+  await page.goto(`${HOME}${bench}/fields/name`);
+  await calm(page);
+  await Promise.all([page.waitForURL(DELIVERY), page.click('#save-over')]);
+  check(await told(page, 'Gespeichert als Fassung 3.'), 'and saves it as the next version nevertheless');
+  await guest.context().close();
+}
+
+/** A list without a column that the profile needs. */
+async function without(browser, page) {
+  const { name, mimeType, buffer } = next();
+  await bring(page, { name: name.replace('2028', '2029'), mimeType, buffer: Buffer.from(buffer.toString().replace('Händlerpreis', 'EK')) });
+  await press(page, '[action$="handler=Profile"] button[type=submit]');
+  await done(page);
+  check((await page.locator('.mat-alert--danger').innerText()).includes('Händlerpreis') && await page.locator('.tf-put button[type=submit]').count() === 0, 'when a column is missing nothing can go out, and the page says which one');
+  await tour(browser, [['delivery-blocked', at(page)], ['home-waiting', '/'], ['deliveries-waiting', '/deliveries']], await page.context().storageState());
+  await speak(page, 'de');
+}
+
 async function output(browser, page, bench) {
   const old = await first(page, bench);
   const { choose, delivery } = await second(page);
@@ -104,14 +153,12 @@ async function output(browser, page, bench) {
   await tour(browser, [['output-changed', `${again}/output`], ['workbench-savebar', `${again}/fields/name`], ['delivery-done', old], ['delivery-done-hints', delivery], ['result', `${delivery}/result`], ['choose-known', open]],
     await page.context().storageState());
   await speak(page, 'de');
-  await page.goto(`${HOME}${again}/output`);
-  await calm(page);
-  await Promise.all([page.waitForURL(DELIVERY), page.click('#save-only')]);
-  check(await told(page, 'Gespeichert als Fassung 2.'), 'a change is saved as the next version');
+  await together(browser, page, again, delivery);
   await done(page);
-  check((await text(page)).includes('Zu prüfen') && (await text(page)).includes('Profil, Fassung 2') && await page.locator('.tf-files a').count() === 4, 'only saving puts nothing out: the result is new, and the files of before are still there');
+  check((await text(page)).includes('Zu prüfen') && (await text(page)).includes('Profil, Fassung 3') && await page.locator('.tf-files a').count() === 4, 'only saving puts nothing out: the result is new, and the files of before are still there');
   await tour(browser, [['delivery-check', delivery]], await page.context().storageState());
   await speak(page, 'de');
+  await without(browser, page);
 }
 
 module.exports = { output };
