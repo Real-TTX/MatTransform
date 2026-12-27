@@ -9,7 +9,6 @@
   var ofFile = part.Stage == RuleStage.Rows;
   var stage = part.Stage.ForEngine();
   var terms = RowRuleLook.Terms(view.Input);
-  var left = view.Count.Tally is { } tally ? tally.Read - (ofFile ? 0 : tally.DroppedBy(MatTransform.Engine.Running.Stage.Rows)) : 0;
 }
 <div class="tf-pane__head"><h2 id="rules-title">@T[ofFile ? "RowRules.ForRows" : "RowRules.ForResult"]</h2></div>
 <form class="tf-pane__body" id="bench" method="post" action="@here?handler=RuleSort" novalidate asp-antiforgery="true" data-scroll="rules">
@@ -27,8 +26,6 @@
         {
           var (rule, title) = (item.Rule, terms.Title(PageTexts.Language, item.Rule));
           var line = terms.Sentence(PageTexts.Language, stage, rule);
-          var came = left;
-          left -= item.Tally?.Dropped ?? 0;
           <li class="mat-item @(rule.Off ? "is-off" : "") @(item.Lacks.Count > 0 ? "is-bad" : "")" data-item-key="@item.Key">
             <button type="submit" class="tf-chain__open" id="rule-@at" name="At" value="@item.Key" formnovalidate formaction="@here?handler=RuleOpen" data-fetch data-opens>
               <span class="tf-chain__icon">@UiHtml.Icon(RowRuleLook.IconOf(rule))</span>
@@ -45,15 +42,10 @@
                 }
                 else if (item.Tally is { } done)
                 {
-                  <span class="tf-effect @(done.Rows == 0 ? "is-none" : "")">@RowRuleLook.Effect(item.Meant!.Effect(), done.Rows, came)</span>
-                  if (!ofFile && item.Meant is MatTransform.Engine.Rules.DropRepeated && view.Count.Tally!.HeldBack is > 0 and var ignored)
+                  <span class="tf-effect @RowRuleLook.EffectStyle(done)">@RowRuleLook.Effect(item.Meant!, done)</span>
+                  foreach (var remark in RowRuleLook.Remarks(item.Meant!, done, item.Unsure))
                   {
-                    <span class="tf-warn">@T.Count(ignored, "Effect.Ignored")</span>
-                  }
-
-                  if (item.Unsure > 0)
-                  {
-                    <span class="tf-warn">@T.Count(item.Unsure, "Effect.Unsure")</span>
+                    <span class="tf-warn">@remark</span>
                   }
                 }
                 else

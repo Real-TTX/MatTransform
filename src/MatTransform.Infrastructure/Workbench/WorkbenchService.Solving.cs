@@ -36,7 +36,7 @@ public sealed partial class WorkbenchService
         await drafts.ChangeAsync(actor, id, revision, async draft =>
         {
             var now = await drafts.LoadAsync(draft, cancel);
-            draft.Content = now.Run.Input.InputHash() == loaded.Run.Input.InputHash() ? advice.Apply(draft.Content, field) : throw new ConflictException(); // the target or a saved rule
+            draft.Content = now.Run.Input.InputHash() == loaded.Run.Input.InputHash() ? advice.Apply(draft.Content, field, now.Run.Input.Meant) : throw new ConflictException(); // the target or a saved rule
         }, cancel);
         return result;
     }

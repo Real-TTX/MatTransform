@@ -91,16 +91,17 @@ public sealed class RowRuleServiceTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal((0, null, null), (none.Lists.Count, none.Chosen, none.Tried));
         var saved = await app.PutOutAsync(person, target.Key, "Tannhof " + person.Id, List);
         var tried = await TryAsync(RuleStage.Result, target.Id, Twice);
-        Assert.Equal((saved.Delivery, 3, 1), (tried.Chosen, tried.Tried!.Rows, tried.Tried.Hits));
+        Assert.Equal((saved.Delivery, 3, 1), (tried.Chosen, tried.Tried!.Done.Reached, tried.Tried.Done.Rows));
         Assert.Equal(3, Assert.Single(tried.Tried.Lines).Number);
 
         var loose = await app.ReadAsync(person, "lose.csv", "Nr;Text\n1;a\n2;\n"u8.ToArray());
         tried = await TryAsync(RuleStage.Rows, null, new DropWhen(new Condition("Text", Comparison.IsEmpty)));
-        Assert.Equal((loose.Id, 2, 1), (tried.Chosen, tried.Tried!.Rows, tried.Tried.Hits)); // the newest one, though it has no profile
+        Assert.Equal((loose.Id, 2, 1), (tried.Chosen, tried.Tried!.Done.Reached, tried.Tried.Done.Rows)); // the newest one, though it has no profile
         Assert.Equal(["Nr", "Text"], tried.Columns);
-        Assert.Equal(0, (await TryAsync(RuleStage.Rows, null, new DropWhen(new Condition("weight", Comparison.IsEmpty)))).Tried!.Rows); // no such column
-        tried = await TryAsync(RuleStage.Rows, null, new DropWhen(new Condition("weight", Comparison.IsEmpty)), saved.Delivery);
-        Assert.Equal(3, tried.Tried!.Hits);
+        tried = await TryAsync(RuleStage.Rows, null, new DropWhen(new Condition("weight", Comparison.IsEmpty)));
+        Assert.Equal((saved.Delivery, 3), (tried.Chosen, tried.Tried!.Done.Rows)); // the newest one that has the column
+        tried = await TryAsync(RuleStage.Rows, null, new DropWhen(new Condition("weight", Comparison.IsEmpty)), loose.Id);
+        Assert.Equal((loose.Id, "weight", 0), (tried.Chosen, tried.Tried!.Missing, tried.Tried.Done.Reached));
         await Assert.ThrowsAsync<ForbiddenException>(async () => await TryAsync(RuleStage.Rows, null, null, null, await app.AddPersonAsync("Looks" + person.Id, AppRole.Checker)));
 
         Task<RuleTrial> TryAsync(RuleStage stage, long? to, RowRule? rule, long? delivery = null, Person? who = null) =>

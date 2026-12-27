@@ -52,15 +52,15 @@ public sealed class RuleStationTests(TestApp app) : IClassFixture<TestApp>
         var (person, draft) = await BeginAsync();
         await AddAsync(person, draft, RuleStage.Rows, NoPrice);
         var tried = (await TryAsync(RuleStage.Result, Twice))!;
-        Assert.Equal((RuleEffect.Drops, 5, true, 1, 1), (tried.Effect, tried.Rows, tried.AreAll, tried.Hits, tried.Ignored)); // the row with an error takes nobody's place
+        Assert.Equal((RuleEffect.Drops, 4, true, 1, 1), (tried.Rule.Effect(), tried.Done.Reached, tried.AreAll, tried.Done.Rows, tried.Done.Ignored)); // the row with an error takes nobody's place
         Assert.Equal((2, "Hammer", "1", null), (Assert.Single(tried.Lines).Number, tried.Lines[0].Title.AsText(), tried.Lines[0].Before[0].AsText(), tried.Lines[0].After));
         tried = (await TryAsync(RuleStage.Rows, new FillFromAbove("weight")))!;
-        Assert.Equal((RuleEffect.Changes, 3, 3), (tried.Effect, tried.Hits, tried.Lines[0].Number));
+        Assert.Equal((RuleEffect.Changes, 3, 3), (tried.Rule.Effect(), tried.Done.Rows, tried.Lines[0].Number));
         Assert.Equal((Value.Empty, "1"), (tried.Lines[0].Before[0], tried.Lines[0].After![0].AsText()));
         tried = (await TryAsync(RuleStage.Rows, new KeepWhen(new Condition("active", Comparison.Is, "ja"))))!;
-        Assert.Equal((RuleEffect.Keeps, 1), (tried.Effect, tried.Hits));
+        Assert.Equal((RuleEffect.Keeps, 1, 4), (tried.Rule.Effect(), tried.Done.Rows, tried.Done.Reached));
         tried = (await TryAsync(RuleStage.Rows, new DropWhen(new Condition("price", Comparison.IsGreater, "2"))))!;
-        Assert.Equal((1, 1), (tried.Hits, tried.Unsure)); // "x" cannot be compared
+        Assert.Equal((1, 1), (tried.Done.Rows, tried.Unsure)); // "x" cannot be compared
         Assert.Equal([NoPrice], (await app.CountedAsync(person, draft, Rows)).Content.Profile.RowRules); // nothing is stored
 
         Task<TriedRule?> TryAsync(RuleStage stage, RowRule rule) => app.BenchAsync(service => service.TryRuleAsync(person, draft, stage, (content, _) => (RuleEdit.Add(content, stage, rule, out var at), at)));

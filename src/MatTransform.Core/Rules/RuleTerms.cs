@@ -59,7 +59,7 @@ public sealed record RuleTerms(IReadOnlyDictionary<string, RuleField> Fields, IR
     /// <summary>Both in one sentence, for a place where nothing else says which rule it is.</summary>
     public string Sentence(string language, Stage stage, RowRule rule) => rule is SavedRowRule
         ? Title(language, rule) ?? TextCatalog.Get(language, "RowRule.Gone")
-        : TextCatalog.Get(language, "RowRule.Sentence", Title(language, rule), Text(language, stage, rule));
+        : TextCatalog.Get(language, rule.Condition() is null && rule is not ReportHigher ? "RowRule.Sentence" : "RowRule.Sentence.When", Title(language, rule), Text(language, stage, rule));
 
     /// <summary>What a rule has found in a row: "The list price is empty".</summary>
     public string Reported(string language, Stage stage, RowRule rule) => rule switch

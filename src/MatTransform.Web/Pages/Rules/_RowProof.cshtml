@@ -16,9 +16,9 @@ else
   {
     <p class="tf-bad">@T["Rules.Unreadable"]</p>
   }
-  else if (trial.Tried is { } tried)
+  else if (trial.Tried is not null)
   {
-    <partial name="_RowTrial" model="tried" />
+    <partial name="_RowTrial" model="Model.Row" />
   }
   else if (Model.Row!.Problem is { } problem)
   {

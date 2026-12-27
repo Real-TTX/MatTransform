@@ -14,17 +14,29 @@ public sealed class RuleEditTests
 {
     private static readonly DropWhen NoPrice = new(new Condition("EK", Comparison.IsEmpty));
     private static readonly DropRepeated Twice = new("Nr", Occurrence.Last);
+    private static readonly KeepWhen Keep = new(new Condition("Status", Comparison.Is, "aktiv"));
     private static readonly FillFromAbove Fill = new("Gruppe");
 
     static RuleEditTests() => AllTexts.Load();
 
     [Fact]
-    public void Cells_are_filled_first_and_everything_else_comes_last()
+    public void Cells_are_filled_first_and_rows_are_left_out_before_duplicates()
     {
-        var content = Add(Add(Add(Empty, NoPrice, 0), Twice, 1), Fill, 0);
+        var report = new ReportWhen(new Condition("EK", Comparison.IsEmpty));
+        var content = Add(Add(Add(Empty, Twice, 0), NoPrice, 0), Fill, 0);
         Assert.Equal([Fill, NoPrice, Twice], content.Profile.RowRules);
+        content = Add(Add(Add(content, Twice, 3), Keep, 2), report, 5);
+        Assert.Equal([Fill, NoPrice, Keep, Twice, Twice, report], content.Profile.RowRules);
+        Assert.Equal([Twice, Keep], RuleEdit.Sort(Add(Add(Empty, Twice, 0), Keep, 0), RuleStage.Rows, [StepKeys.Of([Twice])[0], StepKeys.Of([Keep])[0]]).Profile.RowRules); // who moves it there by hand knows why
         Assert.Empty(content.Profile.ResultRules);
         Assert.Equal([Twice], RuleEdit.Add(Empty, RuleStage.Result, Twice, out _).Profile.ResultRules);
+
+        // the same when one of them is a saved rule
+        var saved = new Dictionary<string, RowRule> { ["twice"] = Twice, ["keep"] = Keep };
+        content = RuleEdit.Add(RuleEdit.Add(Empty, RuleStage.Rows, new SavedRowRule("twice"), out _, Meant), RuleStage.Rows, new SavedRowRule("keep"), out var first, Meant);
+        Assert.Equal((0, new SavedRowRule("keep")), (first, content.Profile.RowRules[0]));
+
+        RowRule? Meant(RowRule rule) => rule is SavedRowRule one ? saved[one.Name] : rule;
 
         static ProfileContent Add(ProfileContent content, RowRule rule, int place)
         {

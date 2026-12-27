@@ -19,6 +19,9 @@ public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDict
 {
     public ProfileContent Content => Draft.Content;
 
+    /// <summary>What a rule for whole rows does, also a saved one that nobody uses yet. Nothing when it is gone.</summary>
+    public RowRule? Meant(RowRule rule) => RuleName.Meant(Rules, rule);
+
     /// <summary>How many fields have a column or a value of their own.</summary>
     public int Filled => Marks.Count(mark => mark.IsFilled);
 
@@ -61,10 +64,14 @@ public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDict
 }
 
 /// <param name="TargetId">The target it belongs to, for a rule of the result.</param>
-public sealed record RuleName(string Name, RuleStage Stage, long? TargetId = null)
+/// <param name="Row">What a rule for whole rows does.</param>
+public sealed record RuleName(string Name, RuleStage Stage, long? TargetId = null, RowRule? Row = null)
 {
     /// <summary>Whether a profile of this target can use it there.</summary>
     public bool IsFor(RuleStage stage, long target) => Stage == stage && (TargetId is null || TargetId == target);
+
+    /// <summary>What a rule for whole rows does: a saved one stands for another. Nothing when that is gone.</summary>
+    public static RowRule? Meant(IReadOnlyDictionary<string, RuleName> all, RowRule rule) => rule is SavedRowRule saved ? all.GetValueOrDefault(saved.Name)?.Row : rule;
 }
 
 /// <summary>What is being worked on.</summary>
@@ -180,12 +187,13 @@ public sealed record Advice(AdvicePlace Place, Step? Step = null, string? At = n
     public string Id => Rule is not null ? EngineJson.HashOf(Rule) : Step is null ? Place.ToString() : EngineJson.HashOf(More.Prepend(Step));
 
     /// <summary>The profile with it.</summary>
+    /// <param name="meant">What a saved rule stands for.</param>
     /// <exception cref="ConflictException">The step that it changes is gone.</exception>
-    public ProfileContent Apply(ProfileContent content, string field)
+    public ProfileContent Apply(ProfileContent content, string field, Func<RowRule, RowRule?> meant)
     {
         if (Rule is not null)
         {
-            return RuleEdit.Add(content, Stage, Rule, out _);
+            return RuleEdit.Add(content, Stage, Rule, out _, meant);
         }
 
         var after = At is null ? ProfileEdit.AddStep(content, field, Step!, out _) : ProfileEdit.ChangeStep(content, field, At, Step!, out _);

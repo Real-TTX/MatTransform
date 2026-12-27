@@ -345,6 +345,7 @@ public sealed class Transformation
     private ResultRow? Run(SourceRow row, RuleMemory memory, RunReport? report, RulePlan? stopAt)
     {
         var problems = new List<RowProblem>();
+        memory.Next();
         if (row.TooManyCells)
         {
             // behind the surplus cell everything stands in the wrong column: no rule may look at it, and no row below may take it over
@@ -378,9 +379,14 @@ public sealed class Transformation
 
         ResultRow? LeaveOut(RulePlan by, Value[] filled)
         {
+            if (report is not null && by.Rule is not DropRepeated)
+            {
+                memory.Lose(by, report);
+            }
+
             if (report is { HearsOfLeftOut: true })
             {
-                report.Leave(new ResultRow(row with { Cells = cells }, filled, problems), new RulePlace(by.Stage, by.Index));
+                report.Leave(new ResultRow(row with { Cells = cells }, filled, problems), new RulePlace(by.Stage, by.Index), memory.StaysInstead);
             }
 
             return null;
@@ -411,6 +417,7 @@ public sealed class Transformation
                     return rule;
                 }
 
+                report?.CountReached(rule);
                 if (!run.Apply(rule))
                 {
                     return rule;

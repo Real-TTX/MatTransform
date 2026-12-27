@@ -1,0 +1,21 @@
+@model RowForm
+@* Below the value of a rule: how it was understood, and what stands there most often. *@
+@{
+  var values = Model.Values.Select(one => (Text: RowRuleLook.Typed(one.Value), one.Rows)).Where(one => one.Text is not null).ToList();
+}
+<div class="mat-field--full tf-values" data-part="values">
+  @if (Model.ReadAs is { } readAs)
+  {
+    <p class="tf-readas" role="status">@T["Trial.ReadAs", readAs]</p>
+  }
+  @if (values.Count > 0)
+  {
+    <div class="tf-often" role="group" aria-label="@T["Trial.Often"]">
+      <span class="mat-muted" aria-hidden="true">@T["Trial.Often"]</span>
+      @foreach (var (text, rows) in values)
+      {
+        <button type="button" class="tf-chip" data-fill="Value" data-value="@text"><span>@text</span><b>@UiHtml.Number(rows)</b></button>
+      }
+    </div>
+  }
+</div>

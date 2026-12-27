@@ -32,8 +32,14 @@ internal sealed class RuleHits
     public IReadOnlyList<RuleTally> Result(Profile profile) =>
     [
         .. new[] { RuleStage.Rows, RuleStage.Result }.SelectMany(stage => RuleEdit.Of(profile, stage).Select((_, rule) => (Stage: stage.ForEngine(), Rule: rule)))
-            .Where(place => _hits.ContainsKey(place)).Select(place => new RuleTally(place.Stage, place.Rule, _report.HitsOf(place.Stage, place.Rule), _hits[place].Dropped, _hits[place].First)),
+            .Select(place => TallyOf(place.Stage, place.Rule)).Where(tally => tally.Reached > 0),
     ];
+
+    private RuleTally TallyOf(Stage stage, int rule)
+    {
+        var (count, hits) = (_report.Of(stage, rule), Of(stage, rule));
+        return new RuleTally(stage, rule, count.Hits, hits.Dropped, hits.First, count.Reached, count.Ignored, count.Lost);
+    }
 
     /// <summary>Whether the row that has just come by is one of the first of a rule. Asked once for every row that stays.</summary>
     public bool TakeNew()

@@ -97,14 +97,6 @@
 
 /* ---- the spellings ---- */
 .tf-chips { display: flex; flex: none; flex-wrap: wrap; gap: var(--mat-space-2); padding: 0 var(--mat-space-4) var(--mat-space-3); }
-.tf-chip { display: inline-flex; align-items: center; gap: var(--mat-space-2); max-width: 100%; min-height: 30px; padding: 3px 5px 3px 12px; border: 1px solid var(--mat-border-strong); border-radius: 99px; background: var(--mat-surface); color: var(--mat-text); font-size: var(--mat-fs-sm); text-decoration: none; }
-.tf-chip:hover { background: var(--mat-surface-2); }
-.tf-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tf-chip b { padding: 1px 8px; border-radius: 99px; background: var(--mat-surface-3); font-size: var(--mat-fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
-.tf-chip.is-bad { border-color: color-mix(in srgb, var(--mat-danger) 45%, transparent); background: var(--mat-danger-bg); color: var(--mat-danger-text); }
-.tf-chip.is-bad b { background: color-mix(in srgb, var(--mat-danger) 16%, transparent); }
-.tf-chip.is-here { border-color: var(--mat-accent); box-shadow: 0 0 0 1px var(--mat-accent); }
-.tf-chip.is-here:not(.is-bad) { background: var(--mat-accent-soft-strong); }
 .tf-chips__more { align-self: center; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 
 /* the columns that no field uses yet */
@@ -214,7 +206,7 @@
   .tf-grid--cards td:first-child::before { content: none; }
 }
 @media (pointer: coarse) {
-  .tf-chip, .tf-fieldline { min-height: 44px; }
+  .tf-fieldline { min-height: 44px; }
   .tf-grid tbody th button { min-height: 44px; }
   .tf-grid--rows :is(td, th) { height: 44px; }
 }
@@ -228,7 +220,8 @@
 .tf-chain--rules .tf-chain__text > .tf-warn { color: var(--mat-warning-text); }
 .tf-bench .tf-chain__text > .mat-muted { color: var(--mat-text-muted); }
 .tf-effect { font-weight: 600; font-variant-numeric: tabular-nums; }
-.tf-chain__text > .tf-effect.is-none, .tf-effect--big.is-none strong { color: var(--mat-text-muted); font-weight: 400; }
+.tf-chain__text > .tf-effect.is-none { color: var(--mat-text-muted); font-weight: 400; }
+.tf-chain__text > .tf-effect.is-all { color: var(--mat-danger-text); }
 .tf-grid--rules .is-focus { background: color-mix(in srgb, var(--mat-accent) 6%, var(--mat-surface)); }
 .tf-grid--rules thead .is-focus { background: color-mix(in srgb, var(--mat-accent) 14%, var(--mat-surface)); }
 .tf-grid--rules .is-new { color: var(--mat-accent-text); font-weight: 600; }

@@ -16,7 +16,7 @@ public sealed class RowRuleInputTests
 {
     static RowRuleInputTests() => AllTexts.Load();
 
-    private static readonly RowRule[] Rows = [Drop("EK", Comparison.IsEmpty), new KeepWhen(new Condition("Status", Comparison.Is, "1.125")), new ReportWhen(new Condition("EK", Comparison.IsGreater, "1125")), new FillFromAbove("Gruppe"), new DropRepeated("Nr", Occurrence.First), new ReportHigher(["EK", "Netto"], "UVP"), new SavedRowRule("key")];
+    private static readonly RowRule[] Rows = [Drop("EK", Comparison.IsEmpty), new KeepWhen(new Condition("Status", Comparison.Is, "1,125")), new ReportWhen(new Condition("EK", Comparison.IsGreater, "1125")), new FillFromAbove("Gruppe"), new DropRepeated("Nr", Occurrence.First), new ReportHigher(["EK", "Netto"], "UVP"), new SavedRowRule("key")];
     private static readonly RowRule[] Result = [Drop("price", Comparison.IsLess, "1,125"), new KeepWhen(new Condition("price", Comparison.IsNot, "2,5")), new DropRepeated("sku", Occurrence.Last), new SortTiers([new Tier("q1", "p1"), new Tier("q2", "p2")]), new ReportHigher(["p1"], "price"), new SavedRowRule("key")];
 
     [Fact]
@@ -50,11 +50,36 @@ public sealed class RowRuleInputTests
         Assert.Equal(("1125", "1,125"), (Typed("1.125", "de", RuleStage.Result), Typed("1.125", "en", RuleStage.Result)));
         Assert.Equal(("1125", "1,125"), (Typed("1.125", "de", RuleStage.Rows), Typed("1.125", "en", RuleStage.Rows)));
         Assert.Equal("2027-12-31", Typed("12/31/2027", "en", RuleStage.Rows));
-        Assert.Equal("1.125", ((DropWhen)new RowRuleInput { Kind = nameof(DropWhen), Of = "Typ", Comparison = Comparison.Is, Value = "1.125" }.Read(RuleStage.Rows, "en", _ => null)).Condition.Value); // a cell is compared as it is written
 
-        static string Typed(string value, string language, RuleStage stage) =>
-            ((DropWhen)new RowRuleInput { Kind = nameof(DropWhen), Of = "price", Comparison = Comparison.IsLess, Value = value }.Read(stage, language, TypeOf(stage))).Condition.Value;
+        static string Typed(string value, string language, RuleStage stage) => Stored(value, language, stage, "price", Comparison.IsLess);
     }
+
+    /// <summary>Whether something is 1,250 or more than 1,250: it is the same number.</summary>
+    [Theory]
+    [InlineData("1,250", "1250", "1250", "1250")]
+    [InlineData("1,250", "1,250", "1,25", "1,25", "de")]
+    [InlineData("1.125", "1,125", "1,125", null)]
+    [InlineData("1.125", "1.125", "1125", "1125", "de")]
+    [InlineData("1,250 g", "1250 g", "1250 g", "1250 g")]
+    [InlineData("3/4/2027", "2027-03-04", "2027-03-04", "March 4, 2027")]
+    [InlineData("12/31/2027", "2027-12-31", "2027-12-31", null)]
+    [InlineData("1.10", "1.10", "1,1", null)]
+    [InlineData("00042", "00042", "42", null)]
+    [InlineData("1.249,00", "1.249,00", "1249", null)]
+    public void Every_comparison_reads_a_typed_value_the_same_way(string typed, string same, string more, string? readAs, string language = "en")
+    {
+        foreach (var of in new[] { "Spalte", "sku" })
+        {
+            var stage = of == "sku" ? RuleStage.Result : RuleStage.Rows;
+            Assert.Equal([same, same, more, typed], new[] { Comparison.Is, Comparison.IsNot, Comparison.IsGreater, Comparison.Contains }.Select(comparison => Stored(typed, language, stage, of, comparison)));
+        }
+
+        Assert.Equal((readAs, null), (ConditionValue.ReadAs(Comparison.Is, typed, language), ConditionValue.ReadAs(Comparison.StartsWith, typed, language)));
+        Assert.Equal(new EmptyWhen(same), MatTransform.Core.Profiles.TypedValue.Store(new EmptyWhen(typed), null, language));
+    }
+
+    private static string Stored(string value, string language, RuleStage stage, string of, Comparison comparison) =>
+        ((DropWhen)new RowRuleInput { Kind = nameof(DropWhen), Of = of, Comparison = comparison, Value = value }.Read(stage, language, TypeOf(stage))).Condition.Value;
 
     [Fact]
     public void What_is_missing_stands_at_its_field()
@@ -86,7 +111,7 @@ public sealed class RowRuleInputTests
         Assert.Equal("Doppelte weglassen, die letzte Zeile je „Bestellnummer“ behalten", terms.Sentence("de", Stage.Result, Result[2]));
         Assert.Equal("Leave out duplicates, keep the last row per “Bestellnummer”", terms.Sentence("en", Stage.Result, Result[2]));
         Assert.Equal("Zeile weglassen, wenn EK leer ist", terms.Sentence("de", Stage.Rows, Rows[0]));
-        Assert.Equal("Leave out the row, when Preis netto is less than 1.125", terms.Sentence("en", Stage.Result, Result[0]));
+        Assert.Equal("Leave out the row when Preis netto is less than 1.125", terms.Sentence("en", Stage.Result, Result[0]));
         Assert.Equal("Höhere Preise melden, wenn EK oder Netto höher als UVP ist", terms.Sentence("de", Stage.Rows, Rows[5]));
         Assert.Equal(("Ohne Preis", "Regel fehlt"), (terms.Sentence("de", Stage.Rows, Rows[6]), terms.Sentence("de", Stage.Rows, new SavedRowRule("gone"))));
         foreach (var language in Languages.All)

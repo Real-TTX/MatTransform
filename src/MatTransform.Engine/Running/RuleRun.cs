@@ -14,13 +14,75 @@ internal sealed record RulePlan(RowRule Rule, Stage Stage, int Index, int[] Plac
 /// <param name="lastRows">For every rule that keeps the last one: the last row with each number. It is learned before the rows run.</param>
 internal sealed class RuleMemory(int rules, IReadOnlyDictionary<int, Dictionary<string, int>> lastRows)
 {
-    private readonly HashSet<string>?[] _seen = new HashSet<string>?[rules];
+    private readonly Dictionary<string, int>?[] _firstRows = new Dictionary<string, int>?[rules];
+    private readonly HashSet<string>?[] _beaten = new HashSet<string>?[rules];
+    private readonly Dictionary<string, Loss>?[] _losses = new Dictionary<string, Loss>?[rules];
+    private readonly string?[] _winner = new string?[rules];
 
     public Value[] Above { get; } = new Value[rules];
 
     public Dictionary<string, int> LastRows(int slot) => lastRows[slot];
 
-    public HashSet<string> Seen(int slot) => _seen[slot] ??= new HashSet<string>(StringComparer.Ordinal);
+    public Dictionary<string, int> FirstRows(int slot) => _firstRows[slot] ??= new Dictionary<string, int>(StringComparer.Ordinal);
+
+    /// <summary>The row that stays in the place of this one, when a rule against duplicates has left it out.</summary>
+    public int? StaysInstead { get; private set; }
+
+    /// <summary>The next row begins.</summary>
+    public void Next()
+    {
+        Array.Clear(_winner);
+        StaysInstead = null;
+    }
+
+    /// <summary>The row stays in the place of all others with its number.</summary>
+    public void Win(int slot, string number) => _winner[slot] = number;
+
+    /// <summary>The row goes, because another one with its number stays or has stayed.</summary>
+    public void Beat(int slot, string number, int winner, RunReport report)
+    {
+        StaysInstead = winner;
+        (_beaten[slot] ??= new HashSet<string>(StringComparer.Ordinal)).Add(number);
+        if (_losses[slot] is { } losses && losses.Remove(number, out var loss))
+        {
+            loss.Count(report);
+        }
+    }
+
+    /// <summary>A rule leaves the row out. When it has thrown out others with its number before that, or will still do so, nothing is left of the article.</summary>
+    public void Lose(RulePlan by, RunReport report)
+    {
+        var loss = new Loss(by);
+        for (var slot = 0; slot < rules; slot++)
+        {
+            if (_winner[slot] is { } number)
+            {
+                if (_beaten[slot]?.Contains(number) == true)
+                {
+                    loss.Count(report);
+                }
+                else
+                {
+                    (_losses[slot] ??= new Dictionary<string, Loss>(StringComparer.Ordinal))[number] = loss;
+                }
+            }
+        }
+    }
+
+    /// <summary>One row is one article, also when two rules have looked for duplicates.</summary>
+    private sealed class Loss(RulePlan by)
+    {
+        private bool _isCounted;
+
+        public void Count(RunReport report)
+        {
+            if (!_isCounted)
+            {
+                report.CountLost(by);
+                _isCounted = true;
+            }
+        }
+    }
 }
 
 /// <summary>One row on its way through the rules of one stage. A value that could not be read is not empty: no rule may make its row vanish.</summary>
@@ -37,7 +99,7 @@ internal sealed class RuleRun(
         KeepWhen keep => Holds(plan, keep.Condition, otherwise: true) || LeaveOut(plan, keep.Condition),
         ReportWhen rule => !Holds(plan, rule.Condition, otherwise: false) || Report(plan, ProblemCode.Reported, plan.Places[0]),
         ReportHigher => !IsHigher(plan) || Report(plan, ProblemCode.Reported, plan.Places[0]),
-        DropRepeated repeated => !Counts(plan) || Stays(plan, repeated.Keep) || Hit(plan, goesOn: false),
+        DropRepeated repeated => !IsCompared(plan) || Stays(plan, repeated.Keep) || Hit(plan, goesOn: false),
         FillFromAbove => !Fill(plan) || Hit(plan, goesOn: true),
         SortTiers => !Array.TrueForAll(plan.Places, IsKnown) || !Sort(plan) || Hit(plan, goesOn: true),
         _ => true,
@@ -46,16 +108,54 @@ internal sealed class RuleRun(
     /// <summary>Notes the row as the last one with its number, as long as no later one has it.</summary>
     public void Remember(RulePlan plan)
     {
-        if (Counts(plan))
+        if (IsNumbered(plan) && !IsWrong)
         {
             memory.LastRows(plan.Slot)[Number(plan)] = row;
         }
     }
 
-    /// <summary>A row with an error does not go out, so it must not take the place of a good one with the same number, and two #N/A are not the same number.</summary>
-    private bool Counts(RulePlan plan) => values[plan.Places[0]] is { IsBlank: false, Kind: not ValueKind.Error } && !problems.Exists(problem => problem.Problem.Blocks);
+    /// <summary>A row with an error does not go out, so it must not take the place of a good one with the same number.</summary>
+    private bool IsCompared(RulePlan plan)
+    {
+        if (!IsNumbered(plan))
+        {
+            return false;
+        }
 
-    private bool Stays(RulePlan plan, Occurrence keep) => keep == Occurrence.First ? memory.Seen(plan.Slot).Add(Number(plan)) : memory.LastRows(plan.Slot)[Number(plan)] == row;
+        if (IsWrong)
+        {
+            report?.CountIgnored(plan);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Two #N/A are not the same number.</summary>
+    private bool IsNumbered(RulePlan plan) => values[plan.Places[0]] is { IsBlank: false, Kind: not ValueKind.Error };
+
+    private bool IsWrong => problems.Exists(problem => problem.Problem.Blocks);
+
+    private bool Stays(RulePlan plan, Occurrence keep)
+    {
+        var number = Number(plan);
+        var rows = keep == Occurrence.First ? memory.FirstRows(plan.Slot) : memory.LastRows(plan.Slot);
+        if (!rows.TryGetValue(number, out var winner))
+        {
+            rows.Add(number, winner = row);
+        }
+
+        if (winner == row)
+        {
+            memory.Win(plan.Slot, number);
+        }
+        else if (report is not null)
+        {
+            memory.Beat(plan.Slot, number, winner, report);
+        }
+
+        return winner == row;
+    }
 
     private string Number(RulePlan plan) => values[plan.Places[0]].AsText().Trim();
 
@@ -187,7 +287,7 @@ internal sealed class RuleRun(
 
     private bool Hit(RulePlan plan, bool goesOn)
     {
-        report?.CountHit(row, plan.Stage, plan.Index);
+        report?.CountHit(row, plan);
         return goesOn;
     }
 

@@ -103,7 +103,12 @@ public sealed partial class EditModel
         var names = Stage == RuleStage.Rows ? Trial.Columns.Select(column => new Choice(column, PageTexts.ColumnOf(column))).ToList() : RowRuleLook.Fields(offer.Rule, Target?.Fields ?? []);
         names.AddRange(new[] { input.Of, input.Than }.Concat(input.From).Concat(input.To).OfType<string>().Where(name => name.Length > 0 && Stage == RuleStage.Rows && names.TrueForAll(one => !string.Equals(one.Value, name, StringComparison.OrdinalIgnoreCase)))
             .Distinct(StringComparer.OrdinalIgnoreCase).Select(name => new Choice(name, PageTexts.ColumnOf(name)))); // the list that it is tried with may not have the column
-        Row = new RowForm(Stage, offer, input, null, Trial.Tried, problem, Here, FormId) { Names = names, IsPart = true };
+        Row = new RowForm(Stage, offer, input, null, Trial.Tried, problem, Here, FormId)
+        {
+            Names = names,
+            Values = Trial.Chosen is { } list && RowRuleLook.NeedsValue(offer, input, Trial.Tried) ? await trials.ValuesAsync(Person, Stage, list, input.Of!, Ct) : [],
+            IsPart = true,
+        };
     }
 
     private RuleTarget? Target => Targets.FirstOrDefault(target => target.Id == TargetId);

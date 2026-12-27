@@ -127,11 +127,7 @@ public sealed partial class IndexModel
     private async Task<IActionResult> PutRuleAsync()
     {
         var placed = 0;
-        if (await TryAsync(() => bench.ChangeAsync(Person, Draft, Revision, (content, fields) =>
-            {
-                var typed = TypedRule().Read(RowStage, PageTexts.Language, id => fields.Find(id)?.Field.Type);
-                return At is null ? RuleEdit.Add(content, RowStage, typed, out placed) : RuleEdit.Change(content, RowStage, At, typed, out placed);
-            }, Ct), keepTyped: true))
+        if (await TryAsync(async () => placed = await bench.PutRuleAsync(Person, Draft, Revision, RowStage, At, fields => TypedRule().Read(RowStage, PageTexts.Language, id => fields.Find(id)?.Field.Type), Ct), keepTyped: true))
         {
             ModelState.Clear();
             (_put, Cursor) = (placed, $"rule-{placed}");
@@ -193,9 +189,9 @@ public sealed partial class IndexModel
     private async Task AskRuleAsync(RowOffer offer, RowRuleInput input, string? at, string? note = null)
     {
         var (tried, problem) = ((TriedRule?)null, (string?)null);
-        var names = RowStage == RuleStage.Rows ? View.Columns.Select(BenchText.Choice).ToList() : RowRuleLook.Fields(offer.Rule, View.Marks.Select(mark => mark.Row.Field));
+        var names = RowStage == RuleStage.Rows ? View.Columns.Select(BenchText.Choice).ToList() : RowRuleLook.Fields(offer.Rule, View.Marks.Select(mark => mark.Row.Field), id => ProfileEdit.IsFilled(ProfileEdit.Of(View.Content, id)));
         names.AddRange(new[] { input.Of, input.Than }.Concat(input.From).Concat(input.To).OfType<string>().Where(name => name.Length > 0 && names.TrueForAll(one => !string.Equals(one.Value, name, StringComparison.OrdinalIgnoreCase))).Distinct()
-            .Select(name => new Choice(name, RowStage == RuleStage.Rows ? T("Bench.ColumnGone", PageTexts.ColumnOf(name)) : T("Bench.FieldGone.Short", View.Input.GoneRuleFields.GetValueOrDefault(name, "")))));
+            .Select(name => new Choice(name, RowStage == RuleStage.Rows ? T("Bench.ColumnGone", PageTexts.ColumnOf(name)) : View.Input.Fields.FirstOrDefault(field => field.Id == name)?.Name ?? T("Bench.FieldGone.Short", View.Input.GoneRuleFields.GetValueOrDefault(name, "")))));
         if (at is not null && RuleAt(at) is null)
         {
             (at, note) = (null, T("Bench.RuleGone")); // somebody else has removed or changed it
@@ -207,7 +203,7 @@ public sealed partial class IndexModel
             var rule = input.Read(RowStage, PageTexts.Language, TypeOfRuled);
             tried = await bench.TryRuleAsync(Person, Draft, RowStage, (content, _) =>
             {
-                var changed = at is null ? RuleEdit.Add(content, RowStage, rule, out var place) : RuleEdit.Change(content, RowStage, at, rule, out place);
+                var changed = at is null ? RuleEdit.Add(content, RowStage, rule, out var place, View.Meant) : RuleEdit.Change(content, RowStage, at, rule, out place);
                 return (RuleEdit.Of(changed.Profile, RowStage)[place].Off ? RuleEdit.Switch(changed, RowStage, StepKeys.Of(RuleEdit.Of(changed.Profile, RowStage))[place]) : changed, place);
             }, Ct);
         }
@@ -219,6 +215,7 @@ public sealed partial class IndexModel
         RowDialog = new RowForm(RowStage, offer, input, at, tried, problem, Here, FormId)
         {
             Names = names,
+            Values = RowRuleLook.NeedsValue(offer, input, tried) ? await bench.ValuesAsync(Person, Draft, RowStage, at, input.Of!, Ct) : [],
             Rules = SavedRules(),
             Note = note,
         };

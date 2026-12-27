@@ -27,7 +27,7 @@ public sealed record Condition(string Of, Comparison Comparison, string Value = 
     internal bool AsksForValue => Comparison is not (Comparison.IsEmpty or Comparison.IsNotEmpty);
 
     /// <summary>A time is read then and compared with a day. "Contains" and "starts with" only look at its text.</summary>
-    internal bool AsksForDay => Comparison is Comparison.Is or Comparison.IsNot or Comparison.IsGreater or Comparison.IsLess && DateReader.Evidence(Value) != DateEvidence.None;
+    public bool AsksForDay => Comparison is Comparison.Is or Comparison.IsNot or Comparison.IsGreater or Comparison.IsLess && DateReader.Evidence(Value) != DateEvidence.None;
 
     /// <summary>
     /// Null when nobody can say: "auf Anfrage" is neither greater nor less than 100, 10 m may be the 10 that was typed or not, #N/A may be anything, and 1.450 is less than 5 or

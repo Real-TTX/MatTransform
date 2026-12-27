@@ -53,12 +53,21 @@ public static class RowCatalog
         return Find(rule.GetType().Name, stage, inFile: true) ?? throw new NotFoundException();
     }
 
-    /// <summary>Adds a rule. Cells are filled first, so that every other rule finds them filled; whatever else is new comes last.</summary>
-    public static IReadOnlyList<RowRule> Add(IReadOnlyList<RowRule> rules, RowRule rule, out int at)
+    /// <summary>
+    /// Adds a rule. Cells are filled first, so that every other rule finds them filled. Rows are left out before anybody looks for duplicates: otherwise the last one of an article could throw
+    /// out the others and then go itself. Whatever else is new comes last.
+    /// </summary>
+    /// <param name="meant">What a saved rule stands for; nothing when none can be there.</param>
+    public static IReadOnlyList<RowRule> Add(IReadOnlyList<RowRule> rules, RowRule rule, out int at, Func<RowRule, RowRule?>? meant = null)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        at = rule is FillFromAbove ? 0 : rules.Count;
         List<RowRule> after = [.. rules];
+        at = (meant?.Invoke(rule) ?? rule) switch
+        {
+            FillFromAbove => 0,
+            DropWhen or KeepWhen when after.FindIndex(one => (meant?.Invoke(one) ?? one) is DropRepeated) is var repeated and >= 0 => repeated,
+            _ => after.Count,
+        };
         after.Insert(at, rule);
         return after;
     }

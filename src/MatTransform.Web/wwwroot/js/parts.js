@@ -353,6 +353,16 @@
     }
   });
 
+  // a button that types for somebody: <button data-fill="Name" data-value="words">
+  document.body.addEventListener('click', function (e) {
+    var fill = e.target.closest('[data-fill]');
+    if (!fill) { return; }
+    var input = fill.form.elements[fill.dataset.fill];
+    input.value = fill.dataset.value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  });
+
   /** Does not wait any longer for the connection. False when nothing is waiting. */
   function hurry() {
     if (!again) { return false; }

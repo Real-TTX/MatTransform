@@ -6,6 +6,7 @@ using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Core.Targets;
 using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Settings;
@@ -18,6 +19,9 @@ namespace MatTransform.Infrastructure.Deliveries;
 /// <param name="Outputs">All outputs of the target, also those the profile does not make.</param>
 internal sealed record PreparedRun(RunInput Input, Target Target, IReadOnlyDictionary<string, RuleName> Rules, IReadOnlyList<TargetOutput> Outputs)
 {
+    /// <summary>What a rule for whole rows does, also a saved one that the profile does not use yet.</summary>
+    public RowRule? Meant(RowRule rule) => RuleName.Meant(Rules, rule);
+
     /// <summary>The same by their names, for a sentence.</summary>
     public IReadOnlyList<string> GoneNames(ProfileContent content) => [.. GoneOf(content).Select(gone => gone.Name.Length > 0 ? gone.Name : gone.Id)];
 
@@ -44,7 +48,8 @@ public sealed class RunInputs(AppDbContext db, FixedSettings settings)
         var target = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Key == content.Target, cancel) ?? throw new NotFoundException();
         var all = await db.Outputs.AsNoTracking().Where(x => x.TargetId == target.Id).OrderBy(x => x.Place).ThenBy(x => x.Id).ToListAsync(cancel);
         var outputs = all.Where(output => content.Outputs.Contains(output.Key)).ToList();
-        var names = await db.Rules.Select(x => new { x.Key, x.Name, x.Stage, x.TargetId }).ToDictionaryAsync(x => x.Key, x => new RuleName(x.Name, x.Stage, x.TargetId), cancel);
+        var whole = await db.Rules.AsNoTracking().Where(x => x.Stage == RuleStage.Rows || x.Stage == RuleStage.Result).Select(x => new { x.Key, x.Content }).ToDictionaryAsync(x => x.Key, x => x.Content.Row, cancel);
+        var names = await db.Rules.Select(x => new { x.Key, x.Name, x.Stage, x.TargetId }).ToDictionaryAsync(x => x.Key, x => new RuleName(x.Name, x.Stage, x.TargetId, whole.GetValueOrDefault(x.Key)), cancel);
         var used = ProfileCheck.RulesOf(content.Profile);
         var rules = used.Count == 0 ? [] : await db.Rules.AsNoTracking().Where(x => used.Contains(x.Key)).Select(x => new { x.Key, x.Content }).ToListAsync(cancel);
 

@@ -47,7 +47,7 @@ public sealed class RuleTallyTests
             Assert.Equal(Enumerable.Range(0, count).Select(rule => report.HitsOf(stage, rule)), Enumerable.Range(0, count).Select(rule => tally.Of(new RulePlace(stage, rule))?.Rows ?? 0));
         }
 
-        Assert.Equal([(0, 4, 0), (1, 1, 1), (2, 1, 0)], Of(tally, Stage.Rows));
+        Assert.Equal([(0, 4, 0), (1, 1, 1), (2, 1, 0), (3, 0, 0)], Of(tally, Stage.Rows)); // the last one has seen rows and left them alone
         Assert.Equal([(0, 1, 0), (1, 1, 1), (2, 1, 0), (3, 1, 1)], Of(tally, Stage.Result));
         Assert.Equal((1, 2, 3), (tally.DroppedBy(Stage.Rows), tally.DroppedBy(Stage.Result), tally.Dropped));
         Assert.Equal((new RulePlace(Stage.Rows, 1), new RulePlace(Stage.Result, 1), new RulePlace(Stage.Result, 3)), (tally.Left[3], tally.Left[2], tally.Left[7]));

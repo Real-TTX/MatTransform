@@ -42,7 +42,7 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
         foreach (var advice in found.Advice.Where(advice => advice.Solves))
         {
             var content = before.Content;
-            await app.ChangeAsync(person, draft, now => advice.Apply(now, field));
+            await app.ChangeAsync(person, draft, now => advice.Apply(now, field, rule => rule));
             var after = await app.CountedAsync(person, draft, place);
             Assert.DoesNotContain(after.Field!.Findings, one => one.Finding.Code == code);
             Assert.Equal((found.Finding.Blocks ? before.Count.Tally!.HeldBack - found.Finding.Rows : 0, advice.Rule is null ? 0 : found.Finding.Rows), (after.Count.Tally!.HeldBack, after.Count.Tally.Dropped));
@@ -59,7 +59,7 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
         var place = new BenchPlace(BenchStation.Fields, "price");
         var advice = (await FoundAsync())[0];
         Assert.Equal(new DropWhen(new Condition("price", Comparison.IsLess, "0,5")), advice.Rule);
-        await app.ChangeAsync(person, draft, content => advice.Apply(content, "price"));
+        await app.ChangeAsync(person, draft, content => advice.Apply(content, "price", rule => rule));
         var after = await app.CountedAsync(person, draft, place);
         Assert.Equal((2, 0, 1), (after.Count.Tally!.Good, after.Count.Tally.HeldBack, after.Count.Tally.Dropped));
         await app.ChangeAsync(person, draft, content => ProfileEdit.AddStep(content with { Profile = content.Profile with { RowRules = [] } }, "price", new Calculate(Calculation.DividedBy, 10), out _));
@@ -136,7 +136,7 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
         await app.ChangeAsync(person, draft, content => ProfileEdit.AddStep(content, "price", new ReadNumber(NumberStyle.German), out _));
         var found = Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"))).Field!.Findings, one => one.Finding.Blocks);
         Assert.Equal((ProblemCode.EnglishNumber, "ReadNumber"), (found.Finding.Code, found.Names()));
-        await app.ChangeAsync(person, draft, content => found.Advice[0].Apply(content, "price"));
+        await app.ChangeAsync(person, draft, content => found.Advice[0].Apply(content, "price", rule => rule));
         var after = await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"));
         Assert.Equal([new ReadNumber(NumberStyle.English)], ProfileEdit.StepsOf(after.Content, "price"));
         Assert.Equal((2, 0), (after.Count.Tally!.Good, after.Count.Tally.HeldBack));

@@ -2,10 +2,12 @@ using MatTransform.Core;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Bench;
 using MatTransform.Core.Common;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
+using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
 using MatTransform.Infrastructure.Data;
@@ -21,7 +23,19 @@ public sealed partial class WorkbenchService
     /// <summary>What a rule would do with rows of the file. A file that is counted quickly is asked as a whole, of any other the first rows.</summary>
     /// <param name="change">Puts the rule into the profile and says where it is.</param>
     /// <returns>Nothing while the file is not open.</returns>
-    public async Task<TriedRule?> TryRuleAsync(Person actor, long id, RuleStage stage, Func<ProfileContent, FieldList, (ProfileContent Content, int At)> change, CancellationToken cancel = default)
+    public Task<TriedRule?> TryRuleAsync(Person actor, long id, RuleStage stage, Func<ProfileContent, FieldList, (ProfileContent Content, int At)> change, CancellationToken cancel = default) =>
+        TryAsync(actor, id, stage, change, RuleTrials.Run, cancel);
+
+    /// <summary>What stands most often in a column or a field at the place of a rule, for a rule that still needs a value.</summary>
+    /// <param name="key">The key of the rule in its place; nothing for a new one.</param>
+    public async Task<IReadOnlyList<RuleValue>> ValuesAsync(Person actor, long id, RuleStage stage, string? key, string of, CancellationToken cancel = default)
+    {
+        var all = new DropWhen(new Condition(of, Comparison.IsNotEmpty));
+        return await TryAsync(actor, id, stage, (content, _) => (key is null ? RuleEdit.Add(content, stage, all, out var at) : RuleEdit.Change(content, stage, key, all, out at), at), RuleTrials.Values, cancel) ?? [];
+    }
+
+    private async Task<T?> TryAsync<T>(Person actor, long id, RuleStage stage, Func<ProfileContent, FieldList, (ProfileContent Content, int At)> change, Func<SourceTable, RunInput, RulePlace, IEnumerable<SourceRow>, T> look, CancellationToken cancel)
+        where T : class
     {
         Check(actor);
         var stored = await drafts.FindAsync(actor, id, cancel);
@@ -37,8 +51,27 @@ public sealed partial class WorkbenchService
         using (rented)
         {
             var file = rented.File;
-            return file.RowCount <= SoonCounted ? await file.ReadAsync(table => RuleTrials.Run(table, input, place, table.Rows()), cancel) : file.Look(table => RuleTrials.Run(table, input, place, file.Start));
+            return file.RowCount <= SoonCounted ? await file.ReadAsync(table => look(table, input, place, table.Rows()), cancel) : file.Look(table => look(table, input, place, file.Start));
         }
+    }
+
+    /// <summary>Adds a rule where it belongs, or puts it in the place of another one.</summary>
+    /// <param name="key">The key of the one that is changed; nothing for a new one.</param>
+    /// <param name="read">Makes the rule, with the fields of the target.</param>
+    /// <returns>The place it has got.</returns>
+    /// <exception cref="ConflictException">Somebody else has changed something in the meantime.</exception>
+    public async Task<int> PutRuleAsync(Person actor, long id, int revision, RuleStage stage, string? key, Func<FieldList, RowRule> read, CancellationToken cancel = default)
+    {
+        Check(actor);
+        ArgumentNullException.ThrowIfNull(read);
+        var at = 0;
+        await drafts.ChangeAsync(actor, id, revision, async draft =>
+        {
+            var run = (await drafts.LoadAsync(draft, cancel)).Run;
+            var rule = read(run.Target.Fields);
+            draft.Content = key is null ? RuleEdit.Add(draft.Content, stage, rule, out at, run.Meant) : RuleEdit.Change(draft.Content, stage, key, rule, out at);
+        }, cancel);
+        return at;
     }
 
     /// <summary>Keeps the steps of a field as a rule. In their place stands the one step that uses it.</summary>

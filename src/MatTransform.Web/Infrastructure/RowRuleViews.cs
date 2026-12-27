@@ -1,5 +1,6 @@
 using MatTransform.Core.Bench;
 using MatTransform.Core.Deliveries;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
@@ -27,6 +28,12 @@ public sealed record RowForm(RuleStage Stage, RowOffer Offer, RowRuleInput Input
     /// <summary>Why it was not stored.</summary>
     public string? Note { get; init; }
 
+    /// <summary>What stands most often where the rule looks, for a value that is still missing or finds nothing.</summary>
+    public IReadOnlyList<RuleValue> Values { get; init; } = [];
+
+    /// <summary>How the typed value was understood, when that is not obvious.</summary>
+    public string? ReadAs => Offer.Rule.Condition() is null ? null : ConditionValue.ReadAs(Input.Comparison, Input.Value, PageTexts.Language);
+
     /// <summary>It is one part of a page, so it does not take the cursor.</summary>
     public bool IsPart { get; init; }
 }
@@ -43,6 +50,8 @@ public sealed record LeftOut(int Rows, string Rule, string Place);
 /// <summary>The words and pictures for rules that work on whole rows.</summary>
 public static class RowRuleLook
 {
+    private const int LongestValue = 40;
+
     private static string Language => PageTexts.Language;
 
     public static RuleTerms Terms(RunInput input)
@@ -62,9 +71,24 @@ public static class RowRuleLook
         _ => "wrench",
     };
 
-    /// <summary>The fields that a rule for the result can speak of. Only numbers are higher or come in tiers.</summary>
-    public static List<Choice> Fields(RowRule rule, IEnumerable<TargetField> fields) =>
-        [.. fields.Where(field => rule is not (ReportHigher or SortTiers) || field.Type is FieldType.Number or FieldType.WholeNumber or FieldType.Money).Select(field => new Choice(field.Id, field.Name))];
+    /// <summary>The fields that a rule for the result can speak of. Only numbers come in tiers, and only prices that have a value from somewhere are higher than others.</summary>
+    /// <param name="isFilled">Whether a field gets a value; nothing when nobody knows that yet.</param>
+    public static List<Choice> Fields(RowRule rule, IEnumerable<TargetField> fields, Func<string, bool>? isFilled = null) =>
+        [.. fields.Where(field => rule switch
+        {
+            ReportHigher => field.Type == FieldType.Money && isFilled?.Invoke(field.Id) != false,
+            SortTiers => TypedValue.IsNumber(field.Type),
+            _ => true,
+        }).Select(field => new Choice(field.Id, field.Name))];
+
+    /// <summary>Somebody is looking for a value, and it is still missing or stands nowhere.</summary>
+    public static bool NeedsValue(RowOffer offer, RowRuleInput input, TriedRule? tried)
+    {
+        ArgumentNullException.ThrowIfNull(offer);
+        ArgumentNullException.ThrowIfNull(input);
+        return offer.Rule.Condition() is not null && !string.IsNullOrEmpty(input.Of) && input.Comparison is Comparison.Is or Comparison.IsNot or Comparison.Contains or Comparison.StartsWith
+            && tried is null or { Missing: null, Done: { Rows: 0 } or { TakesAll: true } };
+    }
 
     /// <summary>The rule in one sentence.</summary>
     public static string Sentence(RunInput input, RulePlace place)
@@ -103,14 +127,71 @@ public static class RowRuleLook
         return new LeftOut(rule.Dropped, Sentence(input, place), WorkPlace.Of(place));
     }
 
-    /// <summary>What a rule does to some rows, in one line.</summary>
-    /// <param name="hits">The rows that it leaves out, changes or reports.</param>
-    /// <param name="all">The rows that come to it.</param>
-    public static string Effect(RuleEffect effect, int hits, int all) => (effect, hits) switch
+    /// <summary>What a rule does to the rows that come to it, in one line.</summary>
+    public static string Effect(RowRule rule, RuleTally done)
     {
-        (RuleEffect.Keeps, 0) => PageTexts.Get("Effect.AllStay"),
-        (_, 0) => PageTexts.Get("Effect.Nothing"),
-        (RuleEffect.Keeps, _) => PageTexts.Get("Effect.Keeps", PageTexts.CountOf(all - hits, "Effect.Stay"), PageTexts.CountOf(hits, "Effect.Fall")),
-        _ => PageTexts.CountOf(hits, "Effect." + effect),
-    };
+        ArgumentNullException.ThrowIfNull(done);
+        return rule.Effect() switch
+        {
+            _ when done.TakesAll => PageTexts.Get("Effect.TakesAll"),
+            RuleEffect.Keeps when done.Rows == 0 => PageTexts.Get("Effect.AllStay"),
+            _ when done.Rows == 0 => PageTexts.Get("Effect.Nothing"),
+            RuleEffect.Keeps => PageTexts.Get("Effect.Keeps", PageTexts.CountOf(done.Reached - done.Rows, "Effect.Stay"), PageTexts.CountOf(done.Rows, "Effect.Fall")),
+            { } effect => PageTexts.CountOf(done.Rows, "Effect." + effect),
+        };
+    }
+
+    /// <summary>How the line of <see cref="Effect"/> looks.</summary>
+    public static string EffectStyle(RuleTally done)
+    {
+        ArgumentNullException.ThrowIfNull(done);
+        return done.TakesAll ? "is-all" : done.Rows == 0 ? "is-none" : "";
+    }
+
+    /// <summary>What somebody should know about it as well.</summary>
+    /// <param name="unsure">The rows whose value the rule cannot compare.</param>
+    public static IEnumerable<string> Remarks(RowRule rule, RuleTally done, int unsure)
+    {
+        ArgumentNullException.ThrowIfNull(done);
+        if (done.Ignored > 0)
+        {
+            yield return PageTexts.CountOf(done.Ignored, "Effect.Ignored");
+        }
+
+        if (unsure > 0)
+        {
+            yield return PageTexts.CountOf(unsure, rule.Condition() is { AsksForDay: true } ? "Effect.Unsure.Day" : "Effect.Unsure");
+        }
+
+        if (done.Lost > 0)
+        {
+            yield return PageTexts.CountOf(done.Lost, "Effect.Lost");
+        }
+    }
+
+    /// <summary>What was tried cannot do anything here, and why.</summary>
+    /// <param name="stage">Where the rule stands.</param>
+    public static string? Useless(TriedRule tried, RuleStage stage)
+    {
+        ArgumentNullException.ThrowIfNull(tried);
+        return tried switch
+        {
+            { Missing: { } column } when stage == RuleStage.Rows => PageTexts.Get("Trial.Missing", PageTexts.ColumnOf(column)),
+            { Missing: not null } => PageTexts.Get("Trial.Missing.Field"),
+            { Empty: { } empty } => PageTexts.Get("Trial.Empty", empty.Field?.Name ?? PageTexts.ColumnOf(empty.Name)),
+            _ => null,
+        };
+    }
+
+    /// <summary>A value of the file the way it has to be typed. Nothing when it would be read as another one then.</summary>
+    public static string? Typed(Value value)
+    {
+        var text = value.Kind == ValueKind.Number ? EngineText.Number(Language, value.Number)! : value.AsText().Trim();
+        return text.Length is 0 or > LongestValue || (value.Kind == ValueKind.Text && ConditionValue.ReadAs(Comparison.Is, text, Language) is not null) ? null : text;
+    }
+
+    /// <summary>The tiers of a row that have something in them: "100 · 10 · 50".</summary>
+    /// <param name="cells">The quantity and the price of each tier.</param>
+    public static string Tiers(IReadOnlyList<Value> cells) =>
+        string.Join(" · ", cells.Chunk(2).Where(tier => !Array.TrueForAll(tier, value => value.IsBlank || value is { Kind: ValueKind.Number, Number: 0 })).Select(tier => tier[0].IsBlank ? "–" : EngineText.Of(Language, tier[0])));
 }

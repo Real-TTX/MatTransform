@@ -35,15 +35,24 @@ public sealed record RuleRow(int Number, RulePlace? Left, IReadOnlyList<int> Rep
 public sealed record RuleCell(Value Value, bool IsNew = false, Problem? Problem = null);
 
 /// <summary>What a rule would do, while somebody is still filling in its form.</summary>
-/// <param name="Rows">The rows it was tried with.</param>
-/// <param name="AreAll">These are all rows of the file, and not only the first.</param>
-/// <param name="Hits">The rows that it leaves out, changes or reports.</param>
+/// <param name="Rule">What it does, also for a saved one.</param>
+/// <param name="AreAll">It was tried with all rows of the file, and not only with the first.</param>
 /// <param name="Unsure">The rows whose value it cannot compare.</param>
-/// <param name="Columns">What it looks at.</param>
+/// <param name="Columns">What it looks at. For duplicates also what else is different in the rows.</param>
 /// <param name="Lines">The first of the rows that it hits.</param>
-/// <param name="Ignored">The rows with an error, for a rule that passes them by.</param>
-public sealed record TriedRule(RuleEffect Effect, int Rows, bool AreAll, int Hits, int Unsure, IReadOnlyList<RuleColumn> Columns, IReadOnlyList<TriedRow> Lines, int Ignored = 0);
+public sealed record TriedRule(RowRule Rule, RuleTally Done, bool AreAll, int Unsure, IReadOnlyList<RuleColumn> Columns, IReadOnlyList<TriedRow> Lines)
+{
+    /// <summary>The column or the field that is not there. Then nothing was tried.</summary>
+    public string? Missing { get; init; }
+
+    /// <summary>A price that is compared with others, or one of these, has no value in any row.</summary>
+    public RuleColumn? Empty { get; init; }
+}
 
 /// <param name="Title">Which article it is.</param>
 /// <param name="After">What the rule makes of the cells; nothing when it changes none.</param>
-public sealed record TriedRow(int Number, Value Title, IReadOnlyList<Value> Before, IReadOnlyList<Value>? After);
+/// <param name="Instead">The row that stays in its place.</param>
+public sealed record TriedRow(int Number, Value Title, IReadOnlyList<Value> Before, IReadOnlyList<Value>? After, TriedRow? Instead = null);
+
+/// <summary>A value and in how many rows it stands, for somebody who says what a rule should look for.</summary>
+public sealed record RuleValue(Value Value, int Rows);

@@ -235,6 +235,7 @@
   "RowRule.ReportHigher.Line": { "de": "wenn {0} höher als {1} ist", "en": "when {0} is higher than {1}" },
   "RowRule.ReportHigher.Sentence": { "de": "{0} ist höher als {1}", "en": "{0} is higher than {1}" },
   "RowRule.Sentence": { "de": "{0}, {1}", "en": "{0}, {1}" },
+  "RowRule.Sentence.When": { "de": "{0}, {1}", "en": "{0} {1}" },
   "RowRule.Gone": { "de": "Regel fehlt", "en": "Missing rule" },
   "RowRule.Or": { "de": "{0} oder {1}", "en": "{0} or {1}" },
   "RowRule.OrMore": { "de": "{0} oder {1} weitere", "en": "{0} or {1} more" },

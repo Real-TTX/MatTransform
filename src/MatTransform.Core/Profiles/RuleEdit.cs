@@ -20,10 +20,11 @@ public static class RuleEdit
     }
 
     /// <param name="at">The place it got.</param>
-    public static ProfileContent Add(ProfileContent content, RuleStage stage, RowRule rule, out int at)
+    /// <param name="meant">What a saved rule stands for; nothing when none can be there.</param>
+    public static ProfileContent Add(ProfileContent content, RuleStage stage, RowRule rule, out int at, Func<RowRule, RowRule?>? meant = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        return With(content, stage, RowCatalog.Add(Of(content.Profile, stage), rule, out at));
+        return With(content, stage, RowCatalog.Add(Of(content.Profile, stage), rule, out at, meant));
     }
 
     /// <exception cref="ConflictException">There is no such rule any more.</exception>

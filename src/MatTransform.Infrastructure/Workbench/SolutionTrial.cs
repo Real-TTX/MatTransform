@@ -58,7 +58,7 @@ internal sealed class SolutionTrial
     }
 
     /// <summary>What the file is calculated with when this was done.</summary>
-    public static RunInput With(RunInput input, ProfileContent content, Advice advice, string field) => input with { Profile = advice.Apply(content with { Profile = input.Profile }, field).Profile };
+    public static RunInput With(RunInput input, ProfileContent content, Advice advice, string field) => input with { Profile = advice.Apply(content with { Profile = input.Profile }, field, input.Meant).Profile };
 
     /// <summary>The own step of the field in which the finding comes up; nothing when the value itself or the target causes it.</summary>
     public Step? Cause() => _source.Look(table =>

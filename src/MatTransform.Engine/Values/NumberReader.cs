@@ -83,7 +83,7 @@ public static partial class NumberReader
     }
 
     /// <summary>The number in "2,49 €", "EUR 12.50" or "310 g". A text with anything else around the number, like F-4410 or 160 x 80, comes back as it is.</summary>
-    internal static string WithoutUnit(string text) => NumberInText.Find(text) is { Alone: true, Unclear: false } found ? found.Number : text;
+    public static string WithoutUnit(string text) => NumberInText.Find(text) is { Alone: true, Unclear: false } found ? found.Number : text;
 
     private static bool TryRead(string text, NumberStyle style, out decimal number, out bool tooBig)
     {

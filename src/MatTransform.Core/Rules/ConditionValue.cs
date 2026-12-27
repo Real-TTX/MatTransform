@@ -14,20 +14,27 @@ public static class ConditionValue
     public static Condition Store(Condition condition, FieldType? type, string language)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        var isOrder = condition.Comparison is Comparison.IsGreater or Comparison.IsLess;
-        return !isOrder && (type is null || condition.Comparison is not (Comparison.Is or Comparison.IsNot)) ? condition
-            : type is FieldType.Date or FieldType.DateTime || (isOrder && TypedValue.IsDate(condition.Value, language)) ? condition with { Value = TypedValue.Date(condition.Value, language) }
-            : isOrder || TypedValue.IsNumber(type!.Value) ? condition with { Value = TypedValue.Number(condition.Value, language) }
-            : condition;
+        return !IsRead(condition.Comparison) ? condition : condition with
+        {
+            Value = IsNumber(condition, type) && !TypedValue.IsDate(condition.Value, language) ? TypedValue.Number(condition.Value, language) : TypedValue.Compared(condition.Value, language),
+        };
     }
+
+    /// <summary>What was typed, in words that cannot be taken for another number or another day. Nothing when nobody would.</summary>
+    public static string? ReadAs(Comparison comparison, string? value, string language) => IsRead(comparison) && value is not null ? TypedValue.ReadAs(value, language) : null;
+
+    private static bool IsNumber(Condition condition, FieldType? type) => condition.Comparison is Comparison.IsGreater or Comparison.IsLess || (type is { } known && TypedValue.IsNumber(known));
+
+    /// <summary>The value may be a number or a day. What is only looked for in a text stays a text.</summary>
+    private static bool IsRead(Comparison comparison) => comparison is Comparison.Is or Comparison.IsNot or Comparison.IsGreater or Comparison.IsLess;
 
     /// <summary>As the person reads it.</summary>
     /// <inheritdoc cref="Store" path="/param"/>
     public static string Show(Condition condition, FieldType? type, string language)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        return condition.Comparison is Comparison.IsGreater or Comparison.IsLess || (type is { } known && TypedValue.IsNumber(known) && condition.Comparison is Comparison.Is or Comparison.IsNot)
-            ? TypedValue.ShowNumber(condition.Value, language)
-            : condition.Value;
+        return !IsRead(condition.Comparison) ? condition.Value
+            : IsNumber(condition, type) ? TypedValue.ShowNumber(condition.Value, language)
+            : TypedValue.ShowPlain(condition.Value, language);
     }
 }

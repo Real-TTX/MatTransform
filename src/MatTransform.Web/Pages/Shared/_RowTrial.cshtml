@@ -1,38 +1,63 @@
 @using MatTransform.Core.Bench
 @using MatTransform.Core.Rules
+@using MatTransform.Engine.Rules
 @using MatTransform.Engine.Values
-@model TriedRule
+@model RowForm
 @* What a rule would do with the rows of a list, and the first rows it hits. *@
 @{
-  var (tried, language) = (Model, PageTexts.Language);
-  var isLeft = tried.Effect is RuleEffect.Drops or RuleEffect.Keeps;
+  var tried = Model.Tried!;
+  if (RowRuleLook.Useless(tried, Model.Stage) is { } useless)
+  {
+    <p class="tf-bad">@useless</p>
+    return;
+  }
+
+  var done = tried.Done;
+  var isLeft = tried.Rule.Effect() is RuleEffect.Drops or RuleEffect.Keeps;
+  var areTiers = tried.Rule is SortTiers;
+  string NameOf(RuleColumn column) => column.Field?.Name ?? T.Column(column.Name);
 }
 <h3 class="mat-label">@T["Preview.Title"]</h3>
-<p class="tf-effect tf-effect--big @(tried.Hits == 0 ? "is-none" : "")"><strong>@RowRuleLook.Effect(tried.Effect, tried.Hits, tried.Rows)</strong> <span class="mat-muted">@(tried.AreAll ? T.Count(tried.Rows, "Effect.Tried") : T["Effect.OfFirst", UiHtml.Number(tried.Rows)])</span></p>
-@if (tried.Ignored > 0)
+<p class="tf-effect tf-effect--big @RowRuleLook.EffectStyle(done)"><strong>@RowRuleLook.Effect(tried.Rule, done)</strong> <span class="mat-muted">@(tried.AreAll ? T.Count(done.Reached, "Effect.Tried") : T["Effect.OfFirst", UiHtml.Number(done.Reached)])</span></p>
+@foreach (var remark in RowRuleLook.Remarks(tried.Rule, done, tried.Unsure))
 {
-  <p class="tf-warn">@T.Count(tried.Ignored, "Effect.Ignored")</p>
-}
-@if (tried.Unsure > 0)
-{
-  <p class="tf-warn">@T.Count(tried.Unsure, "Effect.Unsure")</p>
+  <p class="tf-warn">@remark</p>
 }
 @if (tried.Lines.Count > 0)
 {
   <div class="tf-rowproof" tabindex="0" role="region" aria-label="@T["Preview.Title"]">
     <table class="tf-probe">
-      <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th><th scope="col">@T["RowRules.Article"]</th>@foreach (var column in tried.Columns) { <th scope="col">@(column.Field?.Name ?? T.Column(column.Name))</th> }</tr></thead>
+      <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th><th scope="col">@T["RowRules.Article"]</th>@if (areTiers) { <th scope="col">@T["RowRules.Quantities"]</th> } else { @foreach (var column in tried.Columns) { <th scope="col">@NameOf(column)</th> } }</tr></thead>
       <tbody>
         @foreach (var line in tried.Lines)
         {
           <tr class="@(isLeft ? "is-left" : "")">
             <td data-label="@T["Bench.Row"]" class="tf-right">@line.Number</td>
             <td data-label="@T["RowRules.Article"]">@StepLook.Of(new Outcome(line.Title))</td>
-            @foreach (var (at, before) in line.Before.Index())
+            @if (areTiers)
             {
-              <td data-label="@(tried.Columns[at].Field?.Name ?? T.Column(tried.Columns[at].Name))">@if (line.After is { } after && after[at] != before) { @StepLook.Of(new Outcome(before), type: tried.Columns[at].Field?.Type)<text> → </text><strong>@StepLook.Of(new Outcome(after[at]), type: tried.Columns[at].Field?.Type)</strong> } else { @StepLook.Of(new Outcome(before), type: tried.Columns[at].Field?.Type) }</td>
+              <td data-label="@T["RowRules.Quantities"]" class="tf-tiers"><span>@RowRuleLook.Tiers(line.Before)</span><span class="mat-sr-only"> → </span><strong>@RowRuleLook.Tiers(line.After!)</strong></td>
+            }
+            else
+            {
+              @foreach (var (at, before) in line.Before.Index())
+              {
+                var (name, type) = (NameOf(tried.Columns[at]), tried.Columns[at].Field?.Type);
+                <td data-label="@name">@if (line.After is { } after && after[at] != before) { @StepLook.Of(new Outcome(before), type: type)<text> → </text><strong>@StepLook.Of(new Outcome(after[at]), type: type)</strong> } else { @StepLook.Of(new Outcome(before), type: type) }</td>
+              }
             }
           </tr>
+          @if (line.Instead is { } stays)
+          {
+            <tr class="is-instead">
+              <td data-label="@T["Bench.Row"]" class="tf-right">@stays.Number</td>
+              <td data-label="@T["RowRules.Article"]">@StepLook.Of(new Outcome(stays.Title)) <small class="tf-good">@T["Trial.Stays", stays.Number]</small></td>
+              @foreach (var (at, value) in stays.Before.Index())
+              {
+                <td data-label="@NameOf(tried.Columns[at])">@StepLook.Of(new Outcome(value), type: tried.Columns[at].Field?.Type)</td>
+              }
+            </tr>
+          }
         }
       </tbody>
     </table>

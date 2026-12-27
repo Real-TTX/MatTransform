@@ -20,6 +20,7 @@
       <mat-field name="Of" kind="@kind" label="@one" value="@input.Of" options="@names" required msg-required="@missing" autofocus="@(!Model.IsPart)" />
       <mat-field name="Comparison" kind="select" label="@T["RowRules.Condition"]" value="@input.Comparison" options="@Choices.Of<Comparison>()" />
       <mat-field name="Value" label="@T["Steps.Value"]" value="@input.Value" required msg-required="@T["Rule.ValueMissing"]" maxlength="@Limits.Text" autocomplete="off" full show-if="Comparison" show-value="@string.Join(',', Enum.GetValues<Comparison>().Where(comparison => comparison is not (Comparison.IsEmpty or Comparison.IsNotEmpty)))" />
+      <partial name="_RowValues" model="Model" />
       break;
     case DropRepeated:
       <mat-field name="Of" kind="@kind" label="@one" value="@input.Of" options="@names" required msg-required="@missing" autofocus="@(!Model.IsPart)" />

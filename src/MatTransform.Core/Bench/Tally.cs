@@ -11,7 +11,7 @@ public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadO
     /// <summary>The first articles without an error.</summary>
     public IReadOnlyList<ResultRow> First { get; init; } = [];
 
-    /// <summary>What each rule for rows has done. A rule without a hit is not among them.</summary>
+    /// <summary>What each rule for rows has done. A rule to which no row came is not among them.</summary>
     public IReadOnlyList<RuleTally> Rules { get; init; } = [];
 
     /// <summary>Rows that a rule has left out, with the rule: all of the first look, and the first ones of every rule.</summary>
@@ -33,7 +33,14 @@ public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadO
 /// <param name="Rows">The rows it has left out, changed or reported.</param>
 /// <param name="Dropped">Those that it has left out.</param>
 /// <param name="FirstRows">The numbers of the first of them.</param>
-public sealed record RuleTally(Stage Stage, int Rule, int Rows, int Dropped, IReadOnlyList<int> FirstRows);
+/// <param name="Reached">The rows that came to it.</param>
+/// <param name="Ignored">The rows with an error that a rule against duplicates has not compared.</param>
+/// <param name="Lost">The articles that are gone altogether, see <see cref="RuleCount.Lost"/>.</param>
+public sealed record RuleTally(Stage Stage, int Rule, int Rows, int Dropped, IReadOnlyList<int> FirstRows, int Reached = 0, int Ignored = 0, int Lost = 0)
+{
+    /// <summary>No row is left behind it.</summary>
+    public bool TakesAll => Dropped > 0 && Dropped == Reached;
+}
 
 /// <summary>One cause with the values it comes from.</summary>
 /// <param name="Limit">The limit that was broken.</param>
