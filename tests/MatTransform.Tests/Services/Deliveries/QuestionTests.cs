@@ -3,6 +3,7 @@ using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
+using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Tests.Support;
 using Microsoft.EntityFrameworkCore;
@@ -52,6 +53,35 @@ public sealed class QuestionTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal((DeliveryState.Done, 1), ((await app.DeliveryAsync(second.Id)).State, await known.VersionAsync()));
         Assert.DoesNotContain("price net", (await app.WithDbAsync(db => db.Targets.SingleAsync(x => x.Key == known.Target))).Words.Rows.Select(row => row.Word?.Word));
         Assert.Equal(DeliveryState.Question, (await known.SendAsync(Renamed(known))).State);
+    }
+
+    /// <summary>The answer is right and nothing else is odd, but the files of the last time are there.</summary>
+    [DbFact]
+    public async Task An_answer_does_not_replace_what_has_gone_out()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync();
+        await known.AnswerAsync((await known.SendAsync(Renamed(known))).Id, Always);
+        await app.WorkAsync("files");
+        await app.OrdersAsync(orders => orders.CalculateAgainAsync(known.Person, second.Id, second.RunId!.Value));
+        await app.WorkAsync("files");
+        Assert.Equal(DeliveryState.Question, (await app.DeliveryAsync(second.Id)).State); // now it is the old name that is missing
+        await known.AnswerAsync(second.Id, new TypedAnswer("price net", AnswerKind.Once, "price"));
+        await app.WorkAsync("files");
+        var after = await app.DeliveryAsync(second.Id);
+        Assert.Equal((DeliveryState.Check, second.WrittenRunId), (after.State, after.WrittenRunId));
+        Assert.Equal(CheckCode.Recalculated, Assert.Single((await known.RunAsync(second.Id)).Reasons).Code);
+    }
+
+    [DbFact]
+    public async Task An_answer_for_an_older_version_of_the_profile_does_not_count()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await known.ChangeAsync(content => ProfileEdit.AddStep(content, "name", new TidySpaces(), out _));
+        Assert.Equal((DeliveryState.Question, 2), ((await app.DeliveryAsync(second.Id)).State, (await AskedAsync(known, second.Id))!.Version));
+        await Assert.ThrowsAsync<ConflictException>(() => app.WithAsync(sp => ((QuestionService)sp.GetService(typeof(QuestionService))!).AnswerAsync(known.Person, second.Id, 1, [Once])));
+        Assert.Equal(DeliveryState.Question, (await app.DeliveryAsync(second.Id)).State);
     }
 
     /// <summary>The answer was the right one for the wrong column: the numbers of the articles stand where the prices were.</summary>

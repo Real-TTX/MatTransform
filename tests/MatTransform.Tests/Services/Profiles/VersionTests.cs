@@ -101,6 +101,17 @@ public sealed class VersionTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [DbFact]
+    public async Task Whoever_has_lost_the_right_changes_no_profile_any_more()
+    {
+        var known = await Known.BeginAsync(app);
+        var seen = (await known.ProfilesAsync(service => service.GetAsync(known.Person, known.Profile))).Seen;
+        await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == known.Person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Role, AppRole.Checker)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => known.ProfilesAsync(service => service.CopyAsync(known.Person, known.Profile)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => app.WithAsync(sp => sp.GetRequiredService<ProfileService>().SaveDetailsAsync(known.Person, known.Profile, "Pellin " + known.Tag, null, seen)));
+        Assert.Equal((known.Name, 0), await app.WithDbAsync(async db => ((await db.Profiles.SingleAsync(x => x.Id == known.Profile)).Name, await db.Profiles.CountAsync(x => x.Name.StartsWith(known.Name + " (")))));
+    }
+
+    [DbFact]
     public async Task Deleting_a_profile_puts_its_open_lists_back_and_keeps_what_has_gone_out()
     {
         var known = await Known.BeginAsync(app);

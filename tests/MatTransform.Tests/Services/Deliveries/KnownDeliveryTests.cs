@@ -132,6 +132,22 @@ public sealed class KnownDeliveryTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(DeliveryState.Done, (await known.SendAsync(Known.List(known.Tag))).State);
     }
 
+    /// <summary>Nothing speaks against the new result. The files that are there may be in the shop already, so a person says when they are replaced.</summary>
+    [DbFact]
+    public async Task What_has_gone_out_is_never_replaced_by_itself()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync();
+        await known.ChangeAsync(content => ProfileEdit.AddStep(content, "name", new TidySpaces(), out _));
+        await known.PutOutAsync((await known.SendAsync()).Id); // the last list knows the change already
+        await app.OrdersAsync(orders => orders.CalculateAgainAsync(known.Person, second.Id, second.RunId!.Value));
+        await app.WorkAsync("files");
+        var after = await app.DeliveryAsync(second.Id);
+        Assert.Equal((DeliveryState.Check, second.WrittenRunId), (after.State, after.WrittenRunId));
+        Assert.Equal((CheckCode.NewVersion, 2), (Assert.Single((await known.RunAsync(second.Id)).Reasons).Code, (await known.RunAsync(second.Id)).VersionNumber));
+        Assert.Equal(DeliveryState.Done, (await known.SendAsync()).State); // a new list of the same kind goes
+    }
+
     /// <summary>A change of the target changes the file for the shop, and nobody has saved a version.</summary>
     [DbFact]
     public async Task The_first_list_after_a_change_of_the_target_waits_too()

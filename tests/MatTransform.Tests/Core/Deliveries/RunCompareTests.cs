@@ -103,6 +103,8 @@ public sealed class RunCompareTests
         var before = Rows(100, pack: i => i <= 2 ? "zwei" : "10");
         Assert.Equal("20 Zeilen bleiben draußen. Letztes Mal waren es 2.", Text(CheckCode.MoreHeldBack, Compare(before, Rows(100, pack: i => i <= 20 ? "zwei" : "10"))));
         Assert.Empty(Compare(before, Rows(100, pack: i => i <= 4 ? "zwei" : "10")));
+        Assert.Equal("11 Zeilen bleiben draußen. Letztes Mal waren es 2.", Only(CheckCode.MoreHeldBack, Compare(before, Rows(100, pack: i => i <= 11 ? "zwei" : "10")))); // few, and yet a large part of the list
+        Assert.Contains(Compare(Rows(1000, pack: i => i <= 2 ? "zwei" : "10"), Rows(1000, pack: i => i <= 20 ? "zwei" : "10")), reason => reason.Code == CheckCode.MoreHeldBack); // a small part, and yet many more
         Assert.Equal("VPE: „zwei“ ist keine Zahl, 20 Zeilen. Letztes Mal waren es 2.", Text(CheckCode.MoreFound, Compare(before, Rows(100, pack: i => i <= 20 ? "zwei" : "10"))));
     }
 
