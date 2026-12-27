@@ -1,6 +1,6 @@
 // The workbench: a new price list goes from the upload to 22 filled fields without an error, once with the mouse, once with the keyboard alone, and on a phone. Nothing gets lost on the way.
 'use strict';
-const { HOME, SCREENS, LOCALES, check, open, at, press, text, focused, shoot, pick, speak, tour, answered, move, add, lookAt } = require('./hands.js');
+const { HOME, SCREENS, LOCALES, check, open, at, press, text, focused, confirm, shoot, pick, speak, tour, answered, move, add, lookAt } = require('./hands.js');
 
 const { lost } = require('./lost.js');
 
@@ -36,6 +36,14 @@ const closed = page => page.waitForFunction(() => !document.querySelector('#step
 async function bring(page, file) {
   await page.goto(HOME + '/import');
   await Promise.all([page.waitForURL(/\/import\/\d+$/), page.setInputFiles(FIELD, file)]);
+}
+
+/** Sends a list of a supplier who is known, and waits until MatTransform has done with it what it does by itself. */
+async function send(page, file) {
+  await page.goto(HOME + '/import');
+  await Promise.all([page.waitForURL(/\/deliveries\/\d+/), page.setInputFiles(FIELD, file)]);
+  await page.waitForFunction(() => document.querySelector('main .tf-title') && !document.querySelector('main .tf-title .mat-pill--info'));
+  return at(page);
 }
 
 async function begin(page) {
@@ -256,6 +264,14 @@ async function phone(browser, state, address) {
   await context.close();
 }
 
+/** Deletes a profile that has put something out. Otherwise the next lists with the same columns are taken for lists of that supplier. */
+async function forget(page, supplier) {
+  await page.goto(HOME + '/profiles');
+  await press(page, `tr:has-text("${supplier}") a`);
+  await confirm(page, '#delete', `„${supplier}“ löschen?`);
+  check(at(page) === '/profiles' && await page.locator('tr', { hasText: supplier }).count() === 0, 'a profile can be deleted');
+}
+
 async function workbench(browser, page) {
   const choose = await begin(page);
   await mouse(page);
@@ -274,6 +290,7 @@ async function workbench(browser, page) {
   await keyboard(page);
   const state = await page.context().storageState();
   await phone(browser, state, first);
+  await forget(page, 'Lindvogel Nachtrag');
   await bring(page, list('pellin_neu.csv', 25));
   const next = at(page);
   await bring(page, list('tannhof_neu.csv', 25));
@@ -286,4 +303,4 @@ async function workbench(browser, page) {
   await speak(page, 'de');
 }
 
-module.exports = { workbench, begin, keyboard, list, bring, calm, go, closed };
+module.exports = { workbench, begin, keyboard, list, bring, send, calm, go, closed, forget };

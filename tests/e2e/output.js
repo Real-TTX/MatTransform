@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { HOME, check, SCREENS, LOCALES, open, at, press, fill, text, told, confirm, shoot, speak, tour, answered, add, lookAt } = require('./hands.js');
-const { list, bring, calm, go, closed } = require('./workbench.js');
+const { list, bring, send, calm, go, closed } = require('./workbench.js');
 
 const DELIVERY = /\/deliveries\/\d+$/;
 
@@ -71,13 +71,16 @@ function next() {
   return { name, mimeType, buffer: Buffer.from(buffer.toString().replace('Leuchte 3;', '=1+1;').replace('Lampe Nummer 3;', '-Lampe;').replace(';158,50 €;', ';nach Vereinbarung;')) };
 }
 
-/** The next list of the supplier: its profile is found, and what has an error stays out and is told. */
+/** The same with half of the articles. */
+function half() {
+  const { name, mimeType, buffer } = next();
+  return { name: name.replace('2028', '2028_Auszug'), mimeType, buffer: Buffer.from(buffer.toString().split('\r\n').slice(0, 28).join('\r\n')) };
+}
+
+/** The next list of the supplier: its profile is found, and it waits because of an error that the last list did not have. The row with the error stays out. */
 async function second(page) {
-  await bring(page, next());
-  const choose = at(page);
-  check((await text(page)).includes('21 von 21 Spalten passen.') && await page.locator('.mat-picker__trigger').first().innerText().then(words => words.includes('Falkner')), 'the profile whose columns fit is chosen already');
-  await press(page, '[action$="handler=Profile"] button[type=submit]');
-  await done(page);
+  await send(page, next());
+  check((await page.locator('#reasons').innerText()).includes('Preis netto') && (await page.locator('.mat-timeline').innerText()).includes('Als Falkner erkannt'), 'the next list is calculated with the profile of its supplier, and waits because it has an error that is new');
   check((await text(page)).includes('Zu prüfen') && /Preis netto: einmal keine Zahl, z. B. „nach Vereinbarung“\s+Die Zeile bleibt draußen\./.test(await hints(page)), 'the page says which row stays out and why');
   const delivery = at(page);
   await press(page, '#rows');
@@ -97,7 +100,7 @@ async function second(page) {
   const back = await fetchFile(page, 'Zeilen mit Fehler.csv');
   check(/^Falkner \d{4}-\d\d-\d\d Zeilen mit Fehler\.csv$/.test(back.name), 'the file with the rows that stay out is called after the supplier and the day');
   check(back.text.startsWith('\uFEFFZeile;Grund;Artikel-Nr.') && back.text.split('\r\n').length === 3 && /\r\n9;Preis netto: „nach Vereinbarung“ ist keine Zahl;LV-1005;/.test(back.text), 'the row that stays out has a file of its own, with the reason and what the list said');
-  return { choose, delivery };
+  return delivery;
 }
 
 /** One of the files is made once more. The others stay as they are. */
@@ -163,6 +166,7 @@ async function together(browser, page, bench, delivery) {
 /** The wrong supplier was chosen, and that can be taken back as long as nothing has gone out. */
 async function wrong(page, choose) {
   await page.goto(HOME + choose);
+  check((await text(page)).includes('21 von 21 Spalten passen.') && await page.locator('.mat-picker__trigger').first().innerText().then(words => words.includes('Falkner')), 'the profile whose columns fit is chosen already');
   await press(page, '[action$="handler=Profile"] button[type=submit]');
   await done(page);
   await press(page, '#release');
@@ -192,23 +196,23 @@ async function sheets(browser, page) {
 /** A list without a column that the profile needs. */
 async function without(browser, page, other) {
   const { name, mimeType, buffer } = next();
-  await bring(page, { name: name.replace('2028', '2029'), mimeType, buffer: Buffer.from(buffer.toString().replace('Händlerpreis', 'EK')) });
-  await press(page, '[action$="handler=Profile"] button[type=submit]');
-  await done(page);
-  check((await page.locator('.mat-alert--danger').innerText()).includes('Händlerpreis') && await page.locator('.tf-put button[type=submit]').count() === 0, 'when a column is missing nothing can go out, and the page says which one');
+  await send(page, { name: name.replace('2028', '2029'), mimeType, buffer: Buffer.from(buffer.toString().replace('Händlerpreis', 'EK')) });
+  check((await page.locator('.tf-next-step').innerText()).includes('Händlerpreis') && await page.locator('.tf-put button[type=submit]').count() === 0, 'when a column is missing nothing can go out, and the page says which one');
   check(!(await text(page)).includes('ohne Preis netto'), 'and does not say once more for each article what that means');
   const delivery = at(page);
-  await tour(browser, [['delivery-blocked', delivery], ['home-waiting', '/'], ['deliveries-waiting', '/deliveries']], await page.context().storageState());
+  await tour(browser, [['delivery-column-gone', delivery], ['home-waiting', '/'], ['deliveries-waiting', '/deliveries']], await page.context().storageState());
   await speak(page, 'de');
   await page.goto(HOME + delivery);
-  await press(page, '.mat-alert--danger button');
+  await press(page, '[formaction$="handler=Open"]');
   await calm(page);
-  check(/\/fields\/price_net$/.test(at(page)) && await page.locator('.tf-free button[value="EK"]').count() === 1, 'its button leads to the field without a column, and the free ones are there to choose from');
+  await go(page, '#field-price_net');
+  check(await page.locator('.tf-free button[value="EK"]').count() === 1, 'in the workbench the free columns are there to choose from');
   await tour(browser, [['workbench-column-gone', at(page)], ['output-column-gone', at(page).replace('fields/price_net', 'output')]], await page.context().storageState());
   await speak(page, 'de');
   await page.goto(HOME + delivery);
-  await press(page, '.mat-alert--danger button');
+  await press(page, '[formaction$="handler=Open"]');
   await calm(page);
+  await go(page, '#field-price_net');
   await go(page, '.tf-free button[value="EK"]');
 
   await page.goto(HOME + other);
@@ -222,11 +226,13 @@ async function without(browser, page, other) {
 
 async function output(browser, page) {
   const old = await first(page);
-  const { choose, delivery } = await second(page);
+  const delivery = await second(page);
   await anew(page);
   const again = await change(browser, page, delivery);
-  await bring(page, next());
+  const few = await send(page, half());
+  await press(page, '#release');
   const open = at(page);
+  check(open === few.replace('deliveries', 'import'), 'a list that was recognised wrongly can get another profile');
   await tour(browser, [['output-changed', `${again}/output`], ['workbench-savebar', `${again}/fields/name`], ['delivery-done', old], ['delivery-done-hints', delivery], ['result', `${delivery}/result`], ['rows', `${delivery}/rows`], ['choose-known', open]],
     await page.context().storageState());
   await speak(page, 'de');

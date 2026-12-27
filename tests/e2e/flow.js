@@ -1,5 +1,5 @@
 // Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, brings price lists, teaches one of them its fields, exports files and
-// downloads them, builds a file and a rule, leaves rows out, connects the mail, invites others, sends what cannot be taken. On the way it opens every page in German and English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
+// downloads them, lets the next lists of a supplier go out by themselves, answers for a column with a new name, compares and restores versions, builds a file and a rule, leaves rows out, connects the mail, invites others, sends what cannot be taken. On the way it opens every page in German and English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
 //
 //   MATTRANSFORM_URL     the running app, with an EMPTY database (default http://localhost:7130)
 //   PLAYWRIGHT_CORE      folder of the package playwright-core (default: the one node finds)
@@ -10,6 +10,7 @@ const fs = require('fs');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const { inspect } = require('./look.js');
 const { deliveries } = require('./deliveries.js');
+const { known } = require('./known.js');
 const { output } = require('./output.js');
 const { people } = require('./people.js');
 const { rules } = require('./rules.js');
@@ -66,6 +67,7 @@ async function walk(browser) {
   await deliveries(browser, page);
   await workbench(browser, page);
   await output(browser, page);
+  await known(browser, page);
   await rules(browser, page);
   await targets(browser, page);
   await everybodyElse(browser, page);

@@ -1,7 +1,7 @@
 // Rules for whole rows, on a list and on its result: added from the catalogue, seen before they are there, moved, switched off, kept for other profiles. What the workbench counts is what the files hold.
 'use strict';
 const { HOME, SCREENS, LOCALES, check, open, at, press, text, told, focused, pick, tour, answered, leave, move, lookAt, speak } = require('./hands.js');
-const { bring, calm, go, closed } = require('./workbench.js');
+const { bring, send, calm, go, closed } = require('./workbench.js');
 
 const chain = page => page.locator('.tf-chain').innerText();
 const station = (page, at) => page.locator('.tf-station').nth(at).innerText();
@@ -157,24 +157,17 @@ async function solve(page) {
 
 /** The same supplier sends lists that do not fit: the page names what it is, and one click leads there. */
 async function mend(page) {
-  const send = async file => {
-    await bring(page, file);
-    await press(page, '[action$="handler=Profile"] button[type=submit]');
-    await page.waitForFunction(() => /Zu prüfen|kann nicht/.test(document.querySelector('main').innerText));
-    return at(page);
-  };
-  const wrong = await send(catalogue('tannhof_februar.csv', { asked: 'Preis folgt' }));
+  const wrong = await send(page, catalogue('tannhof_februar.csv', { asked: 'Preis folgt' }));
   check(/43 Zeilen: 5 durch Regeln weggelassen, 1 mit Fehler/.test(await text(page)) && /einmal keine Zahl, z. B. „Preis folgt“/.test(await text(page)), 'in the next list one row stays out because of its price, and five because of the rules');
   await page.click('main a[href$="/rows"]');
   await page.click('main a[href$="?left=true"]');
   await page.waitForURL(/left=true$/);
   check(await page.locator('main tbody tr').count() === 5 && /Zeile weglassen, wenn Status „Ausgelaufen“ ist/.test(await text(page)), 'the rows that the rules leave out can be looked at beside it, each with its rule');
 
-  const missing = await send(catalogue('tannhof_ohne_status.csv', { status: 'Zustand' }));
-  check((await page.locator('main .mat-alert--danger').innerText()).includes('Zeile weglassen, wenn Status „Ausgelaufen“ ist: Die Spalte „Status“ fehlt'), 'without the column of a rule nothing goes out, and the page names it');
-  await press(page, 'main .mat-alert--danger button');
-  await calm(page);
-  check(/\/rows$/.test(at(page)) && /Status[^]*fehlt/.test(await chain(page)), 'and a click leads to that rule');
+  const missing = await send(page, catalogue('tannhof_ohne_status.csv', { status: 'Zustand' }));
+  check((await text(page)).includes('Die Spalte „Status“ fehlt.'), 'without the column of a rule nothing goes out, and the page names it');
+  await press(page, '#answer');
+  check((await page.locator('.tf-asked').innerText()).includes('Zeile weglassen, wenn Status „Ausgelaufen“ ist') && (await text(page)).includes('Ohne diese Regel'), 'and asks what becomes of the rule');
   return [wrong, missing];
 }
 
@@ -274,7 +267,8 @@ async function rules(browser, page) {
   const done = await solve(page);
   const [wrong, missing] = await mend(page);
   await collection(page);
-  await bring(page, catalogue('pellin_katalog.csv'));
+  await send(page, catalogue('pellin_katalog.csv')); // the same columns, so it is taken for a list of Tannhof
+  await press(page, '#release');
   await page.fill('[name=Name]', 'Pellin Katalog');
   await press(page, 'form:has([name=Name]) button[type=submit]');
   await calm(page);
@@ -284,7 +278,7 @@ async function rules(browser, page) {
   await phone(browser, state, bench);
   await page.goto(HOME + '/rules');
   const [row, kept] = await Promise.all(['Nur lieferbare Artikel', 'Ohne teure Artikel'].map(name => page.locator('main a[href^="/rules/"]', { hasText: name }).getAttribute('href')));
-  await tour(browser, [['bench-rows', `${bench}/rows`], ['bench-result', `${bench}/result`], ['delivery-rules', done], ['delivery-mend', wrong], ['delivery-mend-rows', wrong + '/rows'], ['delivery-mend-left', wrong + '/rows?left=true'], ['bench-rows-left', `${bench}/rows?shape=left`], ['delivery-missing', missing],
+  await tour(browser, [['bench-rows', `${bench}/rows`], ['bench-result', `${bench}/result`], ['delivery-rules', done], ['delivery-mend', wrong], ['delivery-mend-rows', wrong + '/rows'], ['delivery-mend-left', wrong + '/rows?left=true'], ['bench-rows-left', `${bench}/rows?shape=left`], ['delivery-missing', missing], ['question-rule', `${missing}/question`],
     ['rule-row', row], ['rule-result', kept]], state);
   await speak(page, 'de');
 }
