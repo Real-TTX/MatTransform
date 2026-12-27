@@ -289,7 +289,7 @@
   "Out.Done.One": { "de": "1 Artikel ausgegeben", "en": "1 article exported" },
   "Out.Chosen": { "de": "Gewählte ausgeben", "en": "Export the chosen ones" },
   "Out.Older": { "de": "Steht noch von {0}", "en": "Still from {0}" },
-  "Out.HeldBack": { "de": "Zeilen, die draußen bleiben", "en": "Rows that stay out" },
+  "Out.HeldBack": { "de": "Was draußen bleibt", "en": "Rows that stay out" },
   "Rows.Look": { "de": "Zeilen ansehen, die draußen bleiben", "en": "Look at the rows that stay out" },
   "Rows.LeftOut": { "de": "{0} durch Regeln weggelassen", "en": "{0} left out by rules" },
   "Rows.LeftOut.One": { "de": "1 durch eine Regel weggelassen", "en": "1 left out by a rule" },

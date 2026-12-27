@@ -82,10 +82,10 @@
 .tf-held .tf-held__why { min-width: 300px; overflow: visible; white-space: normal; }
 .tf-held__why > span { display: flex; align-items: baseline; justify-content: space-between; gap: var(--mat-space-3); }
 .tf-held__why .mat-btn { flex: none; min-height: 0; padding-block: 0; }
-@media (max-width: 600px) { .tf-held .tf-held__why { min-width: 220px; } } /* so that the first column of the list looks out at the side */
+@media (max-width: 600px) { .tf-held .tf-held__why { min-width: 220px; } .tf-held__why > span { flex-wrap: wrap; } .tf-held__why .mat-btn { padding-inline: 0; } } /* so that the first column of the list looks out at the side */
 @media (pointer: coarse) { /* 44 px for the finger, the look stays */
-  .tf-held__why .mat-btn, .tf-big a { position: relative; }
-  :is(.tf-held__why .mat-btn, .tf-big a)::before { content: ""; position: absolute; inset: -14px 0; }
+  .tf-held__why .mat-btn { position: relative; }
+  .tf-held__why .mat-btn::before { content: ""; position: absolute; inset: -14px 0; }
   .tf-held tbody :is(td, th) { padding-block: 14px; }
 }
 .tf-result { max-height: max(260px, 100dvh - var(--mat-topbar-h, 60px) - 200px); overflow: auto; }
