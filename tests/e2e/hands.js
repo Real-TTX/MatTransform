@@ -113,6 +113,19 @@ async function answered(page, handler, act) {
   await page.waitForTimeout(80);
 }
 
+/**
+ * Closes the open dialog, with the keyboard when nothing else is said, and waits until the cursor is back on the page. The browser gives it back in an event of its own, and on a slow
+ * computer that comes behind the next command: Enter would press what has opened the dialog.
+ */
+async function leave(page, act = () => page.keyboard.press('Escape')) {
+  const closed = await page.evaluateHandle(() => {
+    const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+    return { event: new Promise(done => dialog.addEventListener('close', () => setTimeout(done), { once: true })) };
+  });
+  await act();
+  await closed.evaluate(one => one.event);
+}
+
 /** Moves a row with the keyboard: picks it up, goes there, puts it down. */
 async function move(page, handle, key) {
   await page.focus(handle);
@@ -144,4 +157,4 @@ async function lookAt(page, name) {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
 }
 
-module.exports = { HOME, SHOTS, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, fill, signIn, pick, speak, tour, answered, move, add, lookAt };
+module.exports = { HOME, SHOTS, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, fill, signIn, pick, speak, tour, answered, leave, move, add, lookAt };

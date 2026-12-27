@@ -268,10 +268,20 @@
   document.body.addEventListener('submit', function (e) {
     if (e.defaultPrevented) { return; }
     if (!e.submitter && e.target.dataset.choose) { e.preventDefault(); return; } // Enter in its only field: that has just been a choice
-    if (!e.submitter || !e.submitter.hasAttribute('data-fetch')) { return; }
+    if (!e.submitter || !e.submitter.hasAttribute('data-fetch')) { if (unsaved) { e.preventDefault(); later(e.target, e.submitter); } return; }
     e.preventDefault();
     act(e.target, e.submitter.getAttribute('formaction') || e.target.getAttribute('action'), e.submitter);
   });
+
+  /** A form that leaves the page waits for what is still on its way: otherwise it would save what stood there before that. */
+  function later(form, by) {
+    var before = refusals;
+    if (by) { by.classList.add('is-sent'); }
+    queue.then(function () {
+      if (by) { by.classList.remove('is-sent'); }
+      if (refusals === before && document.contains(form)) { form.requestSubmit(by && document.contains(by) ? by : undefined); }
+    });
+  }
 
   document.body.addEventListener('click', function (e) {
     var link = e.target.closest('a[data-fetch]');

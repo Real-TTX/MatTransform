@@ -3,7 +3,7 @@
 const fs = require('fs');
 const { createHmac } = require('crypto');
 const { smtp } = require('./smtp.js');
-const { HOME, SCREENS, LOCALES, check, open, at, press, save, text, told, focused, confirm, shoot, fill, signIn, speak, tour } = require('./hands.js');
+const { HOME, SCREENS, LOCALES, check, open, at, press, save, text, told, focused, confirm, shoot, fill, leave, signIn, speak, tour } = require('./hands.js');
 
 const PASSWORD = 'Guest-1-Password';
 const NEW_PASSWORD = 'Guest-2-Password';
@@ -241,7 +241,7 @@ async function onePerson(page, theirs) {
   await page.locator('.mat-dialog', { hasText: `${name} entfernen?` }).waitFor();
   await page.waitForTimeout(300); // it fades in
   await shoot(page, 'person-question-de-1440-light', false);
-  await page.keyboard.press('Escape');
+  await leave(page);
   await invite(page, 'Falk Beispiel', 'falk@example.com', 'Viewer'); // so that the list shows one that waits
 }
 

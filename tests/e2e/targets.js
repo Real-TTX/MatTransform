@@ -1,6 +1,6 @@
 // The build pages: the sample target, its fields and words, a file with its live preview, and a rule that is put together from steps.
 'use strict';
-const { HOME, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, pick, tour, answered, move, add, lookAt } = require('./hands.js');
+const { HOME, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, pick, tour, answered, leave, move, add, lookAt } = require('./hands.js');
 
 const TARGET = '/targets/1';
 const preview = page => page.locator('.tf-preview').innerText();
@@ -81,11 +81,20 @@ async function outputs(page) {
   check(await focused(page) === 'remove-sku', 'the cursor stands at the next field then');
   await page.click('.mat-nav__item[href="/rules"]');
   await page.locator('.mat-dialog', { hasText: 'Änderungen verwerfen?' }).waitFor();
-  await page.keyboard.press('Escape');
+  await leave(page);
   await page.focus('[name=Name]');
   await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
   check(at(page) === TARGET + '/outputs' && await told(page, 'Ausgabe gespeichert.'), 'Enter in the name saves the output');
   check((await text(page)).includes('CSV, 8 Felder'), 'with all its fields');
+
+  await page.goto(HOME + TARGET + '/outputs/1');
+  await answered(page, 'Add', () => pick(page, 'Add', 'Einheit'));
+  await page.route('**/*handler=Remove', async route => { await new Promise(done => setTimeout(done, 800)); await route.continue(); });
+  await page.click('[name=Remove][value=unit]');
+  await page.focus('[name=Name]');
+  await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+  await page.unroute('**/*handler=Remove');
+  check(at(page) === TARGET + '/outputs' && (await text(page)).includes('CSV, 8 Felder'), 'Enter waits for the field that is still being taken out');
 }
 
 /** Sends the form of the rule with the longest list of words that a step may have, as its dialog does: once to open it and once to change it. */
@@ -124,8 +133,7 @@ async function rules(page) {
   await lookAt(page, 'step-calculate');
   await answered(page, 'Put', async () => { await page.fill('#step-dialog [name=By]', 'viel'); await page.click('#step-dialog .mat-btn--primary'); });
   check(await page.locator('#step-dialog .is-invalid').count() === 1, 'a mistake stands at its field in the dialog');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
+  await leave(page);
   check(!(await text(page)).includes('Bitte prüfen') && await focused(page) === 'step-new', 'and is gone with the dialog, with the cursor back on the page');
   await answered(page, 'Catalog', () => page.click('#step-new'));
   await answered(page, 'Choose', () => page.click('#step-dialog [value=Translate]'));
@@ -134,7 +142,7 @@ async function rules(page) {
   await page.click('[data-add-line]');
   await page.keyboard.type('CHF');
   await lookAt(page, 'step-words');
-  await page.click('#step-dialog [data-dialog-close]');
+  await leave(page, () => page.click('#step-dialog [data-dialog-close]'));
 
   await answered(page, 'Switch', () => page.click('#switch-0'));
   check((await chain(page)).includes('Ausgeschaltet') && (await results(page))[1] === '„EUR 14,20“ ist keine Zahl', 'a step can be switched off');
