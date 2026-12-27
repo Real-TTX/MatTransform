@@ -1,0 +1,16 @@
+@model bool
+@* The place where price lists come in. True: the page is about nothing else, so it is large. *@
+<form method="post" action="/import" enctype="multipart/form-data" asp-antiforgery="true" class="tf-drop @(Model ? "tf-drop--large" : "")"
+    data-drop data-files="@Limits.Uploads" data-size="@Limits.Upload" data-too-much="@T["Drop.TooMuch", Limits.Uploads, Limits.Upload / 1024 / 1024]" data-busy="@T["Drop.Busy"]">
+  <label class="mat-dropzone">
+    <span class="tf-drop__icon">@UiHtml.Icon("upload")</span>
+    <span class="tf-drop__text">
+      <strong>@T["Drop.Title"]</strong>
+      <span>@T["Drop.Text", Limits.PriceList / 1024 / 1024]</span>
+    </span>
+    <span class="mat-btn @(Model ? "mat-btn--primary" : "mat-btn--secondary")">@UiHtml.Icon("file")<span>@T["Drop.Choose"]</span></span>
+    <input type="file" name="files" multiple accept=".csv,.txt,.tsv,.xls,.xlsx,.xlsm,.xlsb,.json,.xml" aria-label="@T["Drop.Choose"]" />
+  </label>
+  <div class="tf-drop__busy"><span class="mat-spinner" aria-hidden="true"></span><strong role="status" data-drop-news></strong></div>
+  <noscript><button type="submit" class="mat-btn mat-btn--primary">@T["Nav.Import"]</button></noscript>
+</form>

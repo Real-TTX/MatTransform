@@ -1,0 +1,67 @@
+@page "/deliveries/{id:long}"
+@model ShowModel
+@{
+  var one = Model.Delivery;
+  ViewData["Title"] = one.FileName;
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries") };
+  ViewData["Pill"] = DeliveryLook.Of(one.State);
+  ViewData["Sub"] = T["Delivery.Sub", T.At(one.At), one.PersonName];
+  ViewData["Narrow"] = one.State != DeliveryState.Choosing;
+  var alone = one.State is not (DeliveryState.Unreadable or DeliveryState.Failed); // without a main button beside it there is room for its word on a phone
+  ViewData["Again"] = one.State == DeliveryState.Reading ? one.State.ToString() : null;
+}
+<partial name="_FormNotes" model="Model" />
+@if (one.Before is { } before)
+{
+  <div class="mat-alert mat-alert--info">@UiHtml.Icon("copy")<div class="mat-alert__body">@T["Delivery.Before"] <a href="/deliveries/@before.Id">@T.At(before.At)</a></div></div>
+}
+<div class="@(one.State == DeliveryState.Choosing ? "tf-split tf-split--wide" : "tf-groups")">
+  @switch (one.State)
+  {
+    case DeliveryState.Reading:
+      <div class="mat-card"><div class="mat-card__body tf-state"><span class="mat-spinner mat-spinner--lg" aria-hidden="true"></span><strong>@T["Delivery.Reading"]</strong></div></div>
+      break;
+    case DeliveryState.Unreadable when one.Reason is { } reason:
+      <div class="mat-alert mat-alert--danger" data-news>
+        @UiHtml.Icon("x-circle")
+        <div class="mat-alert__body"><strong class="mat-alert__title">@reason.Heading(PageTexts.Language)</strong><p>@reason.WayOut(PageTexts.Language)</p></div>
+      </div>
+      break;
+    case DeliveryState.Failed:
+      <div class="mat-alert mat-alert--danger" data-news>
+        @UiHtml.Icon("alert")
+        <div class="mat-alert__body"><strong class="mat-alert__title">@T["Deliveries.Failed"]</strong><p>@T["Delivery.Failed.Do"]</p></div>
+      </div>
+      break;
+    default:
+      <partial name="_Columns" model="Model" />
+      break;
+  }
+  <section class="mat-card">
+    <div class="mat-card__head"><h2 class="mat-card__title">@T["Delivery.History"]</h2></div>
+    <div class="mat-card__body">
+      <ol class="mat-timeline">
+        @foreach (var line in one.History)
+        {
+          <li class="@ShowModel.Look(line.Level)"><time class="mat-timeline__time">@T.At(line.At)</time>@line.Text@if (line.Who is not null) { <span class="mat-muted"> · @line.Who</span> }</li>
+        }
+      </ol>
+    </div>
+  </section>
+</div>
+<form method="post" action="@Model.Here?handler=Delete" asp-antiforgery="true" class="mat-btn-row mat-btn-row--form">
+  @if (Model.MayWork && one.State == DeliveryState.Unreadable)
+  {
+    <a class="mat-btn mat-btn--primary" href="/import">@UiHtml.Icon("upload")<span>@T["Delivery.Other"]</span></a>
+  }
+  @if (Model.MayWork && one.State == DeliveryState.Failed)
+  {
+    <button type="submit" class="mat-btn mat-btn--primary" formaction="@Model.Here?handler=Retry">@UiHtml.Icon("refresh")<span>@T["Delivery.Retry"]</span></button>
+  }
+  <a class="mat-btn mat-btn--secondary @(alone ? "" : "mat-btn--collapse")" href="@Model.Here/original" download aria-label="@T["Delivery.Original"]">@UiHtml.Icon("download")<span>@T["Delivery.Original"]</span></a>
+  @if (Model.MayWork && one.State != DeliveryState.Reading)
+  {
+    <span class="mat-btn-row__spacer"></span>
+    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Delivery.Delete.Ask"]" data-confirm="@T["Delivery.Delete.Then"]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+  }
+</form>

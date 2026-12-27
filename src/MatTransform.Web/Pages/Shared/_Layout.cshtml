@@ -1,10 +1,11 @@
 @inject Visitor Visitor
+@inject DeliveryService Deliveries
 @{
-  // A page with the menu. It sets Title and, if it helps, Heading (another h1 than the title), Sub (a sentence below), Parents (the steps of the breadcrumb before it) and Narrow (forms).
+  // A page with the menu. It sets Title and, if it helps, Heading (another h1 than the title), Pill (a DeliveryLook beside it), Sub (a sentence below), Parents (the steps of the breadcrumb before it) and Narrow (forms).
   Layout = "_Document";
   var person = Visitor.Person ?? throw new InvalidOperationException("A page with the menu is only for somebody who is signed in.");
   var path = Context.Request.Path.Value ?? "/";
-  var menu = Menu.For(person);
+  var menu = Menu.For(person, await Deliveries.CountOpenAsync(person, Context.RequestAborted));
   var active = menu.Active(path);
   var title = ViewData["Title"] as string;
   var parents = ViewData["Parents"] as IReadOnlyList<Crumb> ?? [];
@@ -29,7 +30,15 @@
           }
           foreach (var item in group.Items)
           {
-            <li><a class="mat-nav__item @(item == active ? "is-active" : "")" href="@item.Url" aria-current="@(item == active ? "page" : null)">@UiHtml.Icon(item.Icon)<span>@item.Text</span></a></li>
+            <li>
+              <a class="mat-nav__item @(item.Primary ? "mat-nav__item--primary" : "") @(item == active ? "is-active" : "")" href="@item.Url" aria-current="@(item == active ? "page" : null)">
+                @UiHtml.Icon(item.Icon)<span>@item.Text</span>
+                @if (item.Waiting > 0)
+                {
+                  <span class="mat-nav__badge mat-nav__badge--warn">@UiHtml.Number(item.Waiting)<span class="mat-sr-only"> @T["Nav.Waiting"]</span></span>
+                }
+              </a>
+            </li>
           }
         }
       </ul>
@@ -74,7 +83,14 @@
     <main class="mat-page @(ViewData["Narrow"] is true ? "mat-page--narrow" : "")" id="main" tabindex="-1">
       <div class="mat-page__head">
         <div class="mat-page__title">
-          <h1>@(ViewData["Heading"] ?? title)</h1>
+          @if (ViewData["Pill"] is DeliveryLook look)
+          {
+            <div class="tf-title"><h1>@(ViewData["Heading"] ?? title)</h1><partial name="_State" model="look" /></div>
+          }
+          else
+          {
+            <h1>@(ViewData["Heading"] ?? title)</h1>
+          }
           @if (ViewData["Sub"] is string sub)
           {
             <p class="mat-page__sub">@sub</p>
@@ -103,4 +119,5 @@
 @section Scripts {
   <script src="~/js/parts.js" asp-append-version="true"></script>
   <script src="~/js/leave.js" asp-append-version="true"></script>
+  <script src="~/js/drop.js" asp-append-version="true"></script>
 }

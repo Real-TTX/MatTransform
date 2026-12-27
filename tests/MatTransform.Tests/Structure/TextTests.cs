@@ -17,6 +17,7 @@ using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
 using MatTransform.Engine.Values;
 using MatTransform.Engine.Writing;
+using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Tests.Support;
 using MatTransform.Web.Infrastructure;
 
@@ -64,6 +65,8 @@ public sealed partial class TextTests
         ["FileTrouble.*"] = Enum.GetNames<FileTrouble>,
         ["FileTrouble.*.Do"] = Enum.GetNames<FileTrouble>,
         ["History.*"] = () => [.. OfDeliveries, nameof(LogAction.FileRead) + ".One"],
+        ["State.*"] = Enum.GetNames<DeliveryState>,
+        ["Deliveries.Show.*"] = Enum.GetNames<DeliveryFilter>,
         ["LogPage.*"] = Enum.GetNames<LogFilter>,
         ["LogLevel.*"] = Enum.GetNames<Severity>,
         ["Mail.*.Subject"] = Enum.GetNames<MailKind>,

@@ -56,6 +56,7 @@ internal static class PageSetup
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.AddPolicy(RateLimits.SignIn, RateLimits.PerAddress(Limits.SignInsAMinute));
+            options.AddPolicy(RateLimits.Upload, RateLimits.PerAccount(Limits.UploadsAMinute));
             options.AddPolicy(RateLimits.Mail, RateLimits.PerAddress(Limits.MailsAMinute));
         });
     }

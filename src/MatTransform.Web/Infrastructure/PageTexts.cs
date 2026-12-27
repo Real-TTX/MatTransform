@@ -1,9 +1,10 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace MatTransform.Web.Infrastructure;
 
 /// <summary>The texts and dates of a page in the language of the request: <c>@T["Login.Title"]</c>, <c>@T.Ago(line.LastSeenAt)</c>.</summary>
-public sealed class PageTexts
+public sealed partial class PageTexts
 {
     public string this[string key, params object?[] values] => Get(key, values);
 
@@ -17,6 +18,14 @@ public sealed class PageTexts
     /// <summary>A number with its word: the key ends in <c>.One</c> for a single one.</summary>
     public string Count(int number, string key) => Get(number == 1 ? key + ".One" : key, UiHtml.Number(number));
 
+    /// <summary>How large a list is, like "8.211 Zeilen, 24 Spalten".</summary>
+    public string Size(int? rows, int? columns) => $"{Count(rows ?? 0, "Deliveries.Rows")}, {Count(columns ?? 0, "Deliveries.Columns")}";
+
+    /// <summary>The name of a column. One that has none in the file got its name from the engine.</summary>
+    public string Column(string name) => Unnamed().Match(name) is { Success: true } made
+        ? made.Groups[1].Value == "Column " ? Get("Delivery.Column.Number", made.Groups[2].Value) : Get("Delivery.Column.Unnamed", made.Groups[2].Value)
+        : name;
+
     /// <summary>A day in a sentence or a list, like "Heute" or "2. Jan. 2027".</summary>
     public string Date(DateTime time) => UiDates.DayHeading(time);
 
@@ -25,4 +34,7 @@ public sealed class PageTexts
 
     /// <summary>How long ago.</summary>
     public string Ago(DateTime time) => UiDates.Ago(time);
+
+    [GeneratedRegex("^(Column |Empty)([0-9]+)$")]
+    private static partial Regex Unnamed();
 }

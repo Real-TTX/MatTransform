@@ -1,6 +1,6 @@
 @inject Assets Assets
 @inject Visitor Visitor
-@* The frame of every page: head, icons, messages, scripts. _Layout (with the menu) and _LayoutPublic (a card) stand in it. *@
+@* The frame of every page (Again: a word for the state of something that is still going on, then the page looks by itself how it goes on): head, icons, messages, scripts. _Layout (with the menu) and _LayoutPublic (a card) stand in it. *@
 @{
   // without an account the browser keeps the choice itself, and then even an empty attribute would be in its way
   var theme = Visitor.Person is { } person ? $"data-theme=\"{person.Theme ?? "system"}\"" : "";
@@ -29,6 +29,10 @@
     <link rel="stylesheet" href="@stylesheet" asp-append-version="true" />
   }
   <link rel="stylesheet" href="~/css/mattransform.css" asp-append-version="true" />
+  @if (ViewData["Again"] is string)
+  {
+    <noscript><meta http-equiv="refresh" content="3" /></noscript>
+  }
 </head>
 <body>
   <a class="mat-skip" href="#main">@T["Shell.Skip"]</a>
@@ -45,6 +49,10 @@
   }
   <script src="@UiAssets.Script" asp-append-version="true"></script>
   <script src="~/js/app.js" asp-append-version="true"></script>
+  @if (ViewData["Again"] is string again)
+  {
+    <script src="~/js/again.js" asp-append-version="true" data-again="@again"></script>
+  }
   @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

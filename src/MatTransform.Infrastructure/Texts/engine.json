@@ -203,7 +203,7 @@
   "FieldType.DateTime": { "de": "Datum und Uhrzeit", "en": "Date and time" },
   "FieldType.YesNo": { "de": "Ja/Nein", "en": "Yes/No" },
   "FieldType.Gtin": { "de": "EAN", "en": "EAN" },
-  "FileKind.Delimited": { "de": "CSV oder Text", "en": "CSV or text" },
+  "FileKind.Delimited": { "de": "CSV", "en": "CSV" },
   "FileKind.Excel": { "de": "Excel", "en": "Excel" },
   "FileKind.Json": { "de": "JSON", "en": "JSON" },
   "FileKind.Xml": { "de": "XML", "en": "XML" },

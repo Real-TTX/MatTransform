@@ -122,17 +122,8 @@ public sealed class ReadingTests(TestApp app) : IClassFixture<TestApp>
     public async Task Any_other_trouble_can_be_tried_once_more()
     {
         var checker = await PersonAsync();
-        var id = await SendAsync(checker);
-        string path;
-        await using (var file = Store.Open(id))
-        {
-            path = file.Name;
-        }
-
-        File.Move(path, path + ".away");
-        Assert.True(await RunAsync());
+        var id = await app.FailAsync(checker, "Falkner.csv");
         Assert.Equal(DeliveryState.Failed, (await app.DeliveryAsync(id)).State);
-        File.Move(path + ".away", path);
 
         await app.DeliveriesAsync(service => service.RetryAsync(checker, id));
         await Assert.ThrowsAsync<ConflictException>(() => app.DeliveriesAsync(service => service.RetryAsync(checker, id)));

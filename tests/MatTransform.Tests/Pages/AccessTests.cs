@@ -30,8 +30,12 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/account/sessions"] = [Away, Ok, Ok, Ok, Ok],
         ["/account/two-factor"] = [Away, Ok, Ok, Ok, Ok],
         ["/account/theme"] = [Away, Away, Away, Away, Away],
+        ["/deliveries"] = [Away, Ok, Ok, Ok, Ok],
+        ["/deliveries/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
+        ["/deliveries/{id:long}/original"] = [Away, Ok, Ok, Ok, Ok],
         ["/error"] = [404, 404, 404, 404, 404], // there is nothing to see when nothing went wrong
         ["/forgot"] = [Ok, Ok, Ok, Ok, Ok],
+        ["/import"] = [Away, No, Ok, Ok, Ok],
         ["/invitation/{token}"] = [Ok, Ok, Ok, Ok, Ok],
         ["/language"] = [Away, Away, Away, Away, Away],
         ["/login"] = [Ok, Away, Away, Away, Away],
@@ -69,6 +73,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     {
         var browsers = await EverybodyAsync();
         var someone = await app.AddPersonAsync("Someone");
+        await app.SendAsync(await app.AddPersonAsync("Sender", AppRole.Checker), ("Falkner.csv", Lists.Csv())); // the first delivery, number 1
         var wrong = new List<string>();
         foreach (var (address, expected) in Table)
         {
@@ -161,7 +166,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     /// <summary>The address with something in the places that stand for something.</summary>
     private string Real(string address, long person)
     {
-        var id = address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : person;
+        var id = address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) ? 1 : person;
         return Places().Replace(address, place => place.Value switch
         {
             "{id:long}" => id.ToString(CultureInfo.InvariantCulture),

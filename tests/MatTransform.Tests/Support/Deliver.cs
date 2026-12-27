@@ -1,6 +1,7 @@
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Deliveries;
 using MatTransform.Infrastructure.Deliveries;
+using MatTransform.Infrastructure.Files;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,6 +19,22 @@ internal static class Deliver
         var id = Assert.Single((await app.SendAsync(actor, (name, content))).Added);
         await app.WorkAsync("files");
         return await app.DeliveryAsync(id);
+    }
+
+    /// <summary>Takes a file in and lets the reading fail: its file is not there for a moment.</summary>
+    public static async Task<long> FailAsync(this TestApp app, Person actor, string name)
+    {
+        var id = Assert.Single((await app.SendAsync(actor, (name, Lists.Csv()))).Added);
+        string path;
+        await using (var file = await app.WithAsync(sp => Task.FromResult(sp.GetRequiredService<FileStore>().Open(id))))
+        {
+            path = file.Name;
+        }
+
+        File.Move(path, path + ".away");
+        await app.WorkAsync("files");
+        File.Move(path + ".away", path);
+        return id;
     }
 
     public static Task<Delivery> DeliveryAsync(this TestApp app, long id) => app.WithDbAsync(db => db.Deliveries.AsNoTracking().SingleAsync(x => x.Id == id));

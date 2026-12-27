@@ -1,0 +1,63 @@
+@page "/deliveries"
+@model IndexModel
+@{
+  ViewData["Title"] = T["Nav.Deliveries"];
+  ViewData["Sub"] = T["Deliveries.Sub"];
+  ViewData["Again"] = Model.Again;
+}
+@if (Model.Total == 0)
+{
+  <div class="mat-empty mat-empty--first">
+    <span class="mat-empty__icon">@UiHtml.Icon("box")</span>
+    <div class="mat-empty__title">@T["Deliveries.None"]</div>
+    @if (Model.MayImport)
+    {
+      <p>@T["Deliveries.None.Text"]</p>
+      <a class="mat-btn mat-btn--primary" href="/import">@UiHtml.Icon("upload")<span>@T["Nav.Import"]</span></a>
+    }
+  </div>
+}
+else
+{
+  <mat-tabs label="@T["Nav.Deliveries"]">
+    @foreach (var show in Enum.GetValues<DeliveryFilter>())
+    {
+      <mat-tab href="@IndexModel.AddressOf(show)" active="@(show == Model.Show)">@T["Deliveries.Show." + show]@if (show == DeliveryFilter.Open && Model.Open > 0) { <span class="tf-count">@UiHtml.Number(Model.Open)</span> }</mat-tab>
+    }
+  </mat-tabs>
+  <div class="mat-list">
+    <partial name="_MatToolbar" model="Model.Toolbar" />
+    @if (Model.Lines.Rows.Count > 0)
+    {
+      <mat-table caption="@T["Nav.Deliveries"]" class="tf-deliveries">
+        <thead><tr><th scope="col">@T["Deliveries.File"]</th><th scope="col">@T["Deliveries.At"]</th><th scope="col" class="mat-num">@T["Deliveries.RowsHead"]</th><th scope="col">@T["Deliveries.State"]</th></tr></thead>
+        <tbody>
+          @foreach (var line in Model.Lines.Rows)
+          {
+            var look = DeliveryLook.Of(line.State);
+            <tr>
+              <td data-label="@T["Deliveries.File"]" class="mat-table__primary">
+                <div class="mat-table__name"><span class="mat-item__tile @look.Tile" aria-hidden="true">@UiHtml.Icon(look.Icon)</span><span class="tf-name"><a href="/deliveries/@line.Id">@line.FileName</a></span></div>
+              </td>
+              <td data-label="@T["Deliveries.At"]">@T.At(line.At)</td>
+              <td data-label="@T["Deliveries.RowsHead"]" class="mat-num @(line.Rows is null ? "mat-hide-sm" : "mat-table__keep-label")">@(line.Rows is { } rows ? UiHtml.Number(rows) : "–")</td>
+              <td data-label="@T["Deliveries.State"]"><partial name="_State" model="look" /></td>
+            </tr>
+          }
+        </tbody>
+      </mat-table>
+    }
+    else
+    {
+      <div class="mat-empty">
+        <span class="mat-empty__icon">@UiHtml.Icon(Model.Toolbar.SearchActive ? "search" : "check-circle")</span>
+        <div class="mat-empty__title">@T[Model.Toolbar.SearchActive ? "Deliveries.NotFound" : Model.Show == DeliveryFilter.Open ? "Home.Clear" : "Deliveries.NoneHere"]</div>
+        @if (Model.Toolbar.SearchActive)
+        {
+          <a class="mat-btn mat-btn--secondary" href="@Model.Toolbar.UrlReset()">@UiHtml.Icon("refresh")<span>@T["Deliveries.ShowAll"]</span></a>
+        }
+      </div>
+    }
+    <partial name="_MatPager" model="Model.Pager" />
+  </div>
+}

@@ -1,0 +1,15 @@
+{
+  "Home.Morning": { "de": "Guten Morgen", "en": "Good morning" },
+  "Home.Day": { "de": "Guten Tag", "en": "Hello" },
+  "Home.Evening": { "de": "Guten Abend", "en": "Good evening" },
+  "Home.Waiting": { "de": "Wartet auf dich", "en": "Waiting for you" },
+  "Home.Clear": { "de": "Nichts mehr offen.", "en": "Nothing left to do." },
+  "Home.All": { "de": "Alle Lieferungen", "en": "All deliveries" },
+  "Home.AllWaiting": { "de": "Alle {0} zeigen", "en": "Show all {0}" },
+  "Home.Empty": { "de": "Noch keine Preislisten", "en": "No price lists yet" },
+  "Drop.Title": { "de": "Preisliste hier ablegen", "en": "Drop a price list here" },
+  "Drop.Text": { "de": "Excel, CSV, JSON oder XML bis {0} MB", "en": "Excel, CSV, JSON or XML up to {0} MB" },
+  "Drop.Choose": { "de": "Preisliste wählen", "en": "Choose a price list" },
+  "Drop.Busy": { "de": "Wird hochgeladen …", "en": "Uploading …" },
+  "Drop.TooMuch": { "de": "Höchstens {0} Dateien mit zusammen {1} MB auf einmal.", "en": "At most {0} files with {1} MB altogether at once." }
+}

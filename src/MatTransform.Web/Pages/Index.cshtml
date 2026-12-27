@@ -5,8 +5,57 @@
   ViewData["Heading"] = Model.Greeting;
   ViewData["Sub"] = T.Day(Model.Now);
   ViewData["Narrow"] = true;
+  var clear = Model.Waiting.Total == 0;
 }
-<div class="mat-empty mat-empty--framed">
-  <span class="mat-empty__icon">@UiHtml.Icon("table")</span>
-  <div class="mat-empty__title">@T["Home.Empty"]</div>
-</div>
+@if (Model.MayImport && clear)
+{
+  <partial name="_Drop" model="Model.IsNew" />
+}
+@if (!Model.IsNew)
+{
+  <section class="mat-card tf-lines">
+    <div class="mat-card__head">
+      <h2 class="mat-card__title">@T["Home.Waiting"]</h2>
+      @if (!clear)
+      {
+        <span class="mat-badge mat-badge--warn">@UiHtml.Number(Model.Waiting.Total)</span>
+      }
+      <a class="mat-btn mat-btn--ghost mat-btn--sm" href="/deliveries">@T["Home.All"]</a>
+    </div>
+    @if (clear)
+    {
+      <p class="tf-clear">@UiHtml.Icon("check-circle")<span>@T["Home.Clear"]</span></p>
+    }
+    else
+    {
+      <ul class="mat-itemlist">
+        @foreach (var line in Model.Waiting.Rows.Take(Limits.WaitingShown))
+        {
+          var look = DeliveryLook.Of(line.State);
+          <li class="mat-item">
+            <a class="mat-item__main" href="/deliveries/@line.Id">
+              <span class="mat-item__lead"><span class="mat-item__tile @look.Tile">@UiHtml.Icon(look.Icon)</span></span>
+              <span class="mat-item__body"><span class="mat-item__title">@line.FileName</span><span class="mat-item__text">@(line.State == DeliveryState.Failed ? T["Deliveries.Failed"] : T.Size(line.Rows, line.Columns))</span></span>
+              <span class="mat-item__end"><time class="tf-wide">@UiDates.Short(line.At)</time>@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
+            </a>
+          </li>
+        }
+      </ul>
+      @if (Model.Waiting.Total > Limits.WaitingShown)
+      {
+        <div class="mat-card__foot"><a class="mat-btn mat-btn--ghost mat-btn--sm" href="/deliveries?show=Open">@T["Home.AllWaiting", UiHtml.Number(Model.Waiting.Total)]</a></div>
+      }
+    }
+  </section>
+}
+else if (!Model.MayImport)
+{
+  <div class="mat-empty mat-empty--framed">
+    <span class="mat-empty__icon">@UiHtml.Icon("table")</span>
+    <div class="mat-empty__title">@T["Home.Empty"]</div>
+  </div>
+}
+@if (Model.MayImport && !clear)
+{
+  <partial name="_Drop" model="false" />
+}

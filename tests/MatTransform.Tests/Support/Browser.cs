@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace MatTransform.Tests.Support;
 
 /// <summary>What came back. <see cref="Location"/> is where the browser is sent, <see cref="File"/> the name under which it saves what comes.</summary>
-internal sealed record Answer(HttpStatusCode Status, string? Location, string Html, HttpResponseHeaders Headers, string? File)
+internal sealed record Answer(HttpStatusCode Status, string? Location, string Html, HttpResponseHeaders Headers, string? File, string? Type)
 {
     /// <summary>What somebody reads, without the tags.</summary>
     public string Text => Browser.Plain(Html);
@@ -75,6 +75,22 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     /// <summary>Sends that form with another of its buttons, one that leads to this address.</summary>
     public Task<Answer> SendToAsync(string path, Answer page, params (string Name, string Value)[] fields) => PostAsync(path, With(fields, MainForm(page)));
 
+    /// <summary>Opens the page and sends files with the form on it that takes some.</summary>
+    public async Task<Answer> UploadAsync(string path, params (string Name, byte[] Content)[] files)
+    {
+        var form = Forms(await OpenAsync(path)).First(form => form.Contains("type=\"file\"", StringComparison.Ordinal));
+        var token = Fields(form).First(field => field.Name == TokenName);
+        using var content = new MultipartFormDataContent { { new StringContent(token.Value), token.Name } };
+        foreach (var (name, bytes) in files)
+        {
+            content.Add(new ByteArrayContent(bytes), "files", name);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(ActionOf(form), UriKind.Relative)) { Content = content };
+        using var response = await http.SendAsync(request);
+        return await ReadAsync(response);
+    }
+
     /// <summary>Opens the page and presses the first button with these words.</summary>
     public async Task<Answer> PressAsync(string path, string words)
     {
@@ -96,11 +112,9 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
         return page.Status == HttpStatusCode.OK ? page : throw new InvalidOperationException($"{path} answers {page.Status} {page.Location}.");
     }
 
-    private Task<Answer> SendAsync(string form, params (string Name, string Value)[] fields)
-    {
-        var action = Attributes(form[..(form.IndexOf('>', StringComparison.Ordinal) + 1)])["action"];
-        return PostAsync(action, With(fields, form));
-    }
+    private Task<Answer> SendAsync(string form, params (string Name, string Value)[] fields) => PostAsync(ActionOf(form), With(fields, form));
+
+    private static string ActionOf(string form) => Attributes(form[..(form.IndexOf('>', StringComparison.Ordinal) + 1)])["action"];
 
     /// <summary>The fields of the form, some of them filled in anew.</summary>
     private static (string Name, string Value)[] With((string Name, string Value)[] fields, string form) => [.. fields, .. Fields(form).Where(there => fields.All(field => field.Name != there.Name))];
@@ -129,7 +143,9 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
         .ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value), StringComparer.Ordinal);
 
     private static async Task<Answer> ReadAsync(HttpResponseMessage response) =>
-        new(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync(), response.Headers, response.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+        new(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync(), response.Headers, Disposition(response)?.FileNameStar ?? Disposition(response)?.FileName?.Trim('"'), response.Content.Headers.ContentType?.MediaType);
+
+    private static ContentDispositionHeaderValue? Disposition(HttpResponseMessage response) => response.Content.Headers.ContentDisposition;
 
     [GeneratedRegex("<form[ >].*?</form>", RegexOptions.Singleline)]
     private static partial Regex Form();

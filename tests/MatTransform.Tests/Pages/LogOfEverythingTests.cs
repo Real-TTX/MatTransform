@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using MatTransform.Core.Accounts;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
 using MatTransform.Tests.Support;
@@ -63,6 +64,7 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await HandleAsync(ada, "/settings/connections/mail", "Disconnect");
 
         await TargetsAndRulesAsync(ada);
+        await DeliveriesAsync(ada);
 
         Assert.Empty(Enum.GetValues<LogAction>().Except((await app.LogAsync()).Select(line => line.Action)));
     }
@@ -104,6 +106,15 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         var rule = Regex.Matches((await ada.GetAsync("/rules")).Html, "/rules/[0-9]+")[^1].Value;
         await ada.FillAsync(rule, ("Name", "Preise lesen"));
         await PressAsync(ada, rule, "Delete");
+    }
+
+    private async Task DeliveriesAsync(Browser ada)
+    {
+        await ada.UploadAsync("/", ("Falkner.csv", Lists.Csv()));
+        var broken = (await ada.UploadAsync("/import", ("Pellin.pdf", "%PDF-1.4"u8.ToArray()))).Location!;
+        await app.WorkAsync("files");
+        await HandleAsync(ada, broken, "Delete");
+        await HandleAsync(ada, "/deliveries/" + await app.FailAsync(await app.WithDbAsync(db => db.Accounts.Where(x => x.Name == "Ada").Select(x => new Person(x.Id, x.Name, x.Email, x.Language, x.Theme, x.Role)).SingleAsync()), "Tannhof.csv"), "Retry");
     }
 
     /// <summary>Another button of the form on this page.</summary>
