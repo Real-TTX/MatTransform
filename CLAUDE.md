@@ -41,7 +41,7 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 ```
 
 - **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
-- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`, `deliveries.js`, `workbench.js`, `output.js`).
+- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`, `deliveries.js`, `workbench.js`, `rules.js`, `output.js`).
 - **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form; `OnlyMissing` when something is still to be typed, so that a preview does not scold.
   Somebody else was faster: `ConflictException`. A form keeps what was typed (`keepTyped`), takes over the new version and says that saving overwrites the other change; a sorted list and a page about people show what holds now.
 - **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a
@@ -57,8 +57,13 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
   Two quick changes of one person are none, because `js/parts.js` sends one after the other with the newest revision (`data-now`). So a form never names a step by its place, only by its key (`StepKeys`). A change without
   an answer is sent again with `X-Again`; the revision keeps it from being stored twice. What was refused is never shown as if it were stored, and a dialog stays open with what was typed (`data-refused`).
   The rules of an edit are plain functions in `Core/Profiles/ProfileEdit`. `ProfileContent.Touched` names the fields that a person has decided about: only the others get a new proposal when the file is read in another
-  way. What helps with an error (`Remedies`) is tried with the engine before the page proposes it. A page shows the first rows at once (`KeptRows`) and all numbers as soon as `Counter` has them; `Counter` and `BenchMemory` are caches and may be empty at any time.
+  way. A page shows the first rows at once (`KeptRows`) and all numbers as soon as `Counter` has them; `Counter` and `BenchMemory` are caches and may be empty at any time.
   Rows keep their order while somebody works on a field, so nothing jumps when an error is solved.
+- **Solutions:** a button that solves an error (`Solutions`) works with one click, so it is only there when `SolutionTrial` has run it over rows of the file: the finding is gone, and no other row gets an error or another value.
+  What the person still has to fill in opens its form and promises nothing (`Advice.Solves`).
+- **Rules for whole rows** work on the file (`RuleStage.Rows`) or on the finished articles (`RuleStage.Result`); `RowCatalog` says which kinds a stage has, `RuleEdit` changes them, `RowRuleInput` is their form. What a rule does is counted by the
+  run itself and never by a second reading of the rule (`RuleHits`, `RunReport.LeftOut`); a number stands on the page only when all rows are counted. A rule that lacks its column, its field or its saved rule is a `RuleLack`: it is named, and nothing
+  goes out without it. A saved rule for the result belongs to one target, and neither stage nor target changes while somebody uses it.
 - **Profiles and versions:** a `SupplierProfile` has versions that never change; a draft that changes one belongs to one person (`DraftOpener`) and knows the version it began with. Somebody else has saved since then: the page names
   the person and the version, and only `SaveOrder.Over` with exactly that number saves over it. "Saved" is a word for a version only, never for a draft. A person who opens a profile for another list while they still have changes is asked first (`DraftOpener`). Whoever holds more than one row takes them in this order: delivery, profile, target, draft. What is new stands in the version as
   codes (`VersionTitle`), so everybody reads it in their own language.
