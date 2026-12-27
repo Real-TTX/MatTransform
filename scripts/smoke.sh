@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts docker-compose.yml from nothing with a built image and looks whether it works: the first start, the first account, a price list on its way to a file, a restart.
+# Starts docker-compose.yml from nothing with a built image and looks whether it works: the first start, the first account, a price list on its way to a file, a backup, a restart, and the way to a new machine as docs/OPERATING.md describes it.
 # Usage: smoke.sh <tag of ghcr.io/real-ttx/mattransform>. Takes its volumes with it when it ends.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -70,10 +70,33 @@ done
 has "$page" '2 Artikel ausgegeben' || fail "the page does not say that the files are there"
 has "$(get "$home/deliveries/1/files/1")" '^F-1;Hammer;' || fail "there is no file to download"
 
+into="$(get -o /dev/null -w '%{redirect_url}' --data-urlencode "__RequestVerificationToken=$token" -d '' "$home/settings/backup?handler=Make")"
+[ "$into" = "$home/settings/backup" ] || fail "no backup is made: $into"
+backup="$(grep -o '/settings/backup/file/[^"]*' <<< "$(get "$home/settings/backup")" | head -1)"
+has "$(get "$home$backup")" 'Falkner' || fail "the backup cannot be downloaded"
+
 [ "$(docker compose exec -T web id -u)" != 0 ] || fail "the app runs as root"
 if docker compose exec -T web touch /app/probe 2> /dev/null; then fail "the app can change its own program"; fi
 
 docker compose up -d --force-recreate --wait --wait-timeout 90 web > /dev/null 2>&1 || fail "it does not come back with a new container"
 has "$(get "$home/account")" 'ada@example.com' || fail "the person is signed out by a new container"
+if docker compose logs web | grep -E '\| (fail|crit): '; then fail "there are errors in the log"; fi
+
+# the whole machine: saved, everything thrown away, restored, with the commands of docs/OPERATING.md
+docker compose stop web
+docker compose exec -T db pg_dump -U mattransform -Fc -f /tmp/mattransform.dump mattransform
+docker compose cp db:/tmp/mattransform.dump "$work/mattransform.dump"
+docker compose run --rm -T --no-deps --entrypoint tar web -C /data --exclude=./tmp -cf /data/tmp/data.tar .
+docker compose cp web:/data/tmp/data.tar "$work/data.tar"
+docker compose down -v
+docker compose create
+docker compose up -d --wait db
+docker compose cp "$work/mattransform.dump" db:/tmp/mattransform.dump
+docker compose exec -T db pg_restore -U mattransform -d mattransform --clean --if-exists /tmp/mattransform.dump
+docker compose cp "$work/data.tar" web:/data/tmp/data.tar
+docker compose run --rm -T --no-deps --entrypoint tar web -C /data -xf /data/tmp/data.tar
+docker compose up -d --wait --wait-timeout 90
+has "$(get "$home/deliveries/1/files/1")" '^F-1;Hammer;' || fail "the files are not there after restoring the whole machine"
+
 if docker compose logs web | grep -E '\| (fail|crit): '; then fail "there are errors in the log"; fi
 echo "smoke test passed"
