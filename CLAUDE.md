@@ -16,7 +16,7 @@ dotnet tool restore; dotnet ef migrations add <Name> -p src/MatTransform.Infrast
 ```
 
 - `MATTRANSFORM_TEST_DB` is the connection string of an administrator of a PostgreSQL 17. Every test class gets a database of its own and drops it.
-- `MATTRANSFORM_SPEED=1` with `-c Release --filter "FullyQualifiedName~.Speed."` measures how long Excel takes; without it these tests are skipped. The other tests run with `FullyQualifiedName!~.Speed.`.
+- `MATTRANSFORM_SPEED=1` with `-c Release --filter "FullyQualifiedName~.Speed."` measures how long Excel and a change in the workbench take; without it these tests are skipped. The other tests run with `FullyQualifiedName!~.Speed.`.
 - `tests/e2e/flow.js` walks through the running app on an **empty** database with Playwright's own headless shell, never with an installed browser. The variables stand in its head. It brings its own mail server
   (`smtp.js`), so the app has to run on the same computer.
 - The app runs on port 7130, the one of `docker-compose.dev.yml` on 7131. Test account, only on test stacks: `admin@example.com` / `Start12345`.
@@ -30,16 +30,17 @@ src/MatTransform.Infrastructure    services and database, one folder per subject
   People/ Settings/                the others and their invitations; address, fixed variables, Vault (what is stored encrypted)
   Targets/ Rules/                  targets with fields, words and files, the sample of a new installation; saved rules
   Deliveries/ Files/               what arrives: taking in, reading (ReadHandler), looking after; the files on the disk and open ones (docs/FILES.md)
+  Workbench/                       a draft of a profile field by field: WorkbenchService, DraftStore (changes), Counter (all rows), *Views (what a place shows)
   Jobs/ Mail/ Log/ Housekeeping/   the queue, mails that go through it, the log, what is deleted by itself
   Data/ Migrations/                AppDbContext, DatabaseStarter (the start with its lock), AuditInterceptor (who changed what when)
 src/MatTransform.Web
   Program.cs, Infrastructure/      start, middleware, access (PageAccess), session cookie, texts, base classes of the pages (PortalPage, SignInPage, PersonPage)
-  Pages/                           start page, SignIn, Account, Import, Deliveries, Targets (_LayoutTarget) and Rules, Settings (_LayoutSettings with the tabs), Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
+  Pages/                           start page, SignIn, Account, Import (with the choice of the supplier), Deliveries, Workbench, Targets (_LayoutTarget) and Rules, Settings (_LayoutSettings with the tabs), Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
 lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0; scripts/update-matui.sh refreshes it, never edit it
 ```
 
 - **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
-- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`, `deliveries.js`).
+- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`, `deliveries.js`, `workbench.js`).
 - **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form; `OnlyMissing` when something is still to be typed, so that a preview does not scold.
   Somebody else was faster: `ConflictException`. A form keeps what was typed (`keepTyped`), takes over the new version and says that saving overwrites the other change; a sorted list and a page about people show what holds now.
 - **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a
@@ -51,6 +52,10 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
   file is shown and never part of a path. It goes out only as a download. Limits stand in `Limits` and are explained in `docs/FILES.md`.
 - **Deliveries:** a state gets its look in `DeliveryLook` and says in `DeliveryStates.Waiting` whether it waits for somebody: the menu, the start page and the tab "to check" count these. What happens to a delivery is a
   `LogAction` with its number, which stands in its history with a sentence of its own (`History.*`). A new reason why a file cannot be read is a `FileTrouble` with a heading and a way out.
+- **Workbench:** a `ProfileDraft` holds a profile that is not finished, and every change is stored at once (`DraftStore.ChangeAsync`). A form carries the `Revision` it was drawn with; another one by now is a conflict.
+  Two quick changes of one person are none, because `js/parts.js` sends one after the other with the newest revision, except where a form names a place in a list (`data-alone`). The rules of an edit are
+  plain functions in `Core/Profiles/ProfileEdit`. A page shows the first rows at once (`KeptRows`) and all numbers as soon as `Counter` has them; `Counter` and `BenchMemory` are caches and may be empty at any time.
+  Rows keep their order while somebody works on a field, so nothing jumps when an error is solved.
 - **Links in mails** begin with `MAT_PUBLIC_URL` or the address saved under System, never with one from the request; a form may suggest that one. In the database lies only the hash of a token.
 - **What is shown once** (a link to hand over, recovery codes) stands in the answer to the form that made it, never in a note for the next page: that one lies in a cookie. Signing in or out drops the notes.
 - **Links and codes end** with what they are for: a new password, another address or a blocked account closes every open link for a new password (`ResetService.EndLinksAsync`).
@@ -66,7 +71,7 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **What the engine says** gets its words from `EngineText` (`Infrastructure/Texts/engine.json`). `EngineTextTests` fails when the engine has a code or a choice without a sentence.
 - **A form checks nothing by itself:** `FieldInput`, `OutputInput`, `StepInput` in Core turn what was typed into the types of the engine. Previews run through the engine too (`OutputTrial`, `RuleProbe`), never
   through something that looks like it.
-- **Pages that change while somebody works in them** answer with the whole page, and `js/parts.js` exchanges the elements with `data-part`. No second way to draw anything in JavaScript. `js/leave.js` asks before
+- **Pages that change while somebody works in them** answer with the whole page, and `js/parts.js` exchanges the elements with `data-part`. No second way to draw anything in JavaScript. The attributes stand in its head. `js/leave.js` asks before
   something typed gets lost (`data-leave`). A page on which something is going on by itself sets `ViewData["Again"]` to a word for its state: `js/again.js` looks every two seconds and draws the content anew
   when the word is another one; what a screen reader should hear then has `data-news`.
 - **Enter in a form** presses its first button. A form with smaller buttons in front of "save" begins with `_EnterSaves`.
@@ -74,7 +79,7 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **Binding traps:** an empty or blank text becomes null, so where a blank counts the property needs `[DisplayFormat(ConvertEmptyStringToNull = false)]`. A list that is not null at the start is not filled in from a
   form inside a record, so it stands as a property of its own on the page.
 - **Texts:** `Texts/*.json`, German and English for every key, none unused. One short sentence that says what to do, plus the button. No paragraphs that explain. Nothing on a page that does not work yet.
-- **UI:** components of MatUi first; own classes start with `tf-` (`wwwroot/css/mattransform.css`), colours only from its tokens. No inline script or style, the content policy forbids them. A form with an `action` needs
+- **UI:** components of MatUi first; own classes start with `tf-` (`wwwroot/css/mattransform.css`), the workbench has `bench.css`, colours only from its tokens. No inline script or style, the content policy forbids them. A form with an `action` needs
   `asp-antiforgery="true"`. A list never edits in place. One main button per page.
 - **Database:** one migration per change of the model. A migration that has been released is never changed. Commits of a transaction take `CancellationToken.None`.
 - No file above 400 lines.

@@ -12,6 +12,12 @@ const DELIVERY = /\/deliveries\/\d+$/;
 const choose = (page, files) => Promise.all([page.waitForNavigation(), page.setInputFiles(FIELD, files)]);
 const read = page => page.waitForFunction(() => !document.querySelector('main .mat-pill--info')); // nothing is being read any more
 
+/** One file that is a list leads on to the choice of its supplier. Its delivery is a link away. */
+async function lead(page) {
+  await page.waitForURL(/\/import\/\d+$/);
+  await press(page, 'main .tf-file a');
+}
+
 /** Lets files fall somewhere on the page. */
 async function drop(page, target, names) {
   const files = names.map(name => ({ name, bytes: fs.readFileSync(file(name)).toString('base64') }));
@@ -60,8 +66,8 @@ async function first(browser, page) {
   await speak(page, 'de');
   await page.goto(HOME + '/');
   await drop(page, 'h1', ['tannhof-werkzeuge.xlsx']);
-  check(DELIVERY.test(at(page)), 'a price list may fall anywhere on the start page, and its delivery opens');
-  await read(page);
+  await lead(page);
+  check(DELIVERY.test(at(page)), 'a price list may fall anywhere on the start page, and it asks for the supplier');
   const words = await text(page);
   check(words.includes('Excel, Liste „Preise“, 36 Zeilen, 8 Spalten') && words.includes('Profil wählen'), 'the sheet with the prices is found');
   check(words.includes('Bezeichnung') && words.includes('TH-1001') && words.includes('36 Zeilen gelesen'), 'the columns show examples, and the history says what has happened');
@@ -96,7 +102,7 @@ async function several(page) {
 async function manyColumns(page) {
   await page.goto(HOME + '/import');
   await choose(page, wide(80));
-  await read(page);
+  await lead(page);
   const rows = page.locator('.tf-found tbody tr');
   check(await rows.count() === 15, 'of a wide list the first columns are shown');
   await press(page, '.mat-card__foot a');
@@ -114,25 +120,25 @@ async function slow(page) {
   await page.waitForTimeout(300); // the menu goes aside
   await shoot(page, 'delivery-reading-de-390-light');
   await page.setViewportSize(SCREENS[1440].viewport);
-  await page.evaluate(() => { window.here = true; });
-  await page.locator('.mat-pill', { hasText: 'Profil wählen' }).waitFor();
-  check(await page.evaluate(() => window.here) && (await text(page)).includes('600.000 Zeilen'), 'and shows what was found without being loaded again');
-  check(await page.locator('.mat-sr-only[role=status]').innerText().then(words => words.includes('600.000 Zeilen')), 'a screen reader is told as well');
+  await page.waitForURL(/\/import\/\d+$/);
+  check((await text(page)).includes('600.000 Zeilen'), 'and leads on to the supplier as soon as the rows are known');
 
   // a form that is refused has an address of its own, and the page goes on all the same
   await page.goto(HOME + '/import');
   await choose(page, large(300_000));
   await Promise.all([page.waitForNavigation(), page.evaluate(() => document.querySelector('main form').requestSubmit())]);
   check((await text(page)).includes('Die Datei wird gerade gelesen.'), 'a file that is being read is not deleted');
+  await page.evaluate(() => { window.here = true; });
   await page.locator('.mat-pill', { hasText: 'Profil wählen' }).waitFor();
-  check((await text(page)).includes('300.000 Zeilen'), 'and its page goes on by itself after that');
+  check(await page.evaluate(() => window.here) && (await text(page)).includes('300.000 Zeilen'), 'and its page shows what was found without being loaded again');
+  check(await page.locator('.mat-sr-only[role=status]').innerText().then(words => words.includes('300.000 Zeilen')), 'a screen reader is told as well');
 }
 
 /** The same file once more: it is named, fetched and deleted. */
 async function again(page) {
   await page.goto(HOME + '/import');
   await choose(page, file('tannhof-werkzeuge.xlsx'));
-  await read(page);
+  await lead(page);
   const twin = at(page);
   check((await text(page)).includes('Diese Datei kam schon heute'), 'the same file once more is noticed');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('a[href$="/original"]')]);
@@ -150,6 +156,7 @@ async function phone(browser, state) {
   await page.goto(HOME + '/');
   check(await page.locator('.tf-drop .mat-btn').isVisible() && !await page.locator('.tf-drop__text').isVisible(), 'on a phone the button is enough');
   await choose(page, file('falkner-farben.csv'));
+  await lead(page);
   check(DELIVERY.test(at(page)), 'and it sends the file');
   await page.goto(HOME + '/import');
   check((await text(page)).includes('Preisliste importieren') && !(await text(page)).includes('ablegen'), 'and nobody is asked to drop something');

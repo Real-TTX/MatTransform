@@ -1,49 +1,11 @@
 // The build pages: the sample target, its fields and words, a file with its live preview, and a rule that is put together from steps.
 'use strict';
-const { HOME, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, pick, tour } = require('./hands.js');
-const { inspect } = require('./look.js');
+const { HOME, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, pick, tour, answered, move, add, lookAt } = require('./hands.js');
 
 const TARGET = '/targets/1';
 const preview = page => page.locator('.tf-preview').innerText();
 const chain = page => page.locator('.tf-chain').innerText();
 const results = page => page.locator('.tf-probe--choose td:last-child').allInnerTexts();
-
-/** Does something that makes the page ask the server, and waits until the answer stands there. */
-async function answered(page, handler, act) {
-  await Promise.all([page.waitForResponse(answer => answer.url().endsWith(`handler=${handler}`) && answer.ok()), act()]);
-  await page.waitForTimeout(80);
-}
-
-/** Moves a row with the keyboard: picks it up, goes there, puts it down. */
-async function move(page, handle, key) {
-  await page.focus(handle);
-  for (const one of [' ', key, ' ']) await page.keyboard.press(one);
-}
-
-/** Opens the list of steps, chooses one, fills in its form and adds it. */
-async function add(page, step, fields) {
-  await answered(page, 'Catalog', () => page.click('#step-new'));
-  await answered(page, 'Choose', () => page.click(`#step-dialog [value="${step}"]`));
-  if (!fields) return;
-  for (const [name, value] of Object.entries(fields)) await answered(page, 'Try', () => page.fill(`#step-dialog [name="${name}"]`, value));
-  await answered(page, 'Put', () => page.click('#step-dialog .mat-btn--primary'));
-}
-
-/** Looks at an open dialog at each width, light and dark. */
-async function lookAt(page, name) {
-  for (const [width, screen] of Object.entries(SCREENS)) {
-    await page.setViewportSize(screen.viewport);
-    for (const colorScheme of ['light', 'dark']) {
-      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      await page.waitForTimeout(150);
-      const picture = `${name}-de-${width}-${colorScheme}`;
-      await shoot(page, picture, false);
-      for (const words of (await page.evaluate(inspect, 'de')).filter(words => !words.startsWith('too small'))) problems.push(`${picture}: ${words}`);
-    }
-  }
-  await page.setViewportSize(SCREENS[1440].viewport);
-  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-}
 
 async function fields(page) {
   await page.goto(HOME + '/targets');

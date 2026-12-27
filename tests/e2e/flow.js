@@ -1,4 +1,4 @@
-// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, brings price lists, builds a file and a rule, connects the mail, invites
+// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, brings price lists, teaches one of them its fields, builds a file and a rule, connects the mail, invites
 // others, sends what cannot be taken. On the way it opens every page in German and English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
 //
 //   MATTRANSFORM_URL     the running app, with an EMPTY database (default http://localhost:7130)
@@ -12,6 +12,7 @@ const { inspect } = require('./look.js');
 const { deliveries } = require('./deliveries.js');
 const { people } = require('./people.js');
 const { targets } = require('./targets.js');
+const { workbench } = require('./workbench.js');
 const { HOME, SHOTS, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, fill, signIn, pick, speak, tour } = require('./hands.js');
 
 const ADMIN = { name: 'Ada Admin', email: 'Admin@example.com', password: 'Start12345' };
@@ -61,6 +62,7 @@ async function walk(browser) {
     ['error-404-signed-in', '/nothing', 404]], await computer.storageState());
   await phone(browser, await computer.storageState());
   await deliveries(browser, page);
+  await workbench(browser, page);
   await targets(browser, page);
   await everybodyElse(browser, page);
   await other.close();
@@ -186,7 +188,8 @@ async function phone(browser, state) {
   await context.close();
 }
 
-/** Without a network the app says so instead of the browser. In a window of its own: a service worker that has rested is woken without being told that there is no network. */
+/** Without a network the app says so instead of the browser. In a window of its own: a service worker that has rested is woken without being told that there is no network,
+    so the worker is asked first whether it knows. */
 async function offline(browser, state) {
   const context = await browser.newContext({ ...SCREENS[1440], locale: LOCALES.de, storageState: state });
   const page = await open(context);
@@ -194,7 +197,13 @@ async function offline(browser, state) {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   page.expectsErrors = true;
-  await context.setOffline(true);
+  const [worker] = context.serviceWorkers();
+  let knows = false;
+  for (let i = 0; i < 20 && !knows; i++) {
+    await context.setOffline(true);
+    knows = await worker.evaluate(() => fetch('/api/health', { cache: 'no-store' }).then(() => false, () => true));
+  }
+  check(knows, 'the network is gone for the service worker too');
   await page.goto(HOME + '/about');
   check((await text(page)).includes('Keine Verbindung zu MatTransform.'), 'without a network the offline page opens');
   await shoot(page, 'offline-de-1440-light');

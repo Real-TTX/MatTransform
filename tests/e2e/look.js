@@ -21,7 +21,7 @@ function inspect(lang) {
     });
   };
   /** What may be pushed sideways: a table, a row of tabs, a file as it is. */
-  const SIDEWAYS = '.mat-table-wrap,.mat-tabs,[role=tablist],.tf-preview__text,.tf-preview__table';
+  const SIDEWAYS = '.mat-table-wrap,.mat-tabs,[role=tablist],.tf-preview__text,.tf-preview__table,.tf-raw,.tf-rows';
   /** Whether a frame around it hides its end. */
   const leaves = e => {
     const right = e.getBoundingClientRect().right;
@@ -67,6 +67,7 @@ function inspect(lang) {
     if (!text || done.has(e) || e.closest('script,style,svg,option,[hidden],[aria-hidden=true],.mat-skip,.mat-sr-only,.is-placeholder') || !seen(e)) continue;
     done.add(e);
     const style = getComputedStyle(e);
+    if (parseFloat(style.fontSize) === 0) continue; // only a dot of it is to be seen, the words are for a screen reader
     if ((e.scrollWidth > e.clientWidth + 1 && style.overflowX === 'hidden' && style.display !== 'inline') || leaves(e)) found.push(`cut off: ${label(e)}`);
     if (e.getBoundingClientRect().right > innerWidth + 1 && !e.closest(SIDEWAYS)) found.push(`runs out of the window: ${label(e)}`);
     if (/^[A-Z][A-Za-z]+\.[A-Z][A-Za-z.]+$/.test(text)) found.push(`the key of a text: ${text}`);

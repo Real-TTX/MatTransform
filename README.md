@@ -4,7 +4,8 @@ Price lists and article lists arrive in every shape: CSV with a semicolon, Excel
 MatTransform turns them into your own fields, cleans and checks the values, and writes CSV, JSON or XML the way your shop or till wants it. One of the Mat apps, for your own server.
 
 > **State:** in development. The calculation core `MatTransform.Engine` is here and tested. The web app can be installed, people can be invited and get one of four roles, and targets with
-> their fields and files as well as saved rules can be built and tried out. Price lists arrive by hand, are read in the background and show their columns. What does not work yet is turning them into fields in the app: the workbench, stored profiles
+> their fields and files as well as saved rules can be built and tried out. Price lists arrive by hand and are read in the background. In the workbench
+> their columns become fields: with steps, a preview of every value and the errors of all rows. What does not work yet is writing the finished files in the app: rules for rows, the check, released profiles
 > and automatic deliveries come next.
 
 ## Run
