@@ -21,7 +21,7 @@ function inspect(lang) {
     });
   };
   /** What may be pushed sideways: a table, a row of tabs, a file as it is. */
-  const SIDEWAYS = '.mat-table-wrap,.mat-tabs,[role=tablist],.tf-preview__text,.tf-preview__table,.tf-raw,.tf-rows';
+  const SIDEWAYS = '.mat-table-wrap,.mat-tabs,[role=tablist],.tf-preview__text,.tf-preview__table,.tf-raw,.tf-rows,.tf-result,.tf-out__table';
   /** Whether a frame around it hides its end. */
   const leaves = e => {
     const right = e.getBoundingClientRect().right;

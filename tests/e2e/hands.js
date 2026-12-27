@@ -43,12 +43,13 @@ const focused = page => page.evaluate(() => document.activeElement.id || documen
 /** Presses a button that asks first, and says yes. */
 async function confirm(page, selector, question, picture) {
   await page.locator(selector).first().click();
-  await page.locator('.mat-dialog', { hasText: question }).waitFor();
+  const dialog = page.locator('.mat-dialog', { hasText: question });
+  await dialog.waitFor();
   if (picture) {
     await page.waitForTimeout(300); // it fades in
     await shoot(page, picture, false);
   }
-  await press(page, '.mat-dialog :is(.mat-btn--primary, .mat-btn--danger)');
+  await Promise.all([page.waitForNavigation(), dialog.locator(':is(.mat-btn--primary, .mat-btn--danger)').first().click()]);
 }
 
 /** A picture of the whole page. The page scrolls inside of its frame, so the window grows for a moment, which would close an open menu. */

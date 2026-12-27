@@ -194,10 +194,16 @@ async function keyboard(page) {
   }
   await reach(page, '#next');
   await follow();
-  check(/\/deliveries\/\d+$/.test(at(page)) && (await text(page)).includes('Kein Feld hat einen Fehler.'), 'without an error left the main button leads to the delivery, which says the same');
+  check(/\/output$/.test(at(page)) && (await text(page)).includes('Keine Hinweise'), 'without an error left the main button leads to the files, which says the same');
   await page.goBack();
   await calm(page);
   check((await filled(page)).includes('22 von 27') && !(await station(page)).includes('Fehler'), 'the keyboard alone fills 22 fields too');
+  await reach(page, '#station-2');
+  await follow();
+  await reach(page, '#next');
+  await Promise.all([page.waitForURL(/\/deliveries\/\d+$/), page.keyboard.press('Enter')]);
+  await page.locator('.tf-files').waitFor();
+  check(await page.locator('.tf-files a').count() === 3, 'and saves the profile and puts its files out');
 }
 
 /** On a phone every step can be added and changed. */
@@ -277,6 +283,7 @@ async function workbench(browser, page) {
   await tour(browser, [['choose', next], ['workbench', `${fresh}/fields/price_net`], ['workbench-free', `${fresh}/fields/tier2_qty`], ['workbench-all', `${first}/fields/all`], ['workbench-none', `${fresh}/fields/all`],
     ['workbench-reading', `${fresh}/reading`], ['delivery-drafting', delivery]], state);
   await speak(page, 'de');
+  return first;
 }
 
-module.exports = { workbench };
+module.exports = { workbench, begin, mouse, list, bring, calm, go, closed };
