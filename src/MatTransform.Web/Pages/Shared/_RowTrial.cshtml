@@ -1,0 +1,40 @@
+@using MatTransform.Core.Bench
+@using MatTransform.Core.Rules
+@using MatTransform.Engine.Values
+@model TriedRule
+@* What a rule would do with the rows of a list, and the first rows it hits. *@
+@{
+  var (tried, language) = (Model, PageTexts.Language);
+  var isLeft = tried.Effect is RuleEffect.Drops or RuleEffect.Keeps;
+}
+<h3 class="mat-label">@T["Preview.Title"]</h3>
+<p class="tf-effect tf-effect--big @(tried.Hits == 0 ? "is-none" : "")"><strong>@RowRuleLook.Effect(tried.Effect, tried.Hits, tried.Rows)</strong> <span class="mat-muted">@(tried.AreAll ? T.Count(tried.Rows, "Effect.Tried") : T["Effect.OfFirst", UiHtml.Number(tried.Rows)])</span></p>
+@if (tried.Ignored > 0)
+{
+  <p class="tf-warn">@T.Count(tried.Ignored, "Effect.Ignored")</p>
+}
+@if (tried.Unsure > 0)
+{
+  <p class="tf-warn">@T.Count(tried.Unsure, "Effect.Unsure")</p>
+}
+@if (tried.Lines.Count > 0)
+{
+  <div class="tf-rowproof" tabindex="0" role="region" aria-label="@T["Preview.Title"]">
+    <table class="tf-probe">
+      <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th><th scope="col">@T["RowRules.Article"]</th>@foreach (var column in tried.Columns) { <th scope="col">@(column.Field?.Name ?? T.Column(column.Name))</th> }</tr></thead>
+      <tbody>
+        @foreach (var line in tried.Lines)
+        {
+          <tr class="@(isLeft ? "is-left" : "")">
+            <td data-label="@T["Bench.Row"]" class="tf-right">@line.Number</td>
+            <td data-label="@T["RowRules.Article"]">@StepLook.Of(new Outcome(line.Title))</td>
+            @foreach (var (at, before) in line.Before.Index())
+            {
+              <td data-label="@(tried.Columns[at].Field?.Name ?? T.Column(tried.Columns[at].Name))">@if (line.After is { } after && after[at] != before) { @StepLook.Of(new Outcome(before), type: tried.Columns[at].Field?.Type)<text> → </text><strong>@StepLook.Of(new Outcome(after[at]), type: tried.Columns[at].Field?.Type)</strong> } else { @StepLook.Of(new Outcome(before), type: tried.Columns[at].Field?.Type) }</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}

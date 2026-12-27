@@ -1,0 +1,20 @@
+@using MatTransform.Core.Rules
+@model EditModel
+@* The form of a rule for whole rows. *@
+@{
+  var row = Model.Row!;
+  var isUsed = Model.Uses.Count > 0;
+}
+<div class="mat-form tf-rowrule">
+  <input type="hidden" name="Drawn" value="@Model.Drawn" />
+  @if (Model.Stage == RuleStage.Result)
+  {
+    <mat-field name="TargetId" kind="select" label="@T["Bench.Target"]" value="@Model.TargetId" options="@Model.Targets.Select(target => new Choice(target.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), target.Name))" required msg-required="@T["Rule.TargetMissing"]" disabled="@isUsed" />
+    @if (isUsed)
+    {
+      <input type="hidden" name="TargetId" value="@Model.TargetId" />
+    }
+  }
+  <mat-field name="Kind" kind="select" label="@T["Rules.One"]" value="@row.Offer.Key" options="@Model.Offers.Select(offer => new Choice(offer.Key, offer.Name(PageTexts.Language)))" />
+  <partial name="_RowFields" model="row" />
+</div>

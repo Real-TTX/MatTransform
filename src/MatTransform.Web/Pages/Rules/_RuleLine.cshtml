@@ -1,3 +1,8 @@
+@using MatTransform.Core.Rules
 @model MatTransform.Infrastructure.Rules.RuleLine
-<span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--accent">@UiHtml.Icon("wrench")</span></span>
-<span class="mat-item__body"><span class="mat-item__title">@Model.Name</span><span class="mat-item__text">@IndexModel.Stage(Model) · @T.Count(Model.Steps, "Rules.Steps")</span></span>
+@{
+  var rule = Model.Rule;
+  var what = rule is null ? T.Count(Model.Steps, "Rules.Steps") : EngineText.Kind(PageTexts.Language, rule);
+}
+<span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--accent">@UiHtml.Icon(RowRuleLook.IconOf(rule))</span></span>
+<span class="mat-item__body"><span class="mat-item__title">@Model.Name</span><span class="mat-item__text">@IndexModel.Stage(Model)@(Model.Target is null ? "" : $" ({Model.Target})") · @what</span></span>

@@ -1,9 +1,9 @@
 @using MatTransform.Core.Bench
 @using MatTransform.Web.Pages.Workbench
-@model (CountedFinding Finding, string? Field, bool IsFilled)
+@model (CountedFinding Finding, string? Field, bool IsFilled, string? Rule)
 @* What was found in some rows, and what that means for them. *@
 @{
-  var (finding, field, isFilled) = Model;
+  var (finding, field, isFilled, rule) = Model;
 }
 <span class="mat-item__lead"><span class="mat-item__tile @(finding.Blocks ? "mat-item__tile--error" : "mat-item__tile--warn")">@UiHtml.Icon(finding.Blocks ? "x-circle" : "alert")</span></span>
-<span class="mat-item__body"><span class="mat-item__title">@BenchText.Finding(finding, field, isFilled)</span><span class="mat-item__text">@T[(finding.Blocks ? "Hint.StaysOut" : "Hint.GoesOut") + (finding.Rows == 1 ? ".One" : "")]</span></span>
+<span class="mat-item__body"><span class="mat-item__title">@BenchText.Finding(finding, field, isFilled, rule)</span><span class="mat-item__text">@T[(finding.Blocks ? "Hint.StaysOut" : "Hint.GoesOut") + (finding.Rows == 1 ? ".One" : "")]</span></span>

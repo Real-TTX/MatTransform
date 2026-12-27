@@ -1,0 +1,27 @@
+@model EditModel
+@* What the rule does with the first rows of a list. *@
+@{
+  var trial = Model.Trial;
+}
+@if (trial.Lists.Count == 0)
+{
+  <p class="mat-muted">@T["Rules.NoLists"]</p>
+}
+else
+{
+  <mat-field name="Delivery" kind="select" label="@T["Rules.RowsOf"]" value="@trial.Chosen" options="@trial.Lists.Select(list => new Choice(list.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), list.FileName, list.Supplier))" />
+}
+<div data-part="rows" aria-live="polite">
+  @if (trial.IsUnreadable)
+  {
+    <p class="tf-bad">@T["Rules.Unreadable"]</p>
+  }
+  else if (trial.Tried is { } tried)
+  {
+    <partial name="_RowTrial" model="tried" />
+  }
+  else if (Model.Row!.Problem is { } problem)
+  {
+    <p class="tf-bad">@problem</p>
+  }
+</div>

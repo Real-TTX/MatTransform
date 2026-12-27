@@ -19,7 +19,7 @@ namespace MatTransform.Web.Pages.Rules;
 /// </summary>
 [Needs(Right.EditProfiles)]
 [RequestSizeLimit(Limits.RuleRequest)]
-public sealed class EditModel(RuleService rules) : PersonPage
+public sealed partial class EditModel(RuleService rules, RuleTrialService trials) : PersonPage
 {
     private const string New = "new";
     private const string FormId = "rule";
@@ -120,14 +120,15 @@ public sealed class EditModel(RuleService rules) : PersonPage
     public async Task OnGetAsync(string rule)
     {
         await LoadAsync(rule, fill: true);
-        Draw();
+        await DrawAsync();
     }
 
     public async Task<IActionResult> OnPostSaveAsync(string rule)
     {
-        if (await TryAsync(() => rules.SaveAsync(Person, Number(rule), new RuleInput(Name, Stage, Description, new RuleContent(Steps), TestValues, Version), Ct), keepTyped: true))
+        var profiles = 0;
+        if (await TryAsync(async () => profiles = await rules.SaveAsync(Person, Number(rule), new RuleInput(Name, Stage, Description, await ContentAsync(), TestValues, Version, TargetId), Ct), keepTyped: true))
         {
-            Flash(T("Rules.Saved"));
+            Flash(profiles == 0 ? T("Rules.Saved") : T(profiles == 1 ? "Rules.SavedFor.One" : "Rules.SavedFor", profiles));
             return Redirect("/rules");
         }
 
@@ -243,7 +244,7 @@ public sealed class EditModel(RuleService rules) : PersonPage
     private async Task<IActionResult> ShowAsync(string rule)
     {
         await LoadAsync(rule, fill: false);
-        Draw();
+        await DrawAsync();
         return Page();
     }
 
@@ -256,19 +257,26 @@ public sealed class EditModel(RuleService rules) : PersonPage
         }
 
         var view = await rules.GetAsync(Person, id, Ct);
-        Stored = view.Name;
+        (Stored, Uses) = (view.Name, view.Uses);
         if (fill)
         {
-            (Name, Stage, Description, Steps, TestValues) = (view.Name, view.Stage, view.Description, view.Content.Steps ?? [], view.TestValues);
+            (Name, Stage, Description, Steps, TestValues, TargetId) = (view.Name, view.Stage, view.Description, view.Content.Steps ?? [], view.TestValues, view.TargetId);
+            await FillAsync(view.Content.Row);
         }
 
         Version = fill || Newer ? view.Version : Version;
     }
 
-    private void Draw()
+    private async Task DrawAsync()
     {
         var content = new RuleContent(Steps);
         Document = EngineJson.Write(content);
+        if (Stage.IsForRows())
+        {
+            await DrawRuleAsync();
+            return;
+        }
+
         try
         {
             Probed = RuleService.Probe(Person, Stage, content, TestValues);

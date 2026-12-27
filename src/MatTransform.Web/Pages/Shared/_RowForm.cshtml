@@ -1,0 +1,46 @@
+@model RowForm
+@{
+  var offer = Model.Offer;
+}
+<dialog class="mat-dialog mat-dialog--lg" id="step-dialog" aria-labelledby="step-title" data-static>
+  <form class="mat-dialog__form" method="post" action="@Model.Here?handler=RulePut" novalidate asp-antiforgery="true" data-with="@Model.Form" data-live="@Model.Here?handler=RuleTry" data-live-parts="trial">
+    <div class="mat-dialog__head">@UiHtml.Icon(RowRuleLook.IconOf(offer.Rule))<h2 class="mat-dialog__title" id="step-title">@offer.Name(PageTexts.Language)</h2><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="@T["Dialog.Close"]">@UiHtml.Icon("x")</button></div>
+    <div class="mat-dialog__body tf-step">
+      @if (Model.Note is { Length: > 0 } note)
+      {
+        <div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("alert")<div class="mat-alert__body">@note</div></div>
+      }
+      <input type="hidden" name="Offer" value="@offer.Key" />
+      @if (Model.At is { } place)
+      {
+        <input type="hidden" name="At" value="@place" />
+      }
+      <partial name="_RowFields" model="Model" />
+      <section data-part="trial" aria-live="polite">
+        @if (Model.Tried is { } tried)
+        {
+          <partial name="_RowTrial" model="tried" />
+        }
+        else if (Model.Problem is { } problem)
+        {
+          <p class="mat-muted">@problem</p>
+        }
+      </section>
+    </div>
+    <div class="mat-dialog__foot">
+      <div class="mat-btn-row mat-btn-row--plain">
+        <button type="submit" class="mat-btn mat-btn--primary" data-fetch>@T[Model.At is null ? "Steps.Put" : "Steps.Take"]</button>
+        <button type="button" class="mat-btn mat-btn--secondary" data-dialog-close>@T["Dialog.Cancel"]</button>
+        <span class="mat-btn-row__spacer"></span>
+        @if (offer.Rule is not MatTransform.Engine.Rules.SavedRowRule)
+        {
+          <button type="submit" class="mat-btn mat-btn--ghost mat-btn--collapse" id="keep-rule" formaction="@Model.Here?handler=RuleKeep" data-fetch aria-label="@T["Bench.Keep"]" data-tip="@T["Bench.Keep"]">@UiHtml.Icon("wrench")<span>@T["Bench.Keep"]</span></button>
+        }
+        @if (Model.At is not null)
+        {
+          <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="@Model.Here?handler=RuleRemove" data-fetch aria-label="@T["Page.Remove"]" data-tip="@T["Page.Remove"]">@UiHtml.Icon("trash")<span>@T["Page.Remove"]</span></button>
+        }
+      </div>
+    </div>
+  </form>
+</dialog>
