@@ -37,11 +37,18 @@ function inspect(lang) {
     if (e.scrollWidth > e.clientWidth + 1) found.push(`${e.scrollWidth} px wide where ${e.clientWidth} fit: ${e.tagName.toLowerCase()}`);
   }
 
-  // the button that deletes stands away from the others, also where it has a line of its own
-  for (const e of document.querySelectorAll('.mat-btn-row__spacer ~ .mat-btn--danger')) {
-    const [row, style] = [e.parentElement.getBoundingClientRect(), getComputedStyle(e.parentElement)];
-    if (seen(e) && Math.abs(row.right - parseFloat(style.paddingRight) - e.getBoundingClientRect().right) > 2) found.push(`not at the right: ${label(e)}`);
+  // no button leaves its row, and the one that deletes stands away from the others, also where the letters are wider than here
+  const buttons = [...document.querySelectorAll('.mat-btn-row > .mat-btn, .mat-actions > .mat-btn')].filter(seen);
+  for (const spacing of ['', '.12em']) {
+    for (const e of buttons) e.style.letterSpacing = spacing;
+    for (const e of buttons) {
+      const right = e.parentElement.getBoundingClientRect().right - parseFloat(getComputedStyle(e.parentElement).paddingRight);
+      const off = right - e.getBoundingClientRect().right;
+      if (off < -2) found.push(`leaves its row${spacing && ' with wider letters'}: ${label(e)}`);
+      else if (off > 2 && e.matches('.mat-btn-row__spacer ~ .mat-btn--danger')) found.push(`not at the right${spacing && ' with wider letters'}: ${label(e)}`);
+    }
   }
+  for (const e of buttons) e.style.letterSpacing = '';
 
   const colour = value => {
     const parts = (value.match(/[\d.]+/g) || []).map(parseFloat);

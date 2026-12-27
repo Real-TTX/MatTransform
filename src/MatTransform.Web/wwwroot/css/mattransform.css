@@ -126,8 +126,6 @@
 .mat-field > .mat-check ~ .mat-hint { padding-left: 30px; } /* below the words, not below the box */
 .mat-input[inputmode="decimal"] { text-align: right; }
 
-@media (max-width: 600px) { .mat-btn-row:has(.tf-next) { flex-wrap: wrap; } } /* four buttons do not fit side by side */
-
 /* a value among the fields of a form that is changed on a page of its own */
 .tf-line { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-4); }
 .tf-line > div { display: grid; gap: var(--mat-space-1); min-width: 0; overflow-wrap: anywhere; }
@@ -297,6 +295,10 @@ form #taken { justify-self: start; margin-top: var(--mat-space-2); }
 
 /* the button that deletes stands at the right, also where it has a line of its own */
 .mat-btn-row__spacer ~ .mat-btn--danger { margin-left: auto; }
+@media (max-width: 600px) {
+  .mat-btn-row--form { flex-wrap: wrap; } /* what does not fit beside the others goes below them: how wide the letters are is up to the device */
+  .mat-btn-row--form > .mat-btn-row__spacer { flex-basis: 0; min-width: 0; } /* the gaps around it are enough before a button goes below */
+}
 
 /* ---- a toast covers neither the heading of a phone nor the last button of a form ---- */
 @media (max-width: 600px) { .mat-toasts { top: calc(var(--mat-space-2) + var(--mat-safe-top)); } }
