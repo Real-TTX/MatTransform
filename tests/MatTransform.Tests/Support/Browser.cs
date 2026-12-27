@@ -90,8 +90,12 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     public async Task<Answer> UploadAsync(string path, params (string Name, byte[] Content)[] files)
     {
         var form = Forms(await OpenAsync(path)).First(form => form.Contains("type=\"file\"", StringComparison.Ordinal));
-        var token = Fields(form).First(field => field.Name == TokenName);
-        using var content = new MultipartFormDataContent { { new StringContent(token.Value), token.Name } };
+        using var content = new MultipartFormDataContent();
+        foreach (var (name, value) in Fields(form).Where(field => field.Name != "files"))
+        {
+            content.Add(new StringContent(value), name);
+        }
+
         foreach (var (name, bytes) in files)
         {
             content.Add(new ByteArrayContent(bytes), "files", name);

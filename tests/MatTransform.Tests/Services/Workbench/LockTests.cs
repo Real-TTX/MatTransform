@@ -3,7 +3,6 @@ using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Rules;
-using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.People;
 using MatTransform.Infrastructure.Profiles;
 using MatTransform.Tests.Support;
@@ -26,7 +25,7 @@ public sealed class LockTests(TestApp app) : IClassFixture<TestApp>
         await app.ChangeAsync(person, draft, content => RuleEdit.Add(content, RuleStage.Result, Twice, out _));
         var view = await app.OutputAsync(person, draft);
         Task? save = null, keep = null;
-        await WhileAsync($"""select 1 from "Target" where "Id" = {view.Draft.TargetId} for update""", async waiting =>
+        await app.WhileAsync($"""select 1 from "Target" where "Id" = {view.Draft.TargetId} for update""", async waiting =>
         {
             save = app.SaveAsync(person, draft, new SaveOrder(view.Draft.Revision, PutOut: true, view.Output!.Seen));
             await waiting(1);
@@ -49,7 +48,7 @@ public sealed class LockTests(TestApp app) : IClassFixture<TestApp>
         draft = await app.ReopenAsync(person, saved.Delivery!.Value);
         var view = await app.OutputAsync(person, draft);
         Task? save = null, delete = null;
-        await WhileAsync($"""select 1 from "Target" where "Id" = {view.Draft.TargetId} for update""", async waiting =>
+        await app.WhileAsync($"""select 1 from "Target" where "Id" = {view.Draft.TargetId} for update""", async waiting =>
         {
             save = app.SaveAsync(person, draft, new SaveOrder(view.Draft.Revision, PutOut: true, view.Output!.Seen));
             await waiting(1);
@@ -60,26 +59,5 @@ public sealed class LockTests(TestApp app) : IClassFixture<TestApp>
         await delete!;
         Assert.False(await app.WithDbAsync(db => db.Accounts.AnyAsync(x => x.Id == person.Id)));
         Assert.Equal(2, await app.WithDbAsync(db => db.Versions.CountAsync(x => x.ProfileId == saved.Profile)));
-    }
-
-    /// <summary>Holds something while the others line up behind it, and lets go then.</summary>
-    /// <param name="line">Gets what waits until so many of them stand still.</param>
-    private Task WhileAsync(FormattableString hold, Func<Func<int, Task>, Task> line) => app.WithDbAsync(async db =>
-    {
-        await using var work = await db.Database.BeginTransactionAsync();
-        await db.Database.ExecuteSqlAsync(hold);
-        await line(count => WaitingAsync(db, count));
-        await work.RollbackAsync();
-        return true;
-    });
-
-    private static async Task WaitingAsync(AppDbContext db, int count)
-    {
-        for (var i = 0; await db.Database.SqlQuery<int>($"""select count(*)::int as "Value" from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'""").SingleAsync() < count; i++)
-        {
-            Assert.True(i < 200, "Nobody waits.");
-            await Task.Delay(25);
-            await db.Database.ExecuteSqlAsync($"select pg_stat_clear_snapshot()"); // a transaction sees the same picture for ever
-        }
     }
 }

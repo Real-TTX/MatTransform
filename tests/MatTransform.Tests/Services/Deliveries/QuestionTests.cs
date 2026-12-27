@@ -1,0 +1,192 @@
+using MatTransform.Core;
+using MatTransform.Core.Deliveries;
+using MatTransform.Core.Log;
+using MatTransform.Core.Profiles;
+using MatTransform.Core.Rights;
+using MatTransform.Infrastructure.Deliveries;
+using MatTransform.Tests.Support;
+using Microsoft.EntityFrameworkCore;
+
+namespace MatTransform.Tests.Services.Deliveries;
+
+/// <summary>A column has another name all of a sudden: it is asked for once, and what somebody says counts for this list or for ever.</summary>
+[Collection(DatabaseCollection.Name)]
+public sealed class QuestionTests(TestApp app) : IClassFixture<TestApp>
+{
+    private static readonly TypedAnswer Always = new("price", AnswerKind.Always, "price net"), Once = Always with { Kind = AnswerKind.Once };
+
+    [DbFact]
+    public async Task An_answer_for_ever_makes_a_version_and_a_word_and_the_next_list_asks_nothing()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        Assert.Equal((DeliveryState.Question, null), (second.State, second.WrittenRunId));
+        var question = (await AskedAsync(known, second.Id))!;
+        var column = Assert.Single(question.Columns);
+        Assert.Equal(("price", "price net", false, 1), (column.Column, column.Candidate, column.CanStayEmpty, question.Version));
+        Assert.Equal(1, await known.VersionAsync()); // nobody has said anything yet
+
+        await known.AnswerAsync(second.Id, Always);
+        Assert.Equal(1, await known.VersionAsync()); // and it only counts when the list has gone out
+        await app.WorkAsync("files");
+        var after = await app.DeliveryAsync(second.Id);
+        Assert.Equal((DeliveryState.Done, after.RunId), (after.State, after.WrittenRunId));
+        Assert.Contains(Known.Price(1), await known.TextAsync(second.Id), StringComparison.Ordinal);
+        Assert.Equal(2, await known.VersionAsync());
+        var version = await app.WithDbAsync(db => db.Versions.SingleAsync(x => x.ProfileId == known.Profile && x.Number == 2));
+        Assert.Equal(("„price net“ statt „price“", known.Person.Id), (version.Title.Text("de"), version.AccountId));
+        Assert.Contains("price net", (await app.WithDbAsync(db => db.Targets.SingleAsync(x => x.Key == known.Target))).Words.Rows.Select(row => row.Word?.Word));
+
+        var third = await known.SendAsync(Renamed(known, 42));
+        Assert.Equal((DeliveryState.Done, 2), (third.State, (await known.RunAsync(third.Id)).VersionNumber));
+        Assert.Equal(DeliveryState.Question, (await known.SendAsync()).State); // the old name is the unknown one now
+    }
+
+    [DbFact]
+    public async Task An_answer_for_one_list_changes_nothing_else()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await known.AnswerAsync(second.Id, Once);
+        await app.WorkAsync("files");
+        Assert.Equal((DeliveryState.Done, 1), ((await app.DeliveryAsync(second.Id)).State, await known.VersionAsync()));
+        Assert.DoesNotContain("price net", (await app.WithDbAsync(db => db.Targets.SingleAsync(x => x.Key == known.Target))).Words.Rows.Select(row => row.Word?.Word));
+        Assert.Equal(DeliveryState.Question, (await known.SendAsync(Renamed(known))).State);
+    }
+
+    /// <summary>The answer was the right one for the wrong column: the numbers of the articles stand where the prices were.</summary>
+    [DbFact]
+    public async Task An_answer_does_not_make_a_strange_list_go_out()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await known.AnswerAsync(second.Id, Always with { NewColumn = known.Tag + "a" });
+        await app.WorkAsync("files");
+        Assert.Equal((DeliveryState.Check, 1), ((await app.DeliveryAsync(second.Id)).State, await known.VersionAsync()));
+        Assert.Contains("Preis netto", await known.ReasonsAsync(second.Id), StringComparison.Ordinal);
+
+        await known.AnswerAsync(second.Id, Always); // another answer is possible as long as nothing has gone out
+        await app.WorkAsync("files");
+        Assert.Equal((DeliveryState.Done, 2), ((await app.DeliveryAsync(second.Id)).State, await known.VersionAsync()));
+    }
+
+    /// <summary>An answer that is given after somebody has looked at the result is learned as soon as that goes out.</summary>
+    [DbFact]
+    public async Task What_a_person_puts_out_is_learned_too()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known, 20));
+        await known.AnswerAsync(second.Id, Always);
+        await app.WorkAsync("files");
+        Assert.Contains("Only 20", await known.ReasonsAsync(second.Id), StringComparison.Ordinal);
+        Assert.Equal(1, await known.VersionAsync());
+        await known.PutOutAsync(second.Id);
+        Assert.Equal((DeliveryState.Done, 2), ((await app.DeliveryAsync(second.Id)).State, await known.VersionAsync()));
+    }
+
+    [DbFact]
+    public async Task A_field_can_stay_empty_for_once_unless_it_is_needed()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        Assert.Equal("Rule.AnswerNeeded", (await Assert.ThrowsAsync<RuleException>(() => known.AnswerAsync(second.Id, Once with { Kind = AnswerKind.Empty, NewColumn = null }))).Key);
+        Assert.Equal("Rule.AnswerColumn", (await Assert.ThrowsAsync<RuleException>(() => known.AnswerAsync(second.Id, Once with { NewColumn = "nowhere" }))).Key);
+        Assert.Equal("Rule.AnswerMissing", (await Assert.ThrowsAsync<RuleException>(() => known.AnswerAsync(second.Id))).Key);
+        Assert.Equal(DeliveryState.Question, (await app.DeliveryAsync(second.Id)).State);
+
+        var third = await known.SendAsync(Known.List(known.Tag).Replace("sku;name;", "sku;titel;", StringComparison.Ordinal));
+        await known.AnswerAsync(third.Id, new TypedAnswer("name", AnswerKind.Empty, null));
+        await app.WorkAsync("files");
+        Assert.Equal((DeliveryState.Check, 1), ((await app.DeliveryAsync(third.Id)).State, await known.VersionAsync())); // all names are gone, so a person looks at it
+        Assert.Contains("Bezeichnung", await known.ReasonsAsync(third.Id), StringComparison.Ordinal);
+        await known.PutOutAsync(third.Id);
+        Assert.Contains("F-10001;;", await known.TextAsync(third.Id), StringComparison.Ordinal);
+    }
+
+    /// <summary>The page does not offer it, so this is somebody who writes requests by hand.</summary>
+    [DbFact]
+    public async Task Whoever_only_checks_answers_for_this_list_and_not_for_ever()
+    {
+        var known = await Known.BeginAsync(app);
+        var checker = await app.AddPersonAsync("Checks" + known.Tag, AppRole.Checker);
+        var second = await known.SendAsync(Renamed(known), by: checker);
+        await Assert.ThrowsAsync<ForbiddenException>(() => known.AnswerAsync(checker, second.Id, Always));
+        Assert.Equal((DeliveryState.Question, 0), ((await app.DeliveryAsync(second.Id)).State, (await app.DeliveryAsync(second.Id)).Answers.Count));
+        await known.AnswerAsync(checker, second.Id, Once);
+        await app.WorkAsync("files");
+        Assert.Equal((DeliveryState.Done, 1), ((await app.DeliveryAsync(second.Id)).State, await known.VersionAsync()));
+        await Assert.ThrowsAsync<ForbiddenException>(async () => await known.AnswerAsync(await app.AddPersonAsync("Looks" + known.Tag), second.Id, Once));
+    }
+
+    /// <summary>The page was open while an administrator has made a checker of an editor.</summary>
+    [DbFact]
+    public async Task A_right_that_was_lost_since_the_page_was_opened_counts()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await RoleAsync(known, AppRole.Checker);
+        await Assert.ThrowsAsync<ForbiddenException>(() => known.AnswerAsync(second.Id, Always));
+        await RoleAsync(known, AppRole.Viewer);
+        await Assert.ThrowsAsync<ForbiddenException>(() => known.AnswerAsync(second.Id, Once));
+        Assert.Equal(DeliveryState.Question, (await app.DeliveryAsync(second.Id)).State);
+    }
+
+    /// <summary>The answer is given, and before the list goes out the person loses the right to change profiles: then it was good for this list only.</summary>
+    [DbFact]
+    public async Task Nothing_is_learned_from_somebody_who_may_not_change_profiles_any_more()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await known.AnswerAsync(second.Id, Always);
+        await app.BetweenAsync(second.Id, () => RoleAsync(known, AppRole.Checker));
+        Assert.Equal((DeliveryState.Done, 1), ((await app.DeliveryAsync(second.Id)).State, await known.VersionAsync()));
+    }
+
+    [DbFact]
+    public async Task Nothing_goes_out_for_somebody_who_may_not_put_anything_out_any_more()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await known.AnswerAsync(second.Id, Always);
+        await app.BetweenAsync(second.Id, () => RoleAsync(known, AppRole.Viewer));
+        var after = await app.DeliveryAsync(second.Id);
+        Assert.Equal((DeliveryState.Check, null, 1), (after.State, after.WrittenRunId, await known.VersionAsync()));
+        Assert.Contains("no longer export", await known.ReasonsAsync(second.Id), StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task Of_two_answers_only_the_first_one_counts()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        var version = (await AskedAsync(known, second.Id))!.Version;
+        await AnswerAsync(known, second.Id, version, Always);
+        await AnswerAsync(known, second.Id, version, Always); // a double click
+        await Assert.ThrowsAsync<ConflictException>(() => AnswerAsync(known, second.Id, version, Once));
+        Assert.Equal(1, await app.WithDbAsync(db => db.Jobs.CountAsync(x => x.Subject == second.Id)));
+        await app.WorkAsync("files");
+        await Assert.ThrowsAsync<ConflictException>(() => AnswerAsync(known, second.Id, version, Always));
+        Assert.Equal(1, (await app.LogAsync()).Count(line => line.DeliveryId == second.Id && line.Action == LogAction.QuestionAnswered));
+    }
+
+    /// <summary>Two lists with the same new name wait. The answer to the first one settles the other one too, but that one waits: nobody has looked at it.</summary>
+    [DbFact]
+    public async Task What_is_learned_helps_the_lists_that_wait()
+    {
+        var known = await Known.BeginAsync(app);
+        var (second, third) = (await known.SendAsync(Renamed(known)), await known.SendAsync(Renamed(known)));
+        await known.AnswerAsync(second.Id, Always);
+        await app.WorkAsync("files");
+        var after = await app.DeliveryAsync(third.Id);
+        Assert.Equal((DeliveryState.Check, null), (after.State, after.WrittenRunId));
+        Assert.Contains("version 2", await known.ReasonsAsync(third.Id), StringComparison.Ordinal);
+    }
+
+    private static string Renamed(Known known, int articles = 40) => Known.List(known.Tag, articles, heading: "price net");
+
+    private Task<OpenQuestion?> AskedAsync(Known known, long delivery) => app.WithAsync(sp => ((QuestionService)sp.GetService(typeof(QuestionService))!).GetAsync(known.Person, delivery));
+
+    private Task AnswerAsync(Known known, long delivery, int version, TypedAnswer answer) => app.WithAsync(sp => ((QuestionService)sp.GetService(typeof(QuestionService))!).AnswerAsync(known.Person, delivery, version, [answer]));
+
+    private Task RoleAsync(Known known, AppRole role) => app.WithDbAsync(db => db.Accounts.Where(x => x.Id == known.Person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Role, role)));
+}

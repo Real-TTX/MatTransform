@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Bench;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Engine.Rules;
@@ -130,6 +131,34 @@ public sealed class BigFileTests(SampleApp app, ITestOutputHelper output) : ICla
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20 into three files with {result.Files.Sum(file => file.Size) / 1024 / 1024} MB: {time:0.0} s, {result.Run.HeldBack} rows held back, {result.Run.Dropped} left out by {result.Run.Rules.Count} rules, {seen.Count} steps of progress seen, at most {memory} MB with the test beside it"));
         Assert.True(seen.Count > 5, "The progress stands still.");
         Assert.True(time < 30 * Patience, $"It takes {time} s.");
+        Assert.True(memory < 600 * Patience, $"{memory} MB.");
+    }
+
+    /// <summary>The next list of a supplier who is known: read, recognised, compared with the last one and written, without anybody looking at it.</summary>
+    [SpeedTheory]
+    [InlineData("known.csv")]
+    [InlineData("known.xlsx")]
+    public async Task The_next_large_list_goes_out_by_itself(string name)
+    {
+        var person = await app.AddPersonAsync(name, AppRole.Editor);
+        var list = name.EndsWith(".csv", StringComparison.Ordinal) ? Csv() : Xlsx();
+        var draft = await app.BeginAsync(person, name, list, name);
+        await app.BenchAsync(service => service.ChangeAsync(person, draft, 1, (content, _) => ProfileEdit.AddStep(ProfileEdit.AddStep(content, "currency", new FixedValue("EUR"), out var _1), "tax_rate", new FixedValue("19"), out var _2)));
+        await app.SaveAsync(person, draft);
+        await app.WorkAsync("files");
+        var sent = Assert.Single((await app.SendAsync(person, (name, list))).Added);
+        var clock = Stopwatch.StartNew();
+        Assert.True(await app.NextAsync());
+        var read = clock.Elapsed.TotalSeconds;
+        clock.Restart();
+        Assert.True(await app.NextAsync());
+        var time = clock.Elapsed.TotalSeconds;
+        var delivery = await app.DeliveryAsync(sent);
+        Assert.Equal((DeliveryState.Done, delivery.RunId), (delivery.State, delivery.WrittenRunId));
+        using var process = Process.GetCurrentProcess();
+        var memory = process.PeakWorkingSet64 / 1024 / 1024;
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}, {Rows} x 20: read and recognised after {read:0.0} s, judged and written into three files after {time:0.0} s, at most {memory} MB with the test beside it"));
+        Assert.True(time < 40 * Patience, $"It takes {time} s.");
         Assert.True(memory < 600 * Patience, $"{memory} MB.");
     }
 

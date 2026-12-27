@@ -132,6 +132,7 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await app.WorkAsync("files");
         var list = (await ada.UploadAsync("/import", ("Lindvogel neu.csv", Encoding.UTF8.GetBytes(PutOut.List)))).Location!.Split('?')[0];
         await app.WorkAsync("files");
+        await HandleAsync(ada, list, "Release");
         await ada.FillAsync(list.Replace("/deliveries", "/import", StringComparison.Ordinal), ("Profile", await app.WithDbAsync(db => db.Profiles.Select(x => x.Id.ToString()).SingleAsync())));
         await app.WorkAsync("files");
         var result = await ada.GetAsync(saved.Location!);
@@ -143,6 +144,29 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await app.WithDbAsync(db => db.Jobs.ExecuteUpdateAsync(set => set.SetProperty(x => x.Lost, 2))); // the program has died twice over it
         await app.WorkAsync("files");
         await HandleAsync(ada, list, "Release");
+        await KnownAsync(ada, list, id);
+    }
+
+    /// <summary>The next lists of a supplier, and what becomes of the profile.</summary>
+    private async Task KnownAsync(Browser ada, string before, long id)
+    {
+        var profile = "/profiles/" + await app.WithDbAsync(db => db.Profiles.Select(x => x.Id).SingleAsync());
+        await ada.FillAsync(before.Replace("/deliveries", "/import", StringComparison.Ordinal), ("Profile", profile.Split('/')[^1]));
+        await app.WorkAsync("files");
+        var again = await ada.GetAsync(before);
+        await HandleAsync(ada, before, "PutOut", ("Run", again.Values("Run")[0]), ("Outputs", again.Values("Outputs")[0]));
+        await app.WorkAsync("files");
+        await ada.FillAsync(profile + "/details", ("Description", "Kommt jeden Monat"));
+        var version = await app.WithDbAsync(db => db.Profiles.Select(x => x.CurrentVersionId!.Value).SingleAsync());
+        await app.WithDbAsync(db => db.Runs.Where(x => x.VersionId == version).ExecuteUpdateAsync(set => set.SetProperty(x => x.AppVersion, "0.0.1")));
+        await HandleAsync(ada, before, "Calculate", ("Run", await app.WithDbAsync(db => db.Deliveries.Where(x => x.Id == id).Select(x => x.RunId.ToString()!).SingleAsync())));
+        await app.WorkAsync("files");
+        await HandleAsync(ada, before, "Keep");
+        var asked = (await ada.UploadAsync("/import", ("Lindvogel dritte.csv", Encoding.UTF8.GetBytes(PutOut.List.Replace("price", "amount", StringComparison.Ordinal))))).Location!.Split('?')[0];
+        await app.WorkAsync("files");
+        await ada.SendAsync(await ada.GetAsync(asked + "/question"), ("Answers[0].Choice", "Other"), ("Answers[0].Other", "amount"));
+        await app.WorkAsync("files");
+        await PressAsync(ada, profile, "Delete");
     }
 
     /// <summary>Another button of the form on this page.</summary>
