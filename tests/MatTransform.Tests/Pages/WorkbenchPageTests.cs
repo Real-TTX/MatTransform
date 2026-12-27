@@ -43,7 +43,7 @@ public sealed class WorkbenchPageTests(SampleApp app) : IClassFixture<SampleApp>
         var delivery = await browser.GetAsync(here[..^5]);
         Assert.Contains("Weiter einrichten", delivery.Text, StringComparison.Ordinal);
         Assert.Contains(bench[..^7], delivery.Html, StringComparison.Ordinal);
-        Assert.Contains("Erste Lieferung: ", (await browser.GetAsync("/")).Text, StringComparison.Ordinal);
+        Assert.Contains("Angefangen: ", (await browser.GetAsync("/")).Text, StringComparison.Ordinal);
     }
 
     [DbFact]
@@ -137,19 +137,31 @@ public sealed class WorkbenchPageTests(SampleApp app) : IClassFixture<SampleApp>
         var revision = 1;
         foreach (var (field, value) in new[] { ("pack_size", "1"), ("currency", "EUR"), ("tax_rate", "19") })
         {
-            Assert.DoesNotContain("Alles gespeichert", (await browser.GetAsync(bench + "/fields/price_net")).Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Nur dieses Feld", (await browser.GetAsync(bench + "/fields/price_net")).Text, StringComparison.Ordinal);
             await browser.PostAsync($"{bench}/fields/{field}?handler=Put", token, ("Revision", $"{revision++}"), ("Offer", nameof(FixedValue)), ("Kind", nameof(FixedValue)), ("Text", value));
         }
 
         await browser.GetAsync(bench + "/fields/price_net?handler=Numbers&open=true");
         var last = await browser.GetAsync(bench + "/fields/price_net");
-        Assert.Contains("Alles gespeichert. Nur dieses Feld hat noch einen Fehler.", last.Text, StringComparison.Ordinal);
+        Assert.Contains("Nur dieses Feld hat noch einen Fehler.", last.Text, StringComparison.Ordinal);
         Assert.Contains("Noch frei: Farbe", last.Text, StringComparison.Ordinal);
-        Assert.Contains("1 Feld hat noch einen Fehler.", (await browser.GetAsync($"/deliveries/{delivery}")).Text, StringComparison.Ordinal);
+        Assert.Matches("Angefangen: [0-9]+ von 27 Feldern, 1 mit Fehler", (await browser.GetAsync($"/deliveries/{delivery}")).Text);
         await browser.PostAsync($"{bench}/fields/price_net?handler=Put", token, ("Revision", $"{revision}"), ("Offer", nameof(EmptyWhen)), ("Kind", nameof(EmptyWhen)), ("Text", "auf Anfrage"));
         await browser.GetAsync(bench + "/fields/price_net?handler=Numbers&open=true");
-        Assert.Contains("Alles gespeichert, kein Feld hat einen Fehler.", (await browser.GetAsync(bench + "/fields/supplier")).Text, StringComparison.Ordinal);
-        Assert.Contains("Kein Feld hat einen Fehler.", (await browser.GetAsync($"/deliveries/{delivery}")).Text, StringComparison.Ordinal);
+        Assert.Contains("Kein Feld hat einen Fehler.", (await browser.GetAsync(bench + "/fields/supplier")).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("mit Fehler", (await browser.GetAsync($"/deliveries/{delivery}")).Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task A_list_without_any_price_never_looks_as_if_all_were_well()
+    {
+        var person = await PersonAsync();
+        var draft = await app.BeginAsync(person, "list.csv", Encoding.UTF8.GetBytes("Artikel-Nr.;Bezeichnung;Währung;MwSt.;VPE\nT-1;Hammer;EUR;19;1\nT-2;Zange;EUR;19;1\n"), "Supplier " + person.Id);
+        using var browser = await app.BrowserAsync(person);
+        await browser.GetAsync($"/workbench/{draft}/output?handler=Numbers&open=true");
+        var page = await browser.GetAsync($"/workbench/{draft}/output");
+        Assert.Contains("Preis netto: noch nichts zugeordnet", page.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Keine Hinweise", page.Text, StringComparison.Ordinal);
     }
 
     [DbFact]

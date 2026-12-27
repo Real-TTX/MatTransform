@@ -11,6 +11,7 @@
   <partial name="_EnterSaves" />
   <partial name="_FormNotes" model="Model" />
   <input type="hidden" name="Seen" value="@Model.Seen" />
+  <input type="hidden" name="Draft" value="@Model.Draft" />
   <div class="tf-split tf-output">
     <div class="mat-card tf-output__settings"><div class="mat-card__body"><partial name="_OutputFields" model="@((Model.Input, Model.FocusOn(Model.Stored is null ? "Name" : null)))" /></div></div>
     <section class="mat-card tf-output__preview tf-preview" aria-label="@T["Preview.Title"]" data-part="preview" data-keep="@Model.Preview.Waiting"><partial name="_FormPreview" model="Model.Preview" /></section>
@@ -51,5 +52,5 @@
       }
     </section>
   </div>
-  <partial name="_FormButtons" model="@(new FormButtons(Model.Here, Model.Target + "/outputs", Delete: Model.Stored is { } name ? new DeleteQuestion(name, T["Outputs.Delete.Then"]) : null))" />
+  <partial name="_FormButtons" model="@(new FormButtons(Model.Here, Model.Back(Model.View.TargetId), Delete: Model.Stored is { } name ? new DeleteQuestion(name, T["Outputs.Delete.Then"]) : null))" />
 </form>

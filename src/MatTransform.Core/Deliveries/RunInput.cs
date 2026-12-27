@@ -1,3 +1,4 @@
+using MatTransform.Core.Bench;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Engine.Mapping;
@@ -18,6 +19,9 @@ public sealed record RunOutput(string Key, string Name, Output Output);
 public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields, IReadOnlyDictionary<string, RuleContent> Rules, IReadOnlyDictionary<string, string> RuleNames, IReadOnlyList<RunOutput> Outputs,
     IReadOnlyList<string> GoneFields)
 {
+    /// <summary>The prices that an article normally has, in the order of the target. Those of the tiers are not among them: most articles have none.</summary>
+    public IReadOnlyList<string> Prices { get; init; } = [];
+
     /// <summary>The same for everything that gives the same values. Neither the name of a field counts nor the order in which the fields were mapped.</summary>
     public string InputHash() => EngineJson.HashOf(new { Profile = Profile with { Fields = [.. Profile.Fields.OrderBy(field => field.FieldId, StringComparer.Ordinal)] }, Rules, Fields = Fields.Select(field => new { field.Id, field.Type, field.Required, field.Minimum, field.Maximum }) });
 
@@ -26,6 +30,25 @@ public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields
 
     /// <summary>What somebody has looked at when they say that it may go out. With another one by now they have not.</summary>
     public string Seen() => InputHash() + OutputHash();
+
+    /// <summary>Whether the field stands in one of the files.</summary>
+    public bool Carries(string field) => Outputs.Any(output => Carries(output.Output, field));
+
+    /// <summary>
+    /// What is worth a word. A missing price is, when its field stands in one of the files. When nobody has mapped the field that counts for the first price only: a supplier who names no
+    /// list price would get the same hint with every list.
+    /// </summary>
+    public IReadOnlyList<CountedFinding> Relevant(IEnumerable<CountedFinding> findings)
+    {
+        var prices = Prices.Where(Carries).ToList();
+        prices.RemoveAll(price => price != prices[0] && !Profile.Fields.Any(field => field.FieldId == price && ProfileEdit.IsFilled(field)));
+        return [.. findings.Where(finding => !finding.IsWithoutPrice || prices.Contains(finding.Field!))];
+    }
+
+    /// <summary>Signs that one of the files cannot hold and that are replaced there.</summary>
+    /// <param name="signs">Those that stand in each field.</param>
+    public string Replaced(IReadOnlyDictionary<string, string> signs) => string.Concat(Outputs
+        .SelectMany(output => OutputWriter.Unknown(output.Output.Format, signs.Where(one => Carries(output.Output, one.Key)).SelectMany(one => one.Value.EnumerateRunes()))).Distinct().Order());
 
     /// <summary>Outputs that would stop at the first row. Nothing is read for that.</summary>
     public IReadOnlyList<BrokenOutput> Broken()
@@ -57,6 +80,8 @@ public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields
         var mappings = Profile.Fields.Where(mapping => mapping.Column is not null && ids.Contains(mapping.FieldId)).Select(mapping => mapping with { Steps = [] });
         return new Transformation(table, fields, Profile with { Fields = [.. mappings], RowRules = [], ResultRules = [], SharedForAllFields = true }, Library());
     }
+
+    private static bool Carries(Output output, string field) => output.AllOtherFields || output.Fields.Contains(field);
 
     private RuleLibrary Library() => new()
     {

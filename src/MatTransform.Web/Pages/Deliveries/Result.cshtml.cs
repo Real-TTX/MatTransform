@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace MatTransform.Web.Pages.Deliveries;
 
-/// <summary>The first articles of the newest calculation, in all fields that have a value.</summary>
+/// <summary>The first articles of the newest calculation, in all fields that go out or have a value. A price that is empty everywhere is one that somebody has to see.</summary>
 [SignedIn]
 public sealed class ResultModel(ResultService results, DeliveryService deliveries) : PersonPage
 {
@@ -24,14 +24,14 @@ public sealed class ResultModel(ResultService results, DeliveryService deliverie
 
     public async Task<IActionResult> OnGetAsync(long id)
     {
-        if ((await results.GetAsync(Person, id, Ct)).Run is not { Good: > 0 } run)
+        if ((await results.GetAsync(Person, id, Ct)).Shown is not { Good: > 0 } run)
         {
             return Redirect($"/deliveries/{id}"); // there it says why
         }
 
         (Id, FileName, Good) = (id, (await deliveries.GetAsync(Person, id, Ct)).FileName, run.Good);
         Rows = run.Sample.For(run.Input.Fields);
-        Fields = [.. run.Input.Fields.Index().Where(field => Rows.Any(row => !row.Values[field.Index].IsBlank)).Select(field => (field.Item, field.Index))];
+        Fields = [.. run.Input.Fields.Index().Where(field => run.Input.Carries(field.Item.Id) || Rows.Any(row => !row.Values[field.Index].IsBlank)).Select(field => (field.Item, field.Index))];
         return Page();
     }
 

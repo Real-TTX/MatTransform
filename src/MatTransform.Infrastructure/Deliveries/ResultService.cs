@@ -11,8 +11,18 @@ namespace MatTransform.Infrastructure.Deliveries;
 /// <param name="Run">The newest calculation; nothing when there was none.</param>
 /// <param name="Written">The one whose files lie there.</param>
 /// <param name="Files">The files of <paramref name="Written"/>.</param>
+/// <param name="Rest">The table with the rows of <see cref="Shown"/> that stay out.</param>
 /// <param name="Progress">How far the calculation is that runs at this moment.</param>
-public sealed record DeliveryResult(DeliveryRun? Run, DeliveryRun? Written, IReadOnlyList<OutputFile> Files, RunState? Progress);
+public sealed record DeliveryResult(DeliveryRun? Run, DeliveryRun? Written, IReadOnlyList<OutputFile> Files, OutputFile? Rest, RunState? Progress)
+{
+    /// <summary>What the page is about: the newest calculation, unless nothing can go out of it and there is one that has.</summary>
+    public DeliveryRun? Shown => ShownOf(Run, Written);
+
+    /// <summary>Why the files could not be written anew. The old ones are still there.</summary>
+    public IReadOnlyList<CheckReason> Stopped => Run is not null && Run != Shown ? Run.Reasons : [];
+
+    internal static DeliveryRun? ShownOf(DeliveryRun? run, DeliveryRun? written) => run is { IsBlocked: true } && written is not null ? written : run;
+}
 
 /// <summary>Shows results and hands out the files that were written.</summary>
 public sealed class ResultService(AppDbContext db, FileStore store, RunProgress progress)
@@ -23,8 +33,17 @@ public sealed class ResultService(AppDbContext db, FileStore store, RunProgress 
         ArgumentNullException.ThrowIfNull(actor);
         var one = await db.Deliveries.Where(x => x.Id == delivery).Select(x => new { x.State, x.RunId, x.WrittenRunId }).SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
         var runs = await db.Runs.AsNoTracking().Where(x => x.Id == one.RunId || x.Id == one.WrittenRunId).ToListAsync(cancel);
-        var files = await db.Files.AsNoTracking().Where(x => x.RunId == one.WrittenRunId).OrderBy(x => x.Kind).ThenBy(x => x.Id).ToListAsync(cancel);
-        return new DeliveryResult(runs.Find(run => run.Id == one.RunId), runs.Find(run => run.Id == one.WrittenRunId), files, one.State == DeliveryState.Calculating ? progress.Of(delivery) : null);
+        var files = await db.Files.AsNoTracking().Where(x => x.RunId == one.RunId || x.RunId == one.WrittenRunId).OrderBy(x => x.Id).ToListAsync(cancel);
+        var written = runs.Find(run => run.Id == one.WrittenRunId);
+        var run = runs.Find(run => run.Id == one.RunId);
+        var shown = DeliveryResult.ShownOf(run, written);
+        var places = written?.Input.Outputs.Index().ToDictionary(output => output.Item.Key, output => output.Index) ?? [];
+        return new DeliveryResult(
+            run,
+            written,
+            [.. files.Where(file => file.RunId == written?.Id).OrderBy(file => file.Kind).ThenBy(file => places.GetValueOrDefault(file.OutputKey ?? "", int.MaxValue))],
+            files.Find(file => file.RunId == shown?.Id && file.Kind == OutputFileKind.HeldBack),
+            one.State == DeliveryState.Calculating ? progress.Of(delivery) : null);
     }
 
     /// <summary>A file that was written. The caller closes it.</summary>
@@ -32,7 +51,7 @@ public sealed class ResultService(AppDbContext db, FileStore store, RunProgress 
     public async Task<(string Name, Stream Content)> OpenAsync(Person actor, long delivery, long file, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var one = await db.Files.Where(x => x.Id == file && db.Deliveries.Any(owner => owner.Id == delivery && owner.WrittenRunId == x.RunId)).Select(x => new { x.FileName, x.StoredAs }).SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
+        var one = await db.Files.Where(x => x.Id == file && db.Deliveries.Any(owner => owner.Id == delivery && (owner.WrittenRunId == x.RunId || owner.RunId == x.RunId))).Select(x => new { x.FileName, x.StoredAs }).SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
         try
         {
             return (one.FileName, store.Open(delivery, one.StoredAs));

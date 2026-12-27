@@ -81,6 +81,7 @@ public static class DependencyInjection
         services.AddScoped<RunInputs>();
         services.AddScoped<Calculation>();
         services.AddScoped<OrderService>();
+        services.AddScoped<OtherProfile>();
         services.AddScoped<ResultService>();
         services.AddScoped<IJobHandler, ReadHandler>();
         services.AddScoped<IJobHandler, RunHandler>();

@@ -38,6 +38,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/deliveries/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/files/{file:long}"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/result"] = [Away, Ok, Ok, Ok, Ok],
+        ["/deliveries/{id:long}/rows"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/original"] = [Away, Ok, Ok, Ok, Ok],
         ["/error"] = [404, 404, 404, 404, 404], // there is nothing to see when nothing went wrong
         ["/forgot"] = [Ok, Ok, Ok, Ok, Ok],
@@ -178,7 +179,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     /// <summary>The address with something in the places that stand for something.</summary>
     private string Real(string address, long person)
     {
-        var id = address.EndsWith("/result", StringComparison.Ordinal) || address.EndsWith("/{file:long}", StringComparison.Ordinal) ? _written.Delivery : address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
+        var id = address.EndsWith("/result", StringComparison.Ordinal) || address.EndsWith("/rows", StringComparison.Ordinal) || address.EndsWith("/{file:long}", StringComparison.Ordinal) ? _written.Delivery : address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
         return Places().Replace(address, place => place.Value switch
         {
             "{id:long}" => id.ToString(CultureInfo.InvariantCulture),

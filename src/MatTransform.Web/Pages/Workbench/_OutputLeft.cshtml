@@ -4,13 +4,24 @@
 @{
   var view = Model.View;
   var part = view.Output!;
-  var hints = part.Reasons.Where(reason => !reason.Blocks || reason.Code != CheckCode.NoRowGood).ToList(); // that one stands at the button, and the findings say why
-  var names = view.Marks.ToDictionary(mark => mark.Key, mark => mark.Row.Field.Name);
-  var missing = view.Marks.Where(mark => mark.Row.Field.Required && !mark.IsFilled && part.Findings.All(finding => finding.Field != mark.Key)).ToList();
+  var marks = view.Marks.ToDictionary(mark => mark.Key);
+  var gone = view.Marks.Where(mark => mark.IsColumnGone).ToList(); // each has a line with its field, and what else is wrong with it comes from that
+  var hints = part.Reasons.Where(reason => reason.IsHint || reason.Blocks && reason.Code is not (CheckCode.NoRowGood or CheckCode.NoOutput)).Select(Rest).OfType<CheckReason>().ToList(); // those two stand at the button
+  var known = part.Reasons.FirstOrDefault(reason => reason.Code == CheckCode.KnownLists);
+  var findings = part.Findings.Where(finding => gone.All(mark => mark.Key != finding.Field)).ToList();
+  var missing = view.Marks.Where(mark => mark.Row.Field.Required && !mark.IsFilled && findings.All(finding => finding.Field != mark.Key)).ToList();
+  var all = hints.Count + gone.Count + findings.Count + missing.Count;
+
+  // a column that only a step uses belongs to no field here
+  CheckReason? Rest(CheckReason reason)
+  {
+    var others = reason.Code == CheckCode.ColumnsMissing ? reason.Values.Where(column => gone.All(mark => !string.Equals(mark.Column, column, StringComparison.OrdinalIgnoreCase))).ToList() : null;
+    return others is null ? reason : others.Count == 0 ? null : new CheckReason(reason.Code, others);
+  }
 }
-<div class="tf-pane__head"><h2 id="hints-title">@T["Bench.Hints"]</h2>@if (part.Findings.Count > 0) { <span class="mat-badge mat-badge--soft">@UiHtml.Number(part.Findings.Count + hints.Count)</span> }</div>
+<div class="tf-pane__head"><h2 id="hints-title">@T["Bench.Hints"]</h2>@if (all > 0) { <span class="mat-badge mat-badge--soft">@UiHtml.Number(all)</span> }</div>
 <div class="tf-out" data-scroll="hints">
-  @if (hints.Count + part.Findings.Count + missing.Count == 0)
+  @if (all == 0)
   {
     <p class="tf-clear">@UiHtml.Icon("check-circle")<span>@T["Bench.Hints.None"]</span></p>
   }
@@ -19,15 +30,30 @@
     <ul class="mat-itemlist tf-hints @(view.IsCounting ? "is-old" : "")">
       @foreach (var hint in hints)
       {
-        <li class="mat-item"><div class="mat-item__main">
-          <span class="mat-item__lead"><span class="mat-item__tile @(hint.Blocks ? "mat-item__tile--error" : "mat-item__tile--warn")">@UiHtml.Icon(hint.Blocks ? "x-circle" : "alert")</span></span>
-          <span class="mat-item__body"><span class="mat-item__title">@hint.Text(PageTexts.Language)</span></span>
-        </div></li>
+        <li class="mat-item">
+          @if (hint.Code is CheckCode.OtherLists or CheckCode.DamagedCharacters)
+          {
+            <a class="mat-item__main" href="/workbench/@view.Draft.Id/reading" data-fetch><partial name="_Reason" model="hint" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></a>
+          }
+          else
+          {
+            <div class="mat-item__main"><partial name="_Reason" model="hint" /></div>
+          }
+        </li>
       }
-      @foreach (var finding in part.Findings)
+      @foreach (var mark in gone)
       {
+        <li class="mat-item"><a class="mat-item__main" href="/workbench/@view.Draft.Id/fields/@mark.Key" data-fetch>
+          <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--error">@UiHtml.Icon("x-circle")</span></span>
+          <span class="mat-item__body"><span class="mat-item__title">@T["Finding.Field", mark.Row.Field.Name, T["Bench.ColumnGone.Short", T.Column(mark.Column!)]]</span><span class="mat-item__text">@T["Bench.ColumnGone.Do"]</span></span>
+          <span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
+        </a></li>
+      }
+      @foreach (var finding in findings)
+      {
+        var at = finding.Field is null ? null : marks.GetValueOrDefault(finding.Field);
         <li class="mat-item"><a class="mat-item__main" href="@(finding.Field is null ? $"/workbench/{view.Draft.Id}/reading" : $"/workbench/{view.Draft.Id}/fields/{finding.Field}")" data-fetch>
-          <partial name="_Hint" model="(finding, finding.Field is null ? null : names.GetValueOrDefault(finding.Field))" />
+          <partial name="_Hint" model="(finding, at?.Row.Field.Name, at?.IsFilled ?? true)" />
           <span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
         </a></li>
       }
@@ -35,15 +61,19 @@
       {
         <li class="mat-item"><a class="mat-item__main" href="/workbench/@view.Draft.Id/fields/@mark.Key" data-fetch>
           <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--error">@UiHtml.Icon("x-circle")</span></span>
-          <span class="mat-item__body"><span class="mat-item__title">@mark.Row.Field.Name</span><span class="mat-item__text">@T["Bench.Missing"]</span></span>
+          <span class="mat-item__body"><span class="mat-item__title">@T["Finding.Field", mark.Row.Field.Name, T["Bench.Missing"]]</span></span>
           <span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
         </a></li>
       }
     </ul>
   }
+  @if (known is not null)
+  {
+    <p class="tf-pane__note">@known.Text(PageTexts.Language)</p>
+  }
   @if (part.First is { } first)
   {
-    <div class="tf-pane__head tf-out__head"><h2 id="first-title">@T["Bench.Arrives"]</h2><span class="mat-muted">@part.Outputs.First(output => output.IsChosen).Name</span></div>
+    <div class="tf-pane__head tf-out__head"><h2 id="first-title">@T["Bench.Arrives"]</h2><span class="mat-muted">@T["Bench.Arrives.What", part.Outputs.First(output => output.IsChosen).Name, T.Count(view.Count.Tally?.First.Count ?? 0, "Bench.Arrives.First")]</span></div>
     @if (first.Table is { } table)
     {
       <div class="tf-out__table" data-scroll="arrives" tabindex="0" role="region" aria-labelledby="first-title"><partial name="_Sheet" model="table" /></div>

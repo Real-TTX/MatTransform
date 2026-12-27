@@ -89,6 +89,7 @@ public enum LogAction
     DeliveryDeleted,
     ProfileBegun,
     ProfileChosen,
+    ProfileReleased,
     ProfileSaved,
     Calculated,
     CalculationFailed,

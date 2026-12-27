@@ -109,6 +109,7 @@
 
 /* the columns that no field uses yet */
 .tf-free__search { flex: none; padding: 0 var(--mat-space-4) var(--mat-space-3); }
+.tf-gone { padding: 0 var(--mat-space-4) var(--mat-space-4); }
 .tf-free { position: relative; border-top: 1px solid var(--mat-border); }
 .tf-free .mat-itemlist, .tf-free .mat-item { display: block; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .tf-free .mat-item[hidden] { display: none; }

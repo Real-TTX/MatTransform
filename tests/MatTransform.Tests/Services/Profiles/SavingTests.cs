@@ -98,7 +98,7 @@ public sealed class SavingTests(SampleApp app) : IClassFixture<SampleApp>
         var (person, draft) = await BeginAsync("Lindvogel");
         var saved = await app.SaveAsync(person, draft);
         await app.WorkAsync("files");
-        var again = await app.WithAsync(sp => sp.GetRequiredService<DraftOpener>().OpenAsync(person, saved.Delivery!.Value));
+        var again = (await app.OpenAsync(person, saved.Delivery!.Value)).Id;
         var view = await app.OutputAsync(person, again);
         Assert.Equal(0, view.Draft.Saved!.Changes);
         var same = await app.SaveAsync(person, again, new SaveOrder(view.Draft.Revision, true, view.Output!.Seen));
@@ -165,13 +165,12 @@ public sealed class SavingTests(SampleApp app) : IClassFixture<SampleApp>
         var view = await app.OutputAsync(person, draft);
         await Assert.ThrowsAsync<ConflictException>(() => app.SaveAsync(person, draft, new SaveOrder(view.Draft.Revision - 1, true, view.Output!.Seen)));
         await Assert.ThrowsAsync<ConflictException>(() => app.SaveAsync(person, draft, new SaveOrder(view.Draft.Revision, true, "something else")));
-        await app.BenchAsync(service => service.SetOutputsAsync(person, draft, view.Draft.Revision, [], alwaysAsk: true));
+        await app.BenchAsync(service => service.SetOutputsAsync(person, draft, view.Draft.Revision, []));
         var none = await app.OutputAsync(person, draft);
         Assert.Equal(CheckCode.NoOutput, none.Output!.Block!.Code);
         Assert.Equal("Rule.OutputMissing", (await Assert.ThrowsAsync<RuleException>(() => app.SaveAsync(person, draft, new SaveOrder(none.Draft.Revision, true, none.Output.Seen)))).Key);
-        await Assert.ThrowsAsync<ConflictException>(() => app.BenchAsync(service => service.SetOutputsAsync(person, draft, none.Draft.Revision, ["nothing"], alwaysAsk: false)));
-        var saved = await app.SaveAsync(person, draft, new SaveOrder(none.Draft.Revision));
-        Assert.True((await VersionsAsync(saved.Profile))[0].Content.AlwaysAsk);
+        await Assert.ThrowsAsync<ConflictException>(() => app.BenchAsync(service => service.SetOutputsAsync(person, draft, none.Draft.Revision, ["nothing"])));
+        Assert.Equal(1, (await app.SaveAsync(person, draft, new SaveOrder(none.Draft.Revision))).Number);
     }
 
     [DbFact]

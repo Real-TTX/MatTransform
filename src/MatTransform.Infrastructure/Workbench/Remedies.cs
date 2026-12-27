@@ -15,7 +15,7 @@ internal static class Remedies
 
     public static AdvisedFinding Of(BenchSource source, string field, CountedFinding finding)
     {
-        if (finding.Code == ProblemCode.Missing && finding.FirstRows.Select(source.Find).OfType<Engine.Reading.SourceRow>().All(IsHeading))
+        if (finding is { Code: ProblemCode.Missing, Blocks: true } && finding.FirstRows.Select(source.Find).OfType<Engine.Reading.SourceRow>().All(IsHeading))
         {
             return new AdvisedFinding(finding, [], IsHeading: true);
         }
@@ -52,7 +52,7 @@ internal static class Remedies
         var keys = StepKeys.Of(there);
         switch (finding.Code)
         {
-            case ProblemCode.Missing when !there.Any(step => step is WhenEmpty or FixedValue):
+            case ProblemCode.Missing when finding.Blocks && !there.Any(step => step is WhenEmpty or FixedValue):
                 yield return new Advice(AdvicePlace.Step, new WhenEmpty(""));
                 break;
             case ProblemCode.NotYesNo:

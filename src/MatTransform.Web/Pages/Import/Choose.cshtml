@@ -2,7 +2,7 @@
 @model ChooseModel
 @{
   ViewData["Title"] = T[Model.Choice.Profiles.Count > 0 ? "Choose.Which" : "Choose.Title"];
-  ViewData["Sub"] = Model.KnowsIt ? null : T[Model.MayEdit ? "Choose.Sub" : "Choose.Others"];
+  ViewData["Sub"] = Model.KnowsIt ? null : Model.IsTie ? T["Choose.Tie", string.Join(", ", Model.Choice.Likely.Select(one => one.Name))] : T[Model.MayEdit ? "Choose.Sub" : "Choose.Others"];
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries") };
   ViewData["Narrow"] = true;
 }
@@ -12,7 +12,11 @@
   <span class="tf-file__text"><a href="/deliveries/@Model.Choice.Id">@Model.Choice.FileName</a><span>@EngineText.Of(PageTexts.Language, Model.Choice.Kind), @T.Size(Model.Choice.Rows, Model.Choice.Columns)</span></span>
   <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" data-confirm-title="@T["Choose.Discard"]" data-confirm="@T["Delivery.Delete.Then"]" data-confirm-ok="@T["Choose.Discard.Ok"]" data-confirm-danger>@UiHtml.Icon("upload")<span>@T["Choose.OtherFile"]</span></button>
 </form>
-@if (Model.KnowsIt || !Model.MayEdit && Model.Choice.Profiles.Count > 0)
+@if (Model.Choice.Others is { } others)
+{
+  <div class="mat-alert mat-alert--warning">@UiHtml.Icon("alert")<div class="mat-alert__body">@CheckReason.Of(others).Text(PageTexts.Language)</div></div>
+}
+@if (Model.IsKnown || !Model.MayEdit && Model.Choice.Profiles.Count > 0)
 {
   <partial name="_Profile" model="Model" />
 }
@@ -33,7 +37,7 @@ else if (Model.MayEdit)
         <div class="mat-card__head"><h2 class="mat-card__title">@T["Choose.Title"]</h2></div>
       }
       <div class="mat-card__body mat-form__grid">
-        <mat-field name="Name" label="@T["Choose.Supplier"]" value="@Model.Name" required msg-required="@T["Rule.SupplierMissing"]" maxlength="@Limits.Name" autocomplete="off" autofocus="@(Model.FocusOn(Model.KnowsIt ? null : "Name") == "Name")" full />
+        <mat-field name="Name" label="@T["Choose.Supplier"]" value="@Model.Name" required msg-required="@T["Rule.SupplierMissing"]" maxlength="@Limits.Name" autocomplete="off" autofocus="@(Model.FocusOn(Model.IsKnown ? null : "Name") == "Name")" full />
         @if (Model.Taken is { } other)
         {
           <a class="mat-btn mat-btn--secondary mat-btn--sm" id="taken" href="/workbench/@other">@T["Choose.Taken"]</a>
@@ -53,12 +57,12 @@ else if (Model.MayEdit)
       </div>
     </div>
     <mat-buttons>
-      <button type="submit" class="mat-btn @(Model.KnowsIt ? "mat-btn--secondary" : "mat-btn--primary")"><span>@T["Choose.Continue"]</span>@UiHtml.Icon("chevron-right")</button>
+      <button type="submit" class="mat-btn @(Model.IsKnown ? "mat-btn--secondary" : "mat-btn--primary")"><span>@T["Choose.Continue"]</span>@UiHtml.Icon("chevron-right")</button>
       <a class="mat-btn mat-btn--secondary" href="/deliveries/@Model.Choice.Id">@T["Dialog.Cancel"]</a>
     </mat-buttons>
   </form>
 }
-@if (Model.MayEdit && !Model.KnowsIt && Model.Choice.Profiles.Count > 0)
+@if (Model.MayEdit && !Model.IsKnown && Model.Choice.Profiles.Count > 0)
 {
   <partial name="_Profile" model="Model" />
 }

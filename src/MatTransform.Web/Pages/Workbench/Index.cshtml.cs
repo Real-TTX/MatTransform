@@ -135,6 +135,9 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
         ? ProfileEdit.Read(content, content.Profile.Reading with { HeaderRow = Reading.HeaderRow }, content.Profile.Numbers, content.Profile.Dates)
         : throw new ConflictException());
 
+    /// <summary>The right sheet is read, and the others do not matter.</summary>
+    public Task<IActionResult> OnPostListAsync() => DoAsync(() => bench.ConfirmListAsync(Person, Draft, Revision, Ct));
+
     public Task<IActionResult> OnPostResetAsync() => DoAsync(() => bench.ResetReadingAsync(Person, Draft, Revision, Ct));
 
     public Task<IActionResult> OnPostColumnAsync()

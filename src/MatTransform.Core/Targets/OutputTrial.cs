@@ -68,12 +68,13 @@ public static class OutputTrial
         return file.ToArray();
     }
 
-    /// <summary>The same cells in a file that is easy to take apart again.</summary>
+    /// <summary>The same cells in a file that is easy to take apart again. The encoding stays, so that a letter it does not know is replaced here too.</summary>
     private static PreviewTable Table(Output output, CsvFormat csv, IReadOnlyList<TargetField> fields, IReadOnlyList<ResultRow> rows)
     {
-        var plain = output with { Format = csv with { Delimiter = ";", Quotes = CsvQuotes.Always, Encoding = OutputEncoding.Utf8, WindowsLineEnds = true, Header = true } };
+        var encoding = csv.Encoding == OutputEncoding.Windows1252 ? TextEncoding.Windows1252 : TextEncoding.Utf8;
+        var plain = output with { Format = csv with { Delimiter = ";", Quotes = CsvQuotes.Always, Encoding = encoding == TextEncoding.Windows1252 ? csv.Encoding : OutputEncoding.Utf8, WindowsLineEnds = true, Header = true } };
         using var file = new MemoryStream(Write(plain, fields, rows));
-        using var table = SourceTable.Open(file, SourceFile, new ReadOptions { Kind = FileKind.Delimited, Delimiter = ';', HeaderRow = 1, Encoding = TextEncoding.Utf8 });
+        using var table = SourceTable.Open(file, SourceFile, new ReadOptions { Kind = FileKind.Delimited, Delimiter = ';', HeaderRow = 1, Encoding = encoding });
         var columns = output.Fields.Select(key => fields.First(field => field.Id == key)).Concat(output.AllOtherFields ? fields.Where(field => !output.Fields.Contains(field.Id)) : []);
         return new PreviewTable([.. columns.Select(field => (field.TechnicalName, FieldInput.HasLimits(field.Type)))], [.. table.Rows().Select(row => (IReadOnlyList<string>)[.. row.Cells.Select(cell => cell.AsText())])]);
     }

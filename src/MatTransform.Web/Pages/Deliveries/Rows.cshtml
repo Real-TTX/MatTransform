@@ -1,0 +1,40 @@
+@page "/deliveries/{id:long}/rows"
+@model RowsModel
+@{
+  ViewData["Title"] = T["Out.HeldBack"];
+  ViewData["Sub"] = Model.Held.Rows.Count == Model.All ? T.Count(Model.All, "Rows.All") : T["Rows.First", Model.Held.Rows.Count, UiHtml.Number(Model.All)];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries"), new(Model.FileName, $"/deliveries/{Model.Id}") };
+}
+<form method="post" action="/deliveries/@Model.Id?handler=Open" asp-antiforgery="true">
+  <section class="mat-card tf-lines">
+    <div class="tf-result" tabindex="0" role="region" aria-label="@T["Out.HeldBack"]">
+      <table class="tf-sheet tf-held">
+        <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th><th scope="col">@T["Rows.Why"]</th>@foreach (var column in Model.Held.Columns) { <th scope="col">@T.Column(column)</th> }</tr></thead>
+        <tbody>
+          @foreach (var row in Model.Held.Rows)
+          {
+            <tr>
+              <th scope="row" class="tf-right">@row.Number</th>
+              <td data-label="@T["Rows.Why"]" class="tf-held__why">
+                @foreach (var reason in row.Reasons)
+                {
+                  var text = reason.Text(PageTexts.Language, Model.Names);
+                  <span>@text @if (Model.MayOpen) { <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" name="Place" value="@WorkPlace.Of(reason.Field, row.Number)" aria-label="@T["Rows.Fix.Row", row.Number, text]">@T["Rows.Fix"]</button> }</span>
+                }
+              </td>
+              @foreach (var (at, cell) in row.Cells.Index())
+              {
+                <td data-label="@T.Column(Model.Held.Columns[at])">@(cell is null ? "" : EngineText.Of(PageTexts.Language, cell))</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (Model.Whole is { } file)
+    {
+      <div class="mat-card__foot"><a class="mat-btn mat-btn--ghost mat-btn--sm" id="all" href="/deliveries/@Model.Id/files/@file.Id" download="@file.FileName">@UiHtml.Icon("download")<span>@T["Rows.Download", T.Count(file.Rows, "Deliveries.Rows")]</span></a></div>
+    }
+  </section>
+</form>
+<div class="mat-btn-row"><a class="mat-btn mat-btn--secondary" href="/deliveries/@Model.Id">@UiHtml.Icon("chevron-left")<span>@T["Bench.ToDelivery"]</span></a></div>

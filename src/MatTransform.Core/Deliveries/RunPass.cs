@@ -1,4 +1,6 @@
 using MatTransform.Core.Bench;
+using MatTransform.Core.Documents;
+using MatTransform.Core.Profiles;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Running;
@@ -12,7 +14,9 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
 {
     private readonly Transformation _run = input.On(table);
     private readonly FindingValues _values = new();
+    private readonly GoodRows _good = new(input.Fields);
     private readonly List<ResultRow> _first = [];
+    private readonly List<HeldRow> _held = [];
 
     /// <summary>The row that is being calculated, as it stands in the file: a rule may have changed the one in the result.</summary>
     private SourceRow? _original;
@@ -30,10 +34,17 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
 
     public int DamagedCharacters => table.DamagedCharacters;
 
-    /// <summary>Counts all rows without writing a file.</summary>
-    public void Count()
+    /// <summary>Signs that one of the files cannot hold.</summary>
+    public string Replaced => input.Replaced(_good.Signs);
+
+    /// <summary>The other sheets or lists of the file.</summary>
+    public OtherLists? Others(ProfileContent content) => OtherLists.Of(table, content);
+
+    /// <summary>Counts all rows without writing a file that goes out.</summary>
+    /// <param name="heldBack">Asked for the table of the rows that stay out as soon as there is one; nothing when nobody wants it.</param>
+    public void Count(Func<HeldBackCsv>? heldBack = null)
     {
-        foreach (var _ in FirstTime(null))
+        foreach (var _ in FirstTime(heldBack))
         {
         }
     }
@@ -59,9 +70,13 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
     {
         ArgumentNullException.ThrowIfNull(run);
         (run.Read, run.Good, run.HeldBack, run.Dropped) = (Report.Read, Report.Good, Report.HeldBack, Report.Dropped);
-        run.Findings = _values.Of(Report);
+        run.Findings = input.Relevant([.. _values.Of(Report), .. _good.WithoutPrice.Where(finding => !HasLostItsColumn(finding.Field!))]);
         run.Sample = ResultSample.Of(input.Fields, _first);
+        run.Held = HeldRows.Of(Columns, _held);
     }
+
+    /// <summary>Then its column is what somebody has to hear of, and not that each article lacks a price.</summary>
+    private bool HasLostItsColumn(string field) => ProfileEdit.ColumnOf(input.Profile, field) is { } column && _run.MissingColumns.Contains(column, StringComparer.OrdinalIgnoreCase);
 
     private IEnumerable<ResultRow> FirstTime(Func<HeldBackCsv>? heldBack)
     {
@@ -73,13 +88,25 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
                 _values.Add(problem);
             }
 
-            if (row.HeldBack && heldBack is not null)
+            if (!row.HeldBack)
             {
-                (stayOut ??= heldBack()).Add(_original!, row);
+                _good.Add(row);
+                if (_first.Count < ResultSample.Most)
+                {
+                    _first.Add(row);
+                }
             }
-            else if (!row.HeldBack && _first.Count < ResultSample.Most)
+            else
             {
-                _first.Add(row);
+                if (_held.Count < HeldRows.Most)
+                {
+                    _held.Add(HeldRow.Of(_original!, row));
+                }
+
+                if (heldBack is not null)
+                {
+                    (stayOut ??= heldBack()).Add(_original!, row);
+                }
             }
 
             yield return row;

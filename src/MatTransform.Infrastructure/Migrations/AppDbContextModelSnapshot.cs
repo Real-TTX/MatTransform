@@ -411,11 +411,18 @@ namespace MatTransform.Infrastructure.Migrations
                     b.Property<int>("Good")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Held")
+                        .IsRequired()
+                        .HasColumnType("json");
+
                     b.Property<int>("HeldBack")
                         .HasColumnType("integer");
 
                     b.Property<string>("Input")
                         .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<string>("Order")
                         .HasColumnType("json");
 
                     b.Property<int>("Read")
@@ -503,6 +510,9 @@ namespace MatTransform.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("WrittenAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 

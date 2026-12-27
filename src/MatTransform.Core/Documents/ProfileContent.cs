@@ -10,4 +10,7 @@ public sealed record ProfileContent(Profile Profile, string Target, IReadOnlyLis
 {
     /// <summary>The fields that a person has changed. All others hold what was proposed for them, and another way to read the file may propose something else.</summary>
     public IReadOnlyList<string> Touched { get; init; } = [];
+
+    /// <summary>All sheets or lists of the file when somebody said that the right one is read. When a later file has more of them, the person hears of it.</summary>
+    public IReadOnlyList<string> KnownLists { get; init; } = [];
 }

@@ -1,12 +1,12 @@
 @model ShowModel
-@* The files that lie there to be downloaded. *@
+@* The files that lie there to be downloaded. One that was not written with the others says when it was. *@
 @{
   var written = Model.Result.Written!;
+  var mayRepeat = Model.MayWork && Model.Delivery.State == DeliveryState.Done && Model.Result.Run is { IsBlocked: false };
 }
 <section class="mat-card tf-lines">
   <div class="mat-card__head">
-    <h2 class="mat-card__title">@T["Delivery.Written"]</h2>
-    <span class="mat-pill mat-pill--ok">@T.Count(written.Good, "Out.Count")</span>
+    <h2 class="mat-card__title" data-news>@T.Count(written.Good, "Out.Done")</h2>
     <p class="mat-card__sub">@T.At(written.EndedAt)</p>
   </div>
   <ul class="mat-itemlist tf-files">
@@ -14,11 +14,17 @@
     {
       var stays = file.Kind == OutputFileKind.HeldBack;
       var name = stays ? T["Out.HeldBack"] : file.Name;
+      var isOlder = file.WrittenAt < written.EndedAt;
       <li class="mat-item"><a class="mat-item__main" href="@Model.Here/files/@file.Id" download="@file.FileName" aria-label="@T["Out.Download", name]">
         <span class="mat-item__lead"><span class="mat-item__tile @(stays ? "mat-item__tile--warn" : "mat-item__tile--ok")">@UiHtml.Icon(stays ? "alert" : "check")</span></span>
         <span class="mat-item__body">
           <span class="mat-item__title">@name</span>
-          <span class="mat-item__text">@file.FileName · @UiHtml.Bytes(file.Size)@(stays ? " · " + T.Count(file.Rows, "Deliveries.Rows") : "")</span>
+          <span class="mat-item__text">@file.FileName</span>
+          <span class="mat-item__text">@UiHtml.Bytes(file.Size)@(stays ? ", " + T.Count(file.Rows, "Deliveries.Rows") : isOlder ? ", " + T.Count(file.Rows, "Out.Count") : "")</span>
+          @if (isOlder)
+          {
+            <span class="mat-item__text tf-older">@T["Out.Older", T.When(file.WrittenAt)]</span>
+          }
           @if (file.Guarded > 0)
           {
             <span class="mat-item__text">@T.Count(file.Guarded, "Out.Guarded")</span>
@@ -32,4 +38,22 @@
       </a></li>
     }
   </ul>
+  @if (Model.Delivery.State == DeliveryState.Done)
+  {
+    <div class="mat-card__foot tf-after">
+      <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here/result">@UiHtml.Icon("eye")<span>@T["Out.Look"]</span></a>
+      @if (mayRepeat)
+      {
+        <details class="tf-again" id="again" open="@(Model.OutputError is not null)">
+          <summary class="mat-btn mat-btn--ghost mat-btn--sm">@UiHtml.Icon("refresh")<span>@T["Out.Again"]</span></summary>
+          <form class="tf-put" method="post" action="@Model.Here?handler=PutOut" asp-antiforgery="true">
+            <input type="hidden" name="Run" value="@Model.Result.Run!.Id" />
+            <partial name="_Outputs" model="Model" />
+            <p class="mat-muted">@T["Out.Replaces"]</p>
+            <button type="submit" class="mat-btn mat-btn--secondary">@UiHtml.Icon("export")<span>@T["Out.Chosen"]</span></button>
+          </form>
+        </details>
+      }
+    </div>
+  }
 </section>

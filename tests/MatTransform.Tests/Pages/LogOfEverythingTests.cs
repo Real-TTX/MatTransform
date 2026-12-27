@@ -142,6 +142,7 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await HandleAsync(ada, list, "Retry");
         await app.WithDbAsync(db => db.Jobs.ExecuteUpdateAsync(set => set.SetProperty(x => x.Lost, 2))); // the program has died twice over it
         await app.WorkAsync("files");
+        await HandleAsync(ada, list, "Release");
     }
 
     /// <summary>Another button of the form on this page.</summary>

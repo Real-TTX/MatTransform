@@ -14,4 +14,8 @@ public sealed class SupplierFileTests
 
     [Fact]
     public void Columns_are_counted_that_are_there() => Assert.Equal((2, 3), SupplierFile.Match(["sku", "name", "price"], new HashSet<string> { "name", "sku", "colour" }));
+
+    [Fact]
+    public void Names_that_no_file_has_are_no_sign_of_a_supplier() =>
+        Assert.Equal((1, 1), SupplierFile.Match(["Column 1", "Column 2", "Empty1", "price"], new HashSet<string> { "Column 1", "Column 2", "Empty1", "price" }));
 }

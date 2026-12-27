@@ -41,11 +41,11 @@ public sealed class TallyTests
         var tally = Count(rows, profile, out var kept);
 
         Assert.Equal((11, 7, 4, 0), (tally.Read, tally.Good, tally.HeldBack, tally.Dropped));
-        var unreadable = Assert.Single(tally.Of("price"), finding => finding.Code == ProblemCode.NotANumber);
+        var unreadable = Assert.Single(tally.Findings, finding => finding.Code == ProblemCode.NotANumber);
         Assert.Equal((3, true, false), (unreadable.Rows, unreadable.Blocks, unreadable.HasMore));
         Assert.Equal([new("auf Anfrage", 2), new("a. A.", 1)], unreadable.Values);
         Assert.Equal([3, 5, 6], unreadable.FirstRows);
-        Assert.Equal(1, Assert.Single(tally.Of("price"), finding => finding.Code == ProblemCode.Missing).Rows);
+        Assert.Equal(1, Assert.Single(tally.Findings, finding => finding.Code == ProblemCode.Missing).Rows);
 
         var price = tally.Columns["Preis"];
         Assert.Equal(6, price.Values!.Count);

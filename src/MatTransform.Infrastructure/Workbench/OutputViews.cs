@@ -12,13 +12,17 @@ internal static class OutputViews
     public static OutputPart Draw(BenchSource source, PreparedRun prepared, DateTime now)
     {
         var (input, content) = (prepared.Input, source.Draft.Content);
-        var (columns, rules, damaged) = source.Look(table =>
+        var examined = source.Look(table =>
         {
             var run = input.On(table);
-            return ((IReadOnlyList<string>)[.. run.MissingColumns], (IReadOnlyList<string>)[.. run.MissingRules], table.DamagedCharacters);
+            return new Examined(source.Known.Good, [.. run.MissingColumns], [.. run.MissingRules], prepared.GoneNames(content), table.DamagedCharacters, input.Outputs.Count, input.Broken(), AlwaysAsk: false, IsFirst: false)
+            {
+                Lists = OtherLists.Of(table, content),
+                Replaced = input.Replaced(source.Known.Signs),
+            };
         });
-        var reasons = RunJudge.Of(new Examined(source.Known.Good, columns, rules, prepared.GoneNames(content), damaged, input.Outputs.Count, input.Broken(), AlwaysAsk: false, IsFirst: false));
-        return new OutputPart([.. source.Known.Findings.OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows)], reasons, Choices(prepared, content.Outputs), First(source, input, now), input.Seen());
+        var reasons = RunJudge.Of(examined);
+        return new OutputPart([.. source.Findings.OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows)], reasons, Choices(prepared, content.Outputs), First(source, input, now), input.Seen());
     }
 
     /// <summary>The file cannot be read, so there is nothing to say but which files there are.</summary>
@@ -36,7 +40,8 @@ internal static class OutputViews
 
         try
         {
-            return OutputTrial.Run(first.Output, input.Fields, source.Known.First, source.Draft.FileName ?? "", source.Draft.Name, now);
+            var preview = OutputTrial.Run(first.Output, input.Fields, source.Known.First, source.Draft.FileName ?? "", source.Draft.Name, now);
+            return preview with { FileName = OutputNames.Of(input.Outputs, source.Draft.FileName ?? "", source.Draft.Name, now)[first.Key] };
         }
         catch (RuleException)
         {

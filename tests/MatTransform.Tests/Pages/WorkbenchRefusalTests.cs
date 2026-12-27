@@ -173,7 +173,7 @@ public sealed class WorkbenchRefusalTests(SampleApp app) : IClassFixture<SampleA
         var (browser, bench, id, token) = await BeginAsync();
         using var _ = browser;
         var page = await browser.GetAsync(bench + Price);
-        Assert.Contains("1 Zeile: keine Zahl, z. B. „auf Anfrage“", page.Text, StringComparison.Ordinal);
+        Assert.Contains("einmal keine Zahl, z. B. „auf Anfrage“", page.Text, StringComparison.Ordinal);
         var advice = System.Text.RegularExpressions.Regex.Match(page.Html, "name=\"advice\" value=\"([^\"]+)\"").Groups[1].Value;
         var open = await browser.PostAsync(bench + Price + "?handler=Advise", token, ("Revision", "1"), ("advice", advice));
         Assert.Contains("auf Anfrage", open.Values("Text"));

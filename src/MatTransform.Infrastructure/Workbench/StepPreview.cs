@@ -22,7 +22,7 @@ internal static class StepPreview
         var fields = source.Input.Fields.Where(field == ProfileEdit.All ? one => IsReached(source, one) : one => one.Id == field).ToList();
         var step = field == ProfileEdit.All ? profile.SharedSteps[at].Step : ProfileEdit.StepsOf(source.Draft.Content, field)[at];
         var run = source.Look(source.Input.On);
-        var wrong = fields.SelectMany(one => source.Known.Of(one.Id)).SelectMany(finding => finding.FirstRows);
+        var wrong = fields.SelectMany(one => source.FindingsOf(one.Id)).SelectMany(finding => finding.FirstRows);
         return
         [
             .. source.Run(run, first is { } row ? wrong.Append(row) : wrong).Values

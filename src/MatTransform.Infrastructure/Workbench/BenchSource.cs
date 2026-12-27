@@ -29,6 +29,11 @@ internal sealed class BenchSource(BenchDraft draft, PreparedRun prepared, OpenFi
     /// <summary>The numbers of all rows, or as long as nobody has counted them those of the first rows.</summary>
     public Tally Known => Count.Tally ?? _first.Value;
 
+    /// <summary>What was found, without what does not matter for the files that are made.</summary>
+    public IReadOnlyList<CountedFinding> Findings => field ??= Input.Relevant(Known.Findings);
+
+    public IEnumerable<CountedFinding> FindingsOf(string field) => Findings.Where(finding => finding.Stage == Stage.Field && finding.Field == field);
+
     public T Look<T>(Func<SourceTable, T> look) => file.Look(look);
 
     public SourceRow? Find(int number) => file.Kept.Find(number) ?? file.Start.FirstOrDefault(row => row.Number == number);

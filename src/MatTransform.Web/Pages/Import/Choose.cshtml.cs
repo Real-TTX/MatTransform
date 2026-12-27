@@ -32,6 +32,12 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, 
     /// <summary>One of the profiles fits, so nobody needs a new one.</summary>
     public bool KnowsIt => Choice.Best is not null;
 
+    /// <summary>Several fit equally well, and only a person can tell.</summary>
+    public bool IsTie => Choice.Likely.Count > 1;
+
+    /// <summary>It is one of the profiles that are there.</summary>
+    public bool IsKnown => Choice.Likely.Count > 0;
+
     public string Here => $"/import/{Choice.Id}";
 
     public bool MayEdit => Person.Can(Right.EditProfiles);

@@ -3,6 +3,7 @@ using MatTransform.Core.Documents;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Targets;
 using MatTransform.Infrastructure.Targets;
+using MatTransform.Infrastructure.Workbench;
 using MatTransform.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,7 +11,7 @@ namespace MatTransform.Web.Pages.Targets;
 
 /// <summary>One output with its file as it will look. "new" in the address stands for one that is not there yet.</summary>
 [Needs(Right.EditProfiles)]
-public sealed class OutputModel(OutputService outputs) : PersonPage
+public sealed class OutputModel(OutputService outputs, WorkbenchService bench) : PersonPage
 {
     /// <summary>The choice that adds all fields which are still missing.</summary>
     public const string AllOthers = "*";
@@ -31,6 +32,10 @@ public sealed class OutputModel(OutputService outputs) : PersonPage
     /// <summary>The field that somebody takes out.</summary>
     [BindProperty]
     public string? Remove { get; set; }
+
+    /// <summary>The profile that needs the output, when somebody comes from the workbench. It leads back there.</summary>
+    [BindProperty(SupportsGet = true)]
+    public long? Draft { get; set; }
 
     /// <summary>What the form was filled in with; empty for something new.</summary>
     [BindProperty]
@@ -63,10 +68,17 @@ public sealed class OutputModel(OutputService outputs) : PersonPage
 
     public async Task<IActionResult> OnPostSaveAsync(long id, string output)
     {
-        if (await TryAsync(() => outputs.SaveAsync(Person, id, Number(output), Input with { Fields = Fields }, Seen, Ct), keepTyped: true))
+        var key = "";
+        if (await TryAsync(async () => key = await outputs.SaveAsync(Person, id, Number(output), Input with { Fields = Fields }, Seen, Ct), keepTyped: true))
         {
             Flash(T("Outputs.Saved"));
-            return Redirect($"/targets/{id}/outputs");
+            if (Draft is not { } draft)
+            {
+                return Redirect($"/targets/{id}/outputs");
+            }
+
+            await TryAsync(() => bench.AddOutputAsync(Person, draft, key, Ct)); // the output is there either way, and somebody can tick it
+            return Redirect(Back(id));
         }
 
         return await ShowAsync(id, output);
@@ -100,6 +112,9 @@ public sealed class OutputModel(OutputService outputs) : PersonPage
         Fields.RemoveAll(key => key == Remove);
         return ShowAsync(id, output);
     }
+
+    /// <summary>Where somebody comes from.</summary>
+    public string Back(long target) => Draft is { } draft ? $"/workbench/{draft}/output" : $"/targets/{target}/outputs";
 
     /// <summary>The page once more, with what was typed.</summary>
     private async Task<IActionResult> ShowAsync(long id, string output)

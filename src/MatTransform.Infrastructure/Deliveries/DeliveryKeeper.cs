@@ -1,3 +1,4 @@
+using MatTransform.Core;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Jobs;
 using MatTransform.Infrastructure.Data;
@@ -14,10 +15,22 @@ internal sealed class DeliveryKeeper(AppDbContext db, JobQueue jobs, FileStore s
     public async Task CareAsync(CancellationToken cancel)
     {
         await WakeAsync(cancel);
+        await ClearHalfAsync(cancel);
         var aside = await store.ClearAsync(numbers => FilesOfAsync(numbers, cancel));
         if (aside > 0)
         {
             log.LogWarning("{Count} files belong to no delivery of this database. They were moved to the folder \"left\" and stay there for a month.", aside);
+        }
+    }
+
+    /// <summary>A program that died while it wrote has left half files. They were written by a job that nobody is working on any more, so nobody waits a day for them.</summary>
+    private async Task ClearHalfAsync(CancellationToken cancel)
+    {
+        var owners = store.Owners(); // first these, then the jobs: whoever begins in between is not among them
+        if (owners.Count > 0)
+        {
+            var working = await db.Jobs.AsNoTracking().Where(x => x.Kind == RunHandler.Name && x.State == JobState.Running).ToListAsync(cancel);
+            store.ClearHalf(owners.Except(working.Select(RunHandler.OwnerOf)).ToHashSet(StringComparer.Ordinal));
         }
     }
 
@@ -43,7 +56,7 @@ internal sealed class DeliveryKeeper(AppDbContext db, JobQueue jobs, FileStore s
             }
             else
             {
-                jobs.AddRun(one.Id, RunOrder.Judge());
+                jobs.AddRun(one.Id, RunOrder.Judge(Languages.German));
             }
         }
 

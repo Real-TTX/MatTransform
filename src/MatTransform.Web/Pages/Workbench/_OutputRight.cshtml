@@ -10,6 +10,7 @@
   var isSame = saved is { Changes: 0 };
   var next = (saved?.Current ?? 0) + 1;
   var articles = UiHtml.Number(good);
+  var blockText = block?.Code == MatTransform.Core.Deliveries.CheckCode.NoOutput && part.Outputs.Count > 0 ? T["Rule.OutputMissing"] : block?.Text(PageTexts.Language);
 }
 <div class="tf-pane__head"><h2 id="output-title">@T["Bench.Output"]</h2></div>
 <form class="tf-pane__body" id="bench" method="post" action="@Model.Here?handler=Save" asp-antiforgery="true" data-choose="@Model.Here?handler=Outputs" data-scroll="output">
@@ -27,7 +28,7 @@
     <legend class="mat-legend">@T["Bench.Outputs"]</legend>
     @if (part.Outputs.Count == 0)
     {
-      <a class="mat-btn mat-btn--secondary mat-btn--sm" id="to-outputs" href="/targets/@draft.TargetId/outputs">@UiHtml.Icon("plus")<span>@T["Bench.Outputs.None"]</span></a>
+      <a class="mat-btn mat-btn--secondary mat-btn--sm" id="to-outputs" href="/targets/@draft.TargetId/outputs/new?draft=@draft.Id">@UiHtml.Icon("plus")<span>@T["Bench.Outputs.None"]</span></a>
     }
     <div class="mat-checks tf-outputs">
       @foreach (var output in part.Outputs)
@@ -36,18 +37,17 @@
       }
     </div>
   </fieldset>
-  <mat-field name="AlwaysAsk" kind="radios" label="@T["Bench.NextTime"]" value="@(view.Content.AlwaysAsk ? "true" : "false")" options="@(new Choice[] { new("false", T["Bench.NextTime.AtOnce"]), new("true", T["Bench.NextTime.Ask"]) })" />
 </form>
 <div class="tf-pane__foot">
-  @if (block is not null)
+  @if (blockText is not null)
   {
-    <p class="tf-end is-error">@UiHtml.Icon("x-circle")<span>@block.Text(PageTexts.Language)</span></p>
+    <p class="tf-end is-error">@UiHtml.Icon("x-circle")<span>@blockText</span></p>
   }
   @if (saved is not { IsOvertaken: true })
   {
     @if (draft.Delivery is not null && view.Failure is null)
     {
-      <button type="submit" form="bench" class="mat-btn mat-btn--primary" id="next" name="putOut" value="true" disabled="@(!ready)">@UiHtml.Icon("export")<span>@(isSame ? T["Out.Do", articles] : T["Bench.SaveAndOut", articles])</span></button>
+      <button type="submit" form="bench" class="mat-btn mat-btn--primary" id="next" name="putOut" value="true" disabled="@(!ready)">@UiHtml.Icon("export")<span>@(good == 0 ? T[isSame ? "Delivery.PutOut" : "Bench.SaveAndOut.None"] : T[isSame ? "Out.Do" : "Bench.SaveAndOut", articles])</span></button>
     }
     @if (isSame)
     {

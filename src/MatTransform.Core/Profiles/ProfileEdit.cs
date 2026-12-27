@@ -126,7 +126,8 @@ public static class ProfileEdit
     public static ProfileContent Read(ProfileContent content, ReadOptions reading, Engine.Values.NumberStyle? numbers, Engine.Values.DateStyle? dates)
     {
         ArgumentNullException.ThrowIfNull(content);
-        return content with { Profile = content.Profile with { Reading = reading, Numbers = numbers, Dates = dates } };
+        ArgumentNullException.ThrowIfNull(reading);
+        return content with { Profile = content.Profile with { Reading = reading, Numbers = numbers, Dates = dates }, KnownLists = reading.List == content.Profile.Reading.List ? content.KnownLists : [] };
     }
 
     /// <summary>The file has other columns now. Fields that nobody has touched get what is proposed for these columns, unless theirs is still there.</summary>

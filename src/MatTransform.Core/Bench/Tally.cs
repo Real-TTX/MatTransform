@@ -11,9 +11,10 @@ public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadO
     /// <summary>The first articles without an error.</summary>
     public IReadOnlyList<ResultRow> First { get; init; } = [];
 
-    public TimeSpan Took { get; init; }
+    /// <summary>See <see cref="GoodRows.Signs"/>.</summary>
+    public IReadOnlyDictionary<string, string> Signs { get; init; } = new Dictionary<string, string>();
 
-    public IEnumerable<CountedFinding> Of(string field) => Findings.Where(finding => finding.Stage == Stage.Field && finding.Field == field);
+    public TimeSpan Took { get; init; }
 }
 
 /// <summary>One cause with the values it comes from.</summary>
@@ -21,7 +22,11 @@ public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadO
 /// <param name="Values">Different values with their number of rows, the most frequent first. Not more than the first few kinds.</param>
 /// <param name="HasMore">There are other values too.</param>
 /// <param name="FirstRows">The numbers of the first rows.</param>
-public sealed record CountedFinding(Stage Stage, ProblemCode Code, bool Blocks, int Rows, IReadOnlyList<CountedValue> Values, bool HasMore, IReadOnlyList<int> FirstRows, string? Field = null, decimal? Limit = null);
+public sealed record CountedFinding(Stage Stage, ProblemCode Code, bool Blocks, int Rows, IReadOnlyList<CountedValue> Values, bool HasMore, IReadOnlyList<int> FirstRows, string? Field = null, decimal? Limit = null)
+{
+    /// <summary>The articles go out, but without this price. A field that has to be filled gives an error instead.</summary>
+    public bool IsWithoutPrice => Code == ProblemCode.Missing && !Blocks;
+}
 
 /// <summary>A value of the file and in how many rows it stands.</summary>
 public sealed record CountedValue(string Text, int Rows);

@@ -74,12 +74,13 @@ public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue job
         {
             number++;
             await AddVersionAsync(actor, profile, draft, target, number, cancel);
+            await CalculateAgainAsync(actor, profile, number, delivery, cancel);
         }
 
         db.Drafts.Remove(draft);
         if (delivery is not null)
         {
-            await SendOnAsync(actor, delivery, profile, draft, order, isNew, cancel);
+            await SendOnAsync(actor, delivery, profile, draft, order, number, isNew, cancel);
         }
 
         await db.SaveSupplierAsync(cancel);
@@ -144,21 +145,35 @@ public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue job
         log.AddProfile(LogAction.ProfileSaved, actor, draft.DeliveryId, profile.Id, profile.Name, number.ToString(CultureInfo.InvariantCulture), EngineJson.Write(title));
     }
 
+    /// <summary>
+    /// Other lists of the supplier that wait show what the old version made of them, and one that could not go out again may be possible now. One that somebody holds at this moment is left
+    /// out: its own job sees the new version.
+    /// </summary>
+    private async Task CalculateAgainAsync(Person actor, SupplierProfile profile, int number, Delivery? own, CancellationToken cancel)
+    {
+        var waiting = await db.Deliveries.FromSql($"""select *, xmin from "Delivery" where "ProfileId" = {profile.Id} and ("State" = {DeliveryState.Check} or "State" = {DeliveryState.Done} and "RunId" <> "WrittenRunId") order by "Id" for update skip locked""").ToListAsync(cancel);
+        foreach (var delivery in waiting.Where(delivery => delivery.Id != own?.Id))
+        {
+            delivery.State = DeliveryState.Calculating;
+            jobs.AddRun(delivery.Id, RunOrder.Judge(actor.Language, number - 1));
+        }
+    }
+
     /// <summary>The list is calculated with what holds from now on. When nothing is new and nothing is to go out it stays as it is.</summary>
-    private async Task SendOnAsync(Person actor, Delivery delivery, SupplierProfile profile, ProfileDraft draft, SaveOrder order, bool isNew, CancellationToken cancel)
+    private async Task SendOnAsync(Person actor, Delivery delivery, SupplierProfile profile, ProfileDraft draft, SaveOrder order, int number, bool isNew, CancellationToken cancel)
     {
         if (!order.PutOut && !isNew && delivery.ProfileId == profile.Id)
         {
             return;
         }
 
-        var write = RunOrder.Judge();
+        var write = RunOrder.Judge(actor.Language, number);
         if (order.PutOut)
         {
             var input = (await inputs.BuildAsync(draft.Content, cancel)).Input;
             write = input.Outputs.Count == 0 ? throw new RuleException("Rule.OutputMissing")
                 : input.Seen() != order.Seen ? throw new ConflictException()
-                : RunOrder.Write(actor, [.. input.Outputs.Select(output => output.Key)], order.Seen);
+                : RunOrder.Write(actor, [.. input.Outputs.Select(output => output.Key)], order.Seen, number);
         }
 
         (delivery.State, delivery.Reason, delivery.ProfileId, delivery.Supplier) = (DeliveryState.Calculating, null, profile.Id, profile.Name);

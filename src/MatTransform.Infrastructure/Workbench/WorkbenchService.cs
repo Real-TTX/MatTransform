@@ -113,13 +113,34 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
 
     /// <param name="outputs">The keys of the files that are to be made.</param>
     /// <exception cref="ConflictException">One of them is gone, or somebody else has changed something in the meantime.</exception>
-    public Task SetOutputsAsync(Person actor, long id, int revision, IReadOnlyList<string> outputs, bool alwaysAsk, CancellationToken cancel = default)
+    public Task SetOutputsAsync(Person actor, long id, int revision, IReadOnlyList<string> outputs, CancellationToken cancel = default)
     {
         Check(actor);
         return drafts.ChangeAsync(actor, id, revision, async draft =>
         {
             var there = await db.Outputs.Where(x => db.Targets.Any(target => target.Id == x.TargetId && target.Key == draft.Content.Target)).OrderBy(x => x.Place).Select(x => x.Key).ToListAsync(cancel);
-            draft.Content = outputs.Except(there).Any() ? throw new ConflictException() : draft.Content with { Outputs = [.. there.Where(outputs.Contains)], AlwaysAsk = alwaysAsk };
+            draft.Content = outputs.Except(there).Any() ? throw new ConflictException() : draft.Content with { Outputs = [.. there.Where(outputs.Contains)] };
+        }, cancel);
+    }
+
+    /// <summary>Has an output made that somebody has just added to the target.</summary>
+    public async Task AddOutputAsync(Person actor, long id, string output, CancellationToken cancel = default)
+    {
+        Check(actor);
+        var now = await drafts.FindAsync(actor, id, cancel);
+        await SetOutputsAsync(actor, id, now.Revision, [.. now.Content.Outputs, output], cancel);
+    }
+
+    /// <summary>The sheet or list that is read is the right one, and nobody misses the others.</summary>
+    public Task ConfirmListAsync(Person actor, long id, int revision, CancellationToken cancel = default)
+    {
+        Check(actor);
+        return drafts.ChangeAsync(actor, id, revision, async draft =>
+        {
+            if (await FoundAsync(await drafts.LoadAsync(draft, cancel), cancel) is { List: { } list, Others: { } others })
+            {
+                draft.Content = draft.Content with { Profile = draft.Content.Profile with { Reading = draft.Content.Profile.Reading with { List = list } }, KnownLists = others.All };
+            }
         }, cancel);
     }
 
@@ -256,6 +277,10 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         {
             var target = loaded.Run.Target;
             draft.Content = ProfileEdit.Propose(draft.Content, [.. found.Columns.Select(column => column.Name)], FirstMapping.Of(found.Columns, target.Fields, target.Words));
+            if (draft.Content.Profile.Reading.List is { } chosen && chosen != before.List)
+            {
+                draft.Content = draft.Content with { KnownLists = found.Others?.All ?? [] };
+            }
         }
     }
 

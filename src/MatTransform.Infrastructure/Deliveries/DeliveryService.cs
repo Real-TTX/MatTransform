@@ -117,6 +117,8 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         {
             Supplier = one.Supplier ?? draft?.Supplier,
             ProfileId = one.ProfileId,
+            HasChoice = one.State == DeliveryState.Choosing && await db.Profiles.AnyAsync(cancel),
+            CanRelease = OtherProfile.IsPossible(one.State, one.ProfileId is not null, one.WrittenRunId is not null),
         };
     }
 
@@ -145,7 +147,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         else
         {
             delivery.State = DeliveryState.Calculating;
-            jobs.AddRun(id, RunOrder.Judge());
+            jobs.AddRun(id, RunOrder.Judge(actor.Language));
         }
 
         log.Add(LogAction.FileRetried, Severity.Info, actor, id, delivery.FileName);

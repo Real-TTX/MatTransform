@@ -14,7 +14,15 @@
     <input type="hidden" name="Over" value="@saved.Current" />
     @UiHtml.Icon("alert")
     <div class="mat-alert__body">
-      @T["Bench.Overtaken", saved.By, saved.Current]
+      @if (saved.Changes == 0)
+      {
+        @T["Bench.Overtaken", saved.By, saved.Current]
+      }
+      else
+      {
+        <strong class="mat-alert__title">@T["Bench.Overtaken.Both", saved.By, saved.Current]</strong>
+        <p>@T["Bench.Overtaken.Then", saved.Current]</p>
+      }
       <div class="mat-alert__actions">
         @if (saved.Changes == 0)
         {
@@ -23,7 +31,7 @@
         else
         {
           <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="save-over" formaction="@Model.Here?handler=Save">@T["Bench.Overtaken.Save", next]</button>
-          <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" id="discard" data-confirm-title="@T["Bench.Discard.Ask"]" data-confirm="@T["Bench.Discard.Then", saved.Current]" data-confirm-ok="@T["Bench.Discard"]" data-confirm-danger>@T["Bench.Discard"]</button>
+          <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" id="discard" data-confirm-title="@T["Bench.Discard.Ask"]" data-confirm="@T["Bench.Discard.Then", saved.Current]" data-confirm-ok="@T["Bench.Discard"]" data-confirm-danger>@T["Bench.Overtaken.Load", saved.Current]</button>
         }
       </div>
     </div>

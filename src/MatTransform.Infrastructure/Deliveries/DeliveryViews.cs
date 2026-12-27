@@ -45,24 +45,42 @@ public sealed record DeliveryView(long Id, string FileName, long Size, DeliveryS
 
     /// <summary>The profile it is calculated with; nothing when that is gone.</summary>
     public long? ProfileId { get; init; }
+
+    /// <summary>There is a profile that somebody could choose for it.</summary>
+    public bool HasChoice { get; init; }
+
+    /// <summary>The profile can be taken away again.</summary>
+    public bool CanRelease { get; init; }
 }
 
 /// <summary>A delivery nobody has a profile for yet, and what a new one would begin with.</summary>
 /// <param name="Supplier">Proposed after the name of the file.</param>
 public sealed record ProfileChoice(long Id, string FileName, FileKind Kind, int Rows, int Columns, string Supplier, IReadOnlyList<TargetChoice> Targets, IReadOnlyList<ProfileMatch> Profiles)
 {
-    /// <summary>The profile that knows most of the columns, when it knows more than half of its own.</summary>
-    public ProfileMatch? Best => Profiles is [{ Share: > 0.5m } best, ..] ? best : null;
+    /// <summary>What else is in the file; nothing when everything is read.</summary>
+    public OtherLists? Others { get; init; }
+
+    /// <summary>The profiles that know most of the columns, when they know more than half of their own. Of several that are just as good the name of the file decides.</summary>
+    public IReadOnlyList<ProfileMatch> Likely
+    {
+        get
+        {
+            var best = Profiles.Where(one => one.Share > 0.5m && one.Share == Profiles[0].Share).ToList();
+            return best.Count(one => one.IsNamed) == 1 ? [best.Find(one => one.IsNamed)!] : best;
+        }
+    }
+
+    /// <summary>The one it is most likely; nothing when nobody can tell.</summary>
+    public ProfileMatch? Best => Likely is [var only] ? only : null;
 }
 
 /// <summary>A profile that somebody can choose for a list.</summary>
 /// <param name="There">How many of its columns are in the list.</param>
 /// <param name="All">How many it knows.</param>
-public sealed record ProfileMatch(long Id, string Name, int There, int All)
+/// <param name="IsNamed">The file is called like the ones of this supplier.</param>
+public sealed record ProfileMatch(long Id, string Name, int There, int All, bool IsNamed = false)
 {
     public decimal Share => All == 0 ? 0 : (decimal)There / All;
-
-    internal static ProfileMatch Of(long id, string name, (int There, int All) match) => new(id, name, match.There, match.All);
 }
 
 public sealed record TargetChoice(string Key, string Name);

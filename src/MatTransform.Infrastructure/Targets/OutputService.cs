@@ -15,10 +15,11 @@ using Microsoft.EntityFrameworkCore;
 namespace MatTransform.Infrastructure.Targets;
 
 /// <summary>An output for its form.</summary>
-/// <param name="Target">The name of the target.</param>
+/// <param name="TargetId">The number of the target.</param>
+/// <param name="Target">Its name.</param>
 /// <param name="Fields">All fields there are to choose from.</param>
 /// <param name="Seen">What the form carries along.</param>
-public sealed record OutputView(string Target, FieldList Fields, OutputInput Input, string Seen);
+public sealed record OutputView(long TargetId, string Target, FieldList Fields, OutputInput Input, string Seen);
 
 /// <summary>The files that come out of a target.</summary>
 public sealed class OutputService(AppDbContext db, LogWriter log, FixedSettings settings, TimeProvider clock)
@@ -30,21 +31,24 @@ public sealed class OutputService(AppDbContext db, LogWriter log, FixedSettings 
         var target = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Id == targetId, cancel) ?? throw new NotFoundException();
         if (id is null)
         {
-            return new OutputView(target.Name, target.Fields, new OutputInput { Fields = FirstFields(target.Fields.ForEngine()) }, "");
+            return new OutputView(target.Id, target.Name, target.Fields, new OutputInput { Fields = FirstFields(target.Fields.ForEngine()) }, "");
         }
 
         var output = await db.Outputs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.TargetId == targetId, cancel) ?? throw new NotFoundException();
-        return new OutputView(target.Name, target.Fields, OutputInput.Of(output, target.Fields.ForEngine()), output.Seen());
+        return new OutputView(target.Id, target.Name, target.Fields, OutputInput.Of(output, target.Fields.ForEngine()), output.Seen());
     }
 
     /// <param name="id">Nothing for a new output.</param>
+    /// <returns>The key of the output.</returns>
     /// <exception cref="RuleException">The settings do not work, or there is one with this name.</exception>
-    public Task SaveAsync(Person actor, long targetId, long? id, OutputInput input, string seen, CancellationToken cancel = default)
+    public async Task<string> SaveAsync(Person actor, long targetId, long? id, OutputInput input, string seen, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(actor, targetId, async target =>
+        var key = "";
+        await ChangeAsync(actor, targetId, async target =>
         {
             var output = id is { } known ? await FindAsync(targetId, known, seen, cancel) : await NewAsync(targetId, cancel);
+            key = output.Key;
             var name = Typed.Name(input.Name);
             var fields = target.Fields.ForEngine();
             var content = input.Read(fields) with { Name = name };
@@ -56,6 +60,7 @@ public sealed class OutputService(AppDbContext db, LogWriter log, FixedSettings 
                 log.Add(id is null ? LogAction.OutputAdded : LogAction.OutputChanged, Severity.Info, actor, target.Name, name);
             }
         }, cancel);
+        return key;
     }
 
     /// <returns>The name, for the note afterwards.</returns>

@@ -25,7 +25,7 @@ internal static class BenchViews
     {
         var marks = source.InOrder.Select(field => Mark(source, field)).ToList();
         var at = place.Station == BenchStation.Fields && place.Field != ProfileEdit.All ? place with { Field = (marks.Find(mark => mark.Key == place.Field) ?? First(marks))?.Key } : place;
-        var view = new BenchView(source.Draft, at, prepared.Rules, source.Count, null, marks, source.Columns()) { Gone = prepared.GoneOf(source.Draft.Content) };
+        var view = new BenchView(source.Draft, at, prepared.Rules, source.Count, null, marks, source.Columns()) { Gone = prepared.GoneOf(source.Draft.Content), Others = source.Look(table => OtherLists.Of(table, source.Draft.Content)) };
         return at switch
         {
             { Station: not BenchStation.Fields } or { Field: null } => view,
@@ -49,7 +49,7 @@ internal static class BenchViews
         var mapping = ProfileEdit.Of(source.Draft.Content, field.Field.Id);
         var gone = mapping.Column is { } column && source.Look(table => table.IndexOf(column)) < 0;
         var filled = ProfileEdit.IsFilled(mapping);
-        var findings = source.Known.Of(field.Field.Id).ToList();
+        var findings = source.FindingsOf(field.Field.Id).ToList();
         var status = gone || findings.Exists(finding => finding.Blocks) || (!filled && field.Field.Required) ? FieldStatus.Error
             : findings.Count > 0 ? FieldStatus.Hint
             : filled ? FieldStatus.Good

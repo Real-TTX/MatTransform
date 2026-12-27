@@ -19,7 +19,7 @@ public static class Tallying
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(input);
         var watch = Stopwatch.StartNew();
-        var (report, values) = (new RunReport(), new FindingValues());
+        var (report, values, good) = (new RunReport(), new FindingValues(), new GoodRows(input.Fields));
         var columns = new Dictionary<int, ColumnCount>();
         var fields = new Dictionary<string, ColumnCount>(StringComparer.Ordinal);
         foreach (var mapping in input.Profile.Fields)
@@ -49,9 +49,13 @@ public static class Tallying
                 }
             }
 
-            if (!row.HeldBack && first.Count < FirstArticles)
+            if (!row.HeldBack)
             {
-                first.Add(row);
+                worth |= good.Add(row);
+                if (first.Count < FirstArticles)
+                {
+                    first.Add(row);
+                }
             }
 
             shared?.Add(row.Source);
@@ -61,8 +65,8 @@ public static class Tallying
             }
         }
 
-        return new Tally(report.Read, report.Good, report.HeldBack, report.Dropped, values.Of(report),
-            columns.ToDictionary(one => table.Columns[one.Key].Name, one => one.Value.Result(), StringComparer.OrdinalIgnoreCase), shared?.Result() ?? new Dictionary<string, SharedTally>()) { First = first, Took = watch.Elapsed };
+        return new Tally(report.Read, report.Good, report.HeldBack, report.Dropped, [.. values.Of(report), .. good.WithoutPrice],
+            columns.ToDictionary(one => table.Columns[one.Key].Name, one => one.Value.Result(), StringComparer.OrdinalIgnoreCase), shared?.Result() ?? new Dictionary<string, SharedTally>()) { First = first, Signs = good.Signs, Took = watch.Elapsed };
     }
 
     /// <summary>Runs beside the rows and looks at what comes out of the shared steps alone.</summary>

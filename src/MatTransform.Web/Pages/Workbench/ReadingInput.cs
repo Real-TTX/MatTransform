@@ -87,10 +87,10 @@ public static class ReadingChoices
         ArgumentNullException.ThrowIfNull(reading);
         var names = reading.Lists.ToDictionary(list => list.Id);
         var used = reading.Used.List is { } one && names.ContainsKey(one) ? one : null;
-        var isSheet = reading.Used.Kind == FileKind.Excel;
-        var chosen = isSheet
-            ? Of([.. names.Keys], id => id, id => names[id].Name, set?.List, used, set?.Kind is null ? reading.Recognised?.List : null)
-            : new Chosen([.. names.Values.Select(list => new Choice(list.Id, list.Rows is { } rows ? PageTexts.Get("Bench.List.Rows", list.Name, PageTexts.CountOf(rows, "Deliveries.Rows")) : list.Name))], used ?? "");
+        var isRecognised = reading.Used.Kind == FileKind.Excel && set?.List is null; // whoever has chosen a sheet keeps it, also when it is the one that would be recognised
+        var chosen = isRecognised
+            ? Of([.. names.Keys], id => id, id => names[id].Name, null, used, null)
+            : new Chosen([.. names.Values.Select(list => new Choice(list.Id, list.Rows is { } rows && reading.Used.Kind != FileKind.Excel ? PageTexts.Get("Bench.List.Rows", list.Name, PageTexts.CountOf(rows, "Deliveries.Rows")) : list.Name))], used ?? "");
         var missing = set?.List ?? ""; // it stays set as long as nobody chooses another one
         return used is null ? new Chosen([new Choice(missing, PageTexts.Get("Bench.List.Choose")), .. chosen.Choices.Where(choice => choice.Value.Length > 0 && choice.Value != missing)], missing) : chosen;
     }

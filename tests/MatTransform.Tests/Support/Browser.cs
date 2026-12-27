@@ -83,6 +83,9 @@ internal sealed partial class Browser(HttpClient http, CookieContainer cookies) 
     /// <summary>Sends that form with another of its buttons, one that leads to this address.</summary>
     public Task<Answer> SendToAsync(string path, Answer page, params (string Name, string Value)[] fields) => PostAsync(path, With(fields, MainForm(page)));
 
+    /// <summary>Sends the form on an open page that leads to this address.</summary>
+    public Task<Answer> SubmitAsync(string path, Answer page) => PostAsync(path, With([], Forms(page).First(form => ActionOf(form) == path)));
+
     /// <summary>Opens the page and sends files with the form on it that takes some.</summary>
     public async Task<Answer> UploadAsync(string path, params (string Name, byte[] Content)[] files)
     {

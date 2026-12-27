@@ -16,6 +16,8 @@ internal sealed class RunConfiguration : IEntityTypeConfiguration<DeliveryRun>
         b.Property(x => x.Findings).AsDocument();
         b.Property(x => x.Reasons).AsDocument();
         b.Property(x => x.Sample).AsDocument();
+        b.Property(x => x.Held).AsDocument();
+        b.Property(x => x.Order).AsDocument();
         b.Property(x => x.Input).AsDocument();
         b.Property(x => x.Seen).HasMaxLength(100);
         b.Ignore(x => x.IsBlocked);

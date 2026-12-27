@@ -11,7 +11,6 @@ public enum VersionPart
     AllFields,
     RowRules,
     ResultRules,
-    NextTime,
     Outputs,
 }
 
@@ -56,7 +55,7 @@ public static class VersionDiff
         ArgumentNullException.ThrowIfNull(after);
         var (old, now) = (before.Profile, after.Profile);
         var changes = new List<VersionChange>();
-        Compare(VersionPart.Reading, new { old.Reading, old.Numbers, old.Dates }, new { now.Reading, now.Numbers, now.Dates });
+        Compare(VersionPart.Reading, new { old.Reading, old.Numbers, old.Dates, before.KnownLists }, new { now.Reading, now.Numbers, now.Dates, after.KnownLists });
         foreach (var field in old.Fields.Concat(now.Fields).Select(mapping => mapping.FieldId).Distinct())
         {
             Compare(VersionPart.Field, FieldOf(old, field), FieldOf(now, field), field);
@@ -65,7 +64,7 @@ public static class VersionDiff
         Compare(VersionPart.AllFields, new { old.SharedSteps, old.SharedForAllFields }, new { now.SharedSteps, now.SharedForAllFields });
         Compare(VersionPart.RowRules, old.RowRules, now.RowRules);
         Compare(VersionPart.ResultRules, old.ResultRules, now.ResultRules);
-        Compare(VersionPart.NextTime, new { before.AlwaysAsk }, new { after.AlwaysAsk });
+
         Compare(VersionPart.Outputs, new { before.Target, Outputs = before.Outputs.Order(StringComparer.Ordinal) }, new { after.Target, Outputs = after.Outputs.Order(StringComparer.Ordinal) });
         return changes;
 

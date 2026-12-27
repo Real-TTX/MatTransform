@@ -35,6 +35,23 @@
   }
 </div>
 <div class="tf-notes" data-part="notes">
+  @if (!output && view.Others is { IsKnown: false } others)
+  {
+    <form method="post" action="@Model.Here?handler=List" asp-antiforgery="true" class="mat-alert mat-alert--warning">
+      <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+      @UiHtml.Icon("alert")
+      <div class="mat-alert__body">
+        @CheckReason.Of(others).Text(PageTexts.Language)
+        <div class="mat-alert__actions">
+          <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="list-right" data-fetch>@T["Bench.List.Right"]</button>
+          @if (!reading)
+          {
+            <a class="mat-btn mat-btn--ghost mat-btn--sm" id="list-other" href="/workbench/@Model.Draft/reading" data-fetch>@T["Bench.List.Other"]</a>
+          }
+        </div>
+      </div>
+    </form>
+  }
   @if (view.IsReadWrong && !reading)
   {
     <div class="mat-alert mat-alert--danger">@UiHtml.Icon("x-circle")<div class="mat-alert__body"><strong class="mat-alert__title">@T["Bench.ReadWrong", view.Marks.Count(mark => mark.IsColumnGone)]</strong><div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" id="read-wrong" href="/workbench/@Model.Draft/reading" data-fetch>@T["Bench.OnlyReading"]</a></div></div></div>

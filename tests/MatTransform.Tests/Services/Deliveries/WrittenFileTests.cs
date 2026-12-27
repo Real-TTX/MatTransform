@@ -81,7 +81,7 @@ public sealed class WrittenFileTests(SampleApp app) : IClassFixture<SampleApp>
     {
         var (text, files) = await WriteAsync(new CsvFormat(), new JsonFormat(), new XmlFormat());
         Assert.All(text.Take(3), one => Assert.DoesNotContain("10004", one, StringComparison.Ordinal));
-        Assert.Equal((4, OutputFileKind.HeldBack, "held-back.csv", 1), (files.Count, files[3].Kind, files[3].FileName, files[3].Rows));
+        Assert.Equal((4, OutputFileKind.HeldBack, 1), (files.Count, files[3].Kind, files[3].Rows));
         Assert.Equal("\uFEFFZeile;Grund;sku;name;gtin;price;weight;pack;since;active\r\n5;Preis netto: „auf Anfrage“ ist keine Zahl;10004;'=Zange;;auf Anfrage;0,5;1;;ja\r\n", text[3]);
     }
 
@@ -94,7 +94,8 @@ public sealed class WrittenFileTests(SampleApp app) : IClassFixture<SampleApp>
         var result = await app.ResultAsync(person, saved.Delivery!.Value);
         var run = result.Written!;
         Assert.Equal((6, 5, 1, 0), (run.Read, run.Good, run.HeldBack, run.Dropped));
-        Assert.Equal([$"Tannhof {person.Id}-A.csv", $"Tannhof {person.Id}-B.json", $"Tannhof {person.Id}-C.xml", "held-back.csv"], result.Files.Select(file => file.FileName));
+        Assert.Equal([$"Tannhof {person.Id}-A.csv", $"Tannhof {person.Id}-B.json", $"Tannhof {person.Id}-C.xml"], result.Files.Take(3).Select(file => file.FileName));
+        Assert.Matches($"^Tannhof {person.Id} [0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}} Zeilen mit Fehler\\.csv$", result.Files[3].FileName);
 
         using var table = SourceTable.Open(new MemoryStream(Encoding.UTF8.GetBytes(PutOut.List)), "Tannhof.csv", run.Input.Profile.Reading);
         foreach (var (output, file) in run.Input.Outputs.Zip(result.Files))

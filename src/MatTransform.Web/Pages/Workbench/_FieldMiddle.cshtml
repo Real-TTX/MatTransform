@@ -8,10 +8,14 @@
   var titled = part.Title is not null;
   var free = view.Free;
 }
-@if (!part.Mark.IsFilled)
+@if (!part.Mark.IsFilled || part.Mark.IsColumnGone && !view.IsReadWrong)
 {
-  @* nothing to look at yet: the columns that no field uses are what comes next *@
+  @* nothing to look at: the columns that no field uses are what comes next *@
   <div class="tf-pane__head"><h2 id="values-title">@T["Bench.Free", field.Name]</h2><span class="mat-muted">@T["Bench.Free.Count", free.Count]</span></div>
+  if (part.Mark.IsColumnGone)
+  {
+    <div class="tf-gone"><div class="mat-alert mat-alert--danger">@UiHtml.Icon("x-circle")<div class="mat-alert__body">@T["Bench.ColumnGone.Text", T.Column(part.Mark.Column!)]</div></div></div>
+  }
   if (free.Count == 0)
   {
     <div class="mat-empty">

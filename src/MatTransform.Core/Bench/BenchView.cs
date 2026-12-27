@@ -25,6 +25,9 @@ public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDict
     /// <summary>Fields of the profile that the target does not have any more.</summary>
     public IReadOnlyList<GoneField> Gone { get; init; } = [];
 
+    /// <summary>Sheets or lists of the file that are not read; nothing when everything is.</summary>
+    public OtherLists? Others { get; init; }
+
     /// <summary>The columns that no field uses, the empty ones at the end.</summary>
     public IReadOnlyList<BenchColumn> Free
     {

@@ -1,10 +1,10 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using MatTransform.Core;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
 using MatTransform.Core.Profiles;
 using MatTransform.Engine.Reading;
-using MatTransform.Engine.Writing;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Files;
 using MatTransform.Infrastructure.Settings;
@@ -21,10 +21,12 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
     {
         var prepared = await inputs.BuildAsync(version.Content, cancel);
         var input = prepared.Input;
-        var run = new DeliveryRun { DeliveryId = delivery.Id, VersionId = version.Id, VersionNumber = version.Number, Input = input, Seen = input.Seen() };
+        var run = new DeliveryRun { DeliveryId = delivery.Id, VersionId = version.Id, VersionNumber = version.Number, Input = input, Seen = input.Seen(), Order = order };
         var isFirst = !await db.Log.AnyAsync(x => x.ProfileId == profile.Id && x.Action == LogAction.FilesWritten, cancel);
         var changed = order.Mode == RunMode.Write && order.Seen != run.Seen;
+        CheckReason? news = order.Version is { } known && known != version.Number ? new(CheckCode.NewVersion, version.Number.ToString(CultureInfo.InvariantCulture)) : changed ? new(CheckCode.Changed) : null;
         var chosen = order.Mode == RunMode.Write && !changed ? input.Outputs.Where(output => order.Outputs.Contains(output.Key)).ToList() : [];
+        var there = await db.Files.Where(x => x.RunId == delivery.WrittenRunId).Select(x => new { x.OutputKey, x.FileName }).ToListAsync(cancel);
         progress.Set(delivery.Id, new RunState(chosen.Count > 0 ? RunMode.Write : RunMode.Judge, 1, Math.Max(1, chosen.Count), 0, delivery.Rows ?? 0));
         try
         {
@@ -32,71 +34,73 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
             using var place = await gate.EnterAsync(GatePlace.Jobs, rented.File.IsHeavy, cancel);
             var (file, passes) = (1, Math.Max(1, chosen.Count));
             var pass = await rented.File.ReadAsync(table => new RunPass(table, input, done => progress.Set(delivery.Id, new RunState(chosen.Count > 0 ? RunMode.Write : RunMode.Judge, file, passes, done, rented.File.RowCount))), cancel);
-            var examined = new Examined(0, pass.MissingColumns, pass.MissingRules, prepared.GoneNames(version.Content), pass.DamagedCharacters, input.Outputs.Count, input.Broken(), version.Content.AlwaysAsk, isFirst);
-            if (chosen.Count == 0 || RunJudge.Blocking(examined).Any())
+            var examined = new Examined(0, pass.MissingColumns, pass.MissingRules, prepared.GoneNames(version.Content), pass.DamagedCharacters, input.Outputs.Count, input.Broken(), version.Content.AlwaysAsk, isFirst) { Lists = pass.Others(version.Content) };
+            var now = settings.Now(clock);
+            var names = OutputNames.Of(input.Outputs, delivery.FileName, profile.Name, now);
+            var heldBack = new OutputFile { Kind = OutputFileKind.HeldBack, FileName = OutputNames.Free(HeldBackCsv.NameFor(profile.Name, order.Language, now), [.. names.Values]) };
+            var isBroken = RunJudge.Blocking(examined).Any();
+            if (isBroken)
             {
                 chosen.Clear();
-                await InTimeAsync(rented.File, _ => pass.Count(), cancel);
+            }
+
+            files.Reserve(there.Where(old => chosen.Count == 0 || (old.OutputKey is { } key && !order.Outputs.Contains(key))).Select(old => old.FileName)); // these stay beside the new ones
+            if (chosen.Count == 0)
+            {
+                await InTimeAsync(rented.File, table => CountWithRest(table, isBroken ? _ => pass.Count() : pass.Count), cancel); // without a column every row stays out, and no list helps with that
             }
 
             foreach (var (at, output) in chosen.Index())
             {
                 file = at + 1;
-                await WriteAsync(rented.File, pass, output, at == 0, delivery, profile, order, files, cancel);
+                var target = files.Add(new OutputFile { Kind = OutputFileKind.Output, OutputKey = output.Key, Name = output.Name, FileName = names[output.Key] });
+                await InTimeAsync(rented.File, at == 0
+                    ? table => CountWithRest(table, rest => files.Note(target, pass.CountAndWrite(output, target, rest)))
+                    : _ => files.Note(target, pass.Write(output, target)), cancel);
                 if (pass.Report.Good == 0)
                 {
-                    files.Drop();
+                    files.DropOutputs();
                     break;
                 }
             }
 
             pass.Fill(run);
-            var reasons = RunJudge.Of(examined with { Good = run.Good });
-            run.Reasons = changed ? [new CheckReason(CheckCode.Changed), .. reasons] : reasons;
+            var reasons = RunJudge.Of(examined with { Good = run.Good, Replaced = pass.Replaced });
+            run.Reasons = news is null ? reasons : [news, .. reasons];
             return (run, pass.Columns);
+
+            // the rows that stay out are written down on the way
+            void CountWithRest(SourceTable table, Action<Func<HeldBackCsv>> count)
+            {
+                var rest = (HeldBackCsv?)null;
+                try
+                {
+                    count(() => rest = new HeldBackCsv(files.Add(heldBack), order.Language, table.Columns, pass.Fields));
+                    heldBack.Rows = rest?.Rows ?? 0;
+                }
+                finally
+                {
+                    rest?.Dispose();
+                }
+            }
         }
         catch (ReadException ex)
         {
-            run.Reasons = [CheckReason.Of(ex)];
+            run.Reasons = Stopped(CheckReason.Of(ex));
         }
         catch (UnreadableException ex)
         {
-            run.Reasons = [CheckReason.Of(new DeliveryReason(ex.Trouble))];
+            run.Reasons = Stopped(CheckReason.Of(new DeliveryReason(ex.Trouble)));
         }
         catch (Exception ex) when (ex is RegexMatchTimeoutException || (ex is OperationCanceledException && !cancel.IsCancellationRequested))
         {
-            run.Reasons = [CheckReason.Of(new DeliveryReason(FileTrouble.TooSlow))];
+            run.Reasons = Stopped(CheckReason.Of(new DeliveryReason(FileTrouble.TooSlow)));
         }
 
         files.Drop();
         return (run, []);
-    }
 
-    private async Task WriteAsync(OpenFile list, RunPass pass, RunOutput output, bool isFirst, Delivery delivery, SupplierProfile profile, RunOrder order, MadeFiles files, CancellationToken cancel)
-    {
-        var now = settings.Now(clock);
-        var name = FileNames.Build(output.Output.FileName, delivery.FileName, profile.Name, now, output.Output.Format.FileEnding);
-        var target = files.Add(new OutputFile { Kind = OutputFileKind.Output, OutputKey = output.Key, Name = output.Name, FileName = files.Unique(name) });
-        if (!isFirst)
-        {
-            await InTimeAsync(list, _ => files.Note(target, pass.Write(output, target)), cancel);
-            return;
-        }
-
-        await InTimeAsync(list, table =>
-        {
-            var stayOut = (HeldBackCsv?)null;
-            var file = new OutputFile { Kind = OutputFileKind.HeldBack, FileName = HeldBackCsv.FileName };
-            try
-            {
-                files.Note(target, pass.CountAndWrite(output, target, () => stayOut = new HeldBackCsv(files.Add(file), order.Language, table.Columns, pass.Fields)));
-                file.Rows = stayOut?.Rows ?? 0;
-            }
-            finally
-            {
-                stayOut?.Dispose();
-            }
-        }, cancel);
+        IReadOnlyList<CheckReason> Stopped(CheckReason reason) => news is null ? [reason] : [news, reason];
     }
 
     /// <summary>One pass over all rows. Waiting for the file does not count.</summary>

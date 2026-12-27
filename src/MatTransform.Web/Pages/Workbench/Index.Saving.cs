@@ -14,10 +14,6 @@ public sealed partial class IndexModel
     [BindProperty]
     public List<string> Outputs { get; set; } = [];
 
-    /// <summary>Nothing goes out before somebody has looked at it.</summary>
-    [BindProperty]
-    public bool AlwaysAsk { get; set; }
-
     /// <summary>What the numbers on the page belong to, see <see cref="RunInput.Seen"/>.</summary>
     [BindProperty]
     public string? Seen { get; set; }
@@ -38,7 +34,7 @@ public sealed partial class IndexModel
         }
     }
 
-    public Task<IActionResult> OnPostOutputsAsync() => DoAsync(() => bench.SetOutputsAsync(Person, Draft, Revision, Outputs, AlwaysAsk, Ct));
+    public Task<IActionResult> OnPostOutputsAsync() => DoAsync(() => bench.SetOutputsAsync(Person, Draft, Revision, Outputs, Ct));
 
     /// <param name="putOut">The files are to be written too.</param>
     public async Task<IActionResult> OnPostSaveAsync(bool putOut)

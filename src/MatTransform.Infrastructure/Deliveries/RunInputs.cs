@@ -4,6 +4,7 @@ using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Targets;
+using MatTransform.Engine.Mapping;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +42,10 @@ public sealed class RunInputs(AppDbContext db, FixedSettings settings)
         var gone = ProfileCheck.Gone(content, fields, names.Keys, [.. outputs.Select(output => output.Key)]).Fields;
         var profile = content.Profile with { TimeZone = settings.TimeZone, Fields = [.. content.Profile.Fields.Where(field => !gone.Contains(field.FieldId))] };
         var input = new RunInput(profile, fields, rules.ToDictionary(rule => rule.Key, rule => rule.Content), used.Where(names.ContainsKey).ToDictionary(key => key, key => names[key].Name),
-            [.. outputs.Select(output => new RunOutput(output.Key, output.Name, output.Content))], gone);
+            [.. outputs.Select(output => new RunOutput(output.Key, output.Name, output.Content))], gone)
+        {
+            Prices = [.. target.Fields.Rows.Where(row => row.Field.Type == FieldType.Money && row.Group != FieldGroup.Tiers).Select(row => row.Field.Id)],
+        };
         return new PreparedRun(input, target, names, all);
     }
 }

@@ -10,7 +10,7 @@ namespace MatTransform.Web.Pages.Deliveries;
 
 /// <summary>One delivery. What it shows depends on where the delivery stands.</summary>
 [SignedIn]
-public sealed class ShowModel(DeliveryService deliveries, ResultService results, OrderService orders, DraftOpener opener) : PersonPage
+public sealed class ShowModel(DeliveryService deliveries, ResultService results, OrderService orders, OtherProfile others, DraftOpener opener) : PersonPage
 {
     public const int FirstHints = 8;
     private const int FirstColumns = 15;
@@ -18,6 +18,17 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
     /// <summary>The keys of the files that somebody wants.</summary>
     [BindProperty]
     public List<string> Outputs { get; set; } = [];
+
+    /// <summary>Where somebody wants to go in the workbench, see <see cref="WorkPlace"/>.</summary>
+    [BindProperty]
+    public string? Place { get; set; }
+
+    /// <summary>What becomes of changes from another list, once the person was asked.</summary>
+    [BindProperty]
+    public bool? Keep { get; set; }
+
+    /// <summary>There are such changes, and the person has to say something.</summary>
+    public OpenedDraft? Asking { get; private set; }
 
     public DeliveryResult Result { get; private set; } = null!;
 
@@ -34,6 +45,9 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
     public bool MayWork => Person.Can(Right.Deliver);
 
     public bool MayEdit => MayWork && Person.Can(Right.EditProfiles);
+
+    /// <summary>There is something to choose from, also for somebody who may not make a new profile.</summary>
+    public bool MayChoose => MayWork && Delivery.HasChoice;
 
     /// <summary>The profile is there and can be changed with this list.</summary>
     public bool MayOpen => MayEdit && Delivery.ProfileId is not null && DeliveryStates.Calculable.Contains(Delivery.State);
@@ -56,7 +70,7 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
     public async Task<IActionResult> OnGetAsync(long id, bool all, string? go)
     {
         await LoadAsync(id, all);
-        return go is not null && MayEdit && Delivery.State == DeliveryState.Choosing ? Redirect($"/import/{id}") : Page();
+        return go is not null && (MayEdit || MayChoose) && Delivery.State == DeliveryState.Choosing ? Redirect($"/import/{id}") : Page();
     }
 
     public Task<IActionResult> OnPostRetryAsync(long id) => DoAsync(id, () => deliveries.RetryAsync(Person, id, Ct));
@@ -67,9 +81,27 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
     /// <summary>Opens its profile in the workbench, with this list.</summary>
     public async Task<IActionResult> OnPostOpenAsync(long id)
     {
-        var draft = 0L;
-        var page = await DoAsync(id, async () => draft = await opener.OpenAsync(Person, id, Ct));
-        return draft == 0 ? page : Redirect($"/workbench/{draft}/fields");
+        OpenedDraft? opened = null;
+        if (await TryAsync(async () => opened = await opener.OpenAsync(Person, id, Keep, Ct)) && opened is { IsAsking: false })
+        {
+            return Redirect($"/workbench/{opened.Id}/{WorkPlace.Read(Place)}");
+        }
+
+        Asking = opened;
+        await LoadAsync(id, all: false);
+        return Page();
+    }
+
+    /// <summary>It was the wrong supplier: the list goes back to where one is chosen.</summary>
+    public async Task<IActionResult> OnPostReleaseAsync(long id)
+    {
+        if (await TryAsync(() => others.ReleaseAsync(Person, id, Ct)))
+        {
+            return Redirect($"/import/{id}");
+        }
+
+        await LoadAsync(id, all: false);
+        return Page();
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(long id)
@@ -88,13 +120,7 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
     public static string StateOf(DraftLine draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
-        return draft.Wrong switch
-        {
-            null => T("Delivery.Mapped", draft.Supplier, draft.Filled, draft.Fields),
-            0 => T("Delivery.Mapped.Good", draft.Supplier, draft.Filled, draft.Fields),
-            1 => T("Delivery.Mapped.Wrong.One", draft.Supplier, draft.Filled, draft.Fields),
-            var wrong => T("Delivery.Mapped.Wrong", draft.Supplier, draft.Filled, draft.Fields, wrong),
-        };
+        return draft.Wrong is > 0 and var wrong ? T("Delivery.Begun.Wrong", draft.Filled, draft.Fields, wrong) : T("Delivery.Begun", draft.Filled, draft.Fields);
     }
 
     /// <summary>The class of a line in the history; what went well is the usual and has none.</summary>
@@ -105,14 +131,8 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
         _ => null,
     };
 
-    /// <summary>What stands in the list of the hints. What stops everything stands above, and the rest at the button.</summary>
-    public static bool IsHint(CheckReason reason)
-    {
-        ArgumentNullException.ThrowIfNull(reason);
-        return reason.Code is CheckCode.FieldsGone or CheckCode.DamagedCharacters;
-    }
 
-    /// <summary>All files at first. After that those of the last time.</summary>
+    /// <summary>All files at first. After that those that are there.</summary>
     public bool IsWanted(string output) => !ModelState.IsValid ? Outputs.Contains(output) : Result.Written is null || Result.Files.Any(file => file.OutputKey == output);
 
     private async Task<IActionResult> DoAsync(long id, Func<Task> change)

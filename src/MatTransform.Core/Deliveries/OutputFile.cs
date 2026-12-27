@@ -9,10 +9,12 @@ public enum OutputFileKind
     HeldBack = 1,
 }
 
-/// <summary>A file that was written for a delivery.</summary>
+/// <summary>A file that was written for a delivery. It stays until the same output is written anew.</summary>
 public class OutputFile
 {
     public long Id { get; set; }
+
+    /// <summary>The calculation it belongs to. A file that stays when others are written anew goes over to theirs.</summary>
     public long RunId { get; set; }
     public OutputFileKind Kind { get; set; }
 
@@ -30,6 +32,8 @@ public class OutputFile
     public long Size { get; set; }
     public string Sha256 { get; set; } = "";
     public int Rows { get; set; }
+
+    public DateTime WrittenAt { get; set; }
 
     /// <summary>Characters that the file cannot hold and that were replaced.</summary>
     public string? ChangedCharacters { get; set; }

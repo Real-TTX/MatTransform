@@ -24,7 +24,7 @@ public sealed class OrderService(AppDbContext db, JobQueue jobs, LogWriter log)
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var delivery = await HoldAsync(actor, id, cancel);
-        if (delivery.State == DeliveryState.Calculating && delivery.ProfileId == profile)
+        if (delivery.State is DeliveryState.Calculating or DeliveryState.Check && delivery.ProfileId is not null && delivery.ProfileId == profile)
         {
             return; // a second click
         }
@@ -36,7 +36,7 @@ public sealed class OrderService(AppDbContext db, JobQueue jobs, LogWriter log)
 
         var supplier = await db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {profile} for share""").AsNoTracking().SingleOrDefaultAsync(cancel) ?? throw new RuleException("Rule.ProfileMissing", "Profile");
         (delivery.State, delivery.ProfileId, delivery.Supplier) = (DeliveryState.Calculating, supplier.Id, supplier.Name);
-        jobs.AddRun(id, RunOrder.Judge());
+        jobs.AddRun(id, RunOrder.Judge(actor.Language));
         log.AddProfile(LogAction.ProfileChosen, actor, id, supplier.Id, supplier.Name);
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
@@ -53,13 +53,14 @@ public sealed class OrderService(AppDbContext db, JobQueue jobs, LogWriter log)
         ArgumentNullException.ThrowIfNull(outputs);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var delivery = await HoldAsync(actor, id, cancel);
-        var result = delivery.RunId == run ? await db.Runs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == run, cancel) : null;
-        if (result is not null && delivery.State == DeliveryState.Calculating && await IsOrderedAsync(actor, id, result.Seen, cancel))
+        var result = await db.Runs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == delivery.RunId, cancel);
+        var order = RunOrder.Write(actor, [.. outputs.Distinct()], result?.Seen ?? "", result?.VersionNumber ?? 0, run);
+        if ((delivery.State == DeliveryState.Calculating ? await LastOrderAsync(id, cancel) : result?.Order) is { } known && known.IsSameAs(order))
         {
-            return; // a second click
+            return; // a second click, however late it comes
         }
 
-        if (result is null or { IsBlocked: true } || delivery.State is not (DeliveryState.Check or DeliveryState.Done) || outputs.Any(key => result.Input.Outputs.All(output => output.Key != key)))
+        if (result?.Id != run || result is { IsBlocked: true } || delivery.State is not (DeliveryState.Check or DeliveryState.Done) || outputs.Any(key => result.Input.Outputs.All(output => output.Key != key)))
         {
             throw new ConflictException();
         }
@@ -70,15 +71,15 @@ public sealed class OrderService(AppDbContext db, JobQueue jobs, LogWriter log)
         }
 
         delivery.State = DeliveryState.Calculating;
-        jobs.AddRun(id, RunOrder.Write(actor, [.. outputs.Distinct()], result.Seen));
+        jobs.AddRun(id, order);
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
     }
 
-    private async Task<bool> IsOrderedAsync(Person actor, long id, string seen, CancellationToken cancel)
+    private async Task<RunOrder?> LastOrderAsync(long id, CancellationToken cancel)
     {
         var order = await db.Jobs.Where(x => x.Kind == RunHandler.Name && x.Subject == id && x.State != JobState.Failed).OrderByDescending(x => x.Id).Select(x => x.Payload).FirstOrDefaultAsync(cancel);
-        return order is not null && EngineJson.Read<RunOrder>(order) is { Mode: RunMode.Write } known && known.Account == actor.Id && known.Seen == seen;
+        return order is null ? null : EngineJson.Read<RunOrder>(order);
     }
 
     private async Task<Delivery> HoldAsync(Person actor, long id, CancellationToken cancel)

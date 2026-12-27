@@ -9,7 +9,7 @@
   <div class="mat-alert @(finding.Blocks ? "mat-alert--danger" : "mat-alert--warning") @(Model.IsCounting ? "is-old" : "")">
     @UiHtml.Icon(finding.Blocks ? "x-circle" : "alert")
     <div class="mat-alert__body">
-      <strong class="mat-alert__title">@BenchText.Finding(finding)</strong>
+      <strong class="mat-alert__title">@BenchText.Finding(finding, part.Mark.Row.Field.Name, part.Mark.IsFilled)</strong>
       @if (BenchText.Advice(one) is { } text)
       {
         <p>@text</p>

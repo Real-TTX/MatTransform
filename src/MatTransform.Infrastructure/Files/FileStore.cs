@@ -15,6 +15,8 @@ internal sealed record ReceivedFile(string Path, long Size, string Sha256);
 public sealed class FileStore
 {
     private const string Original = "original";
+    /// <summary>Not in the names that the web server gives the files somebody is sending: they lie in the same folder.</summary>
+    private const char OwnerEnd = '~';
 
     /// <summary>Younger files without a delivery may belong to something that is happening right now.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromDays(1);
@@ -112,7 +114,20 @@ public sealed class FileStore
         new(Path.Combine(FolderOf(delivery), Original), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 64 * 1024); // it may be deleted while somebody reads
 
     /// <summary>A file that is about to be written.</summary>
-    internal StagedFile Stage() => new(Path.Combine(_temp, Path.GetRandomFileName()), () => HasRoomFor(0));
+    /// <param name="owner">Letters, digits and hyphens that name who writes it. When nobody of that name works any more the file is a half one, see <see cref="ClearHalf"/>.</param>
+    internal StagedFile Stage(string owner) => new(Path.Combine(_temp, $"{owner}{OwnerEnd}{Path.GetRandomFileName()}"), () => HasRoomFor(0));
+
+    /// <summary>Whose files are lying there half written.</summary>
+    internal IReadOnlySet<string> Owners() => new DirectoryInfo(_temp).EnumerateFiles().Select(OwnerOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Deletes what these have left behind.</summary>
+    internal void ClearHalf(IReadOnlySet<string> gone)
+    {
+        foreach (var file in new DirectoryInfo(_temp).EnumerateFiles().Where(file => OwnerOf(file) is { } owner && gone.Contains(owner)))
+        {
+            Try(file.Delete);
+        }
+    }
 
     /// <summary>Gives a finished file to its delivery, whose folder is there because of the original.</summary>
     /// <returns>What it is called on the disk.</returns>
@@ -205,6 +220,9 @@ public sealed class FileStore
         Directory.Move(FolderOf(delivery), place);
         Directory.SetLastWriteTimeUtc(place, now); // the month begins now
     }
+
+    /// <returns>Nothing for a file that somebody is sending.</returns>
+    private static string? OwnerOf(FileInfo file) => file.Name.IndexOf(OwnerEnd, StringComparison.Ordinal) is var end and > 0 ? file.Name[..end] : null;
 
     private static void Delete(string folder) => Try(() => Directory.Delete(folder, recursive: true));
 

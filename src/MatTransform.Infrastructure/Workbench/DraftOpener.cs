@@ -9,13 +9,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Workbench;
 
+/// <param name="IsAsking">Nothing was opened yet: there are changes from another list.</param>
+/// <param name="From">The name of that list; nothing when it is gone.</param>
+public sealed record OpenedDraft(long Id, bool IsAsking = false, string? From = null);
+
 /// <summary>Opens the profile of a supplier in the workbench. Everybody has a draft of their own there, so nobody sees half-finished changes of somebody else.</summary>
 public sealed class DraftOpener(AppDbContext db, DraftStore drafts)
 {
-    /// <summary>Opens it with a list of the supplier. Changes that are not saved yet stay.</summary>
-    /// <returns>The number of the draft.</returns>
+    /// <summary>Opens it with a list of the supplier. When there are changes from another list that are not saved yet, the person has to say what becomes of them.</summary>
+    /// <param name="keep">Whether these changes stay. Nothing as long as nobody was asked.</param>
     /// <exception cref="ConflictException">The delivery is being worked on, or has no profile any more.</exception>
-    public async Task<long> OpenAsync(Person actor, long deliveryId, CancellationToken cancel = default)
+    public async Task<OpenedDraft> OpenAsync(Person actor, long deliveryId, bool? keep = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         actor.Demand(Right.EditProfiles);
@@ -34,10 +38,19 @@ public sealed class DraftOpener(AppDbContext db, DraftStore drafts)
         {
             draft = db.Drafts.Add(new ProfileDraft { ProfileId = supplier, AccountId = actor.Id, Name = profile.Name, NameKey = profile.NameKey, BaseVersionId = current.Id, Content = current.Content }).Entity;
         }
-        else if (draft.BaseVersionId != current.Id && !await HasChangesAsync(draft, cancel))
+        else
         {
-            (draft.BaseVersionId, draft.Content, draft.Wrong) = (current.Id, current.Content, null);
-            draft.Revision++;
+            var hasChanges = await HasChangesAsync(draft, cancel);
+            if (hasChanges && keep is null && draft.DeliveryId != deliveryId)
+            {
+                return new OpenedDraft(draft.Id, IsAsking: true, await db.Deliveries.Where(x => x.Id == draft.DeliveryId).Select(x => x.FileName).SingleOrDefaultAsync(cancel));
+            }
+
+            if (hasChanges ? keep == false : draft.BaseVersionId != current.Id)
+            {
+                (draft.BaseVersionId, draft.Content, draft.Wrong) = (current.Id, current.Content, null);
+                draft.Revision++;
+            }
         }
 
         if (draft.DeliveryId != deliveryId)
@@ -48,7 +61,7 @@ public sealed class DraftOpener(AppDbContext db, DraftStore drafts)
 
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
-        return draft.Id;
+        return new OpenedDraft(draft.Id);
     }
 
     /// <summary>Goes back to what is saved, also when somebody else has saved it.</summary>

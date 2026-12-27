@@ -28,6 +28,12 @@ public class DeliveryRun
     /// <summary>The first articles.</summary>
     public ResultSample Sample { get; set; } = ResultSample.None;
 
+    /// <summary>The first rows that stay out.</summary>
+    public HeldRows Held { get; set; } = HeldRows.None;
+
+    /// <summary>What was asked for. When the same person asks for the same thing once more it is a second click.</summary>
+    public RunOrder? Order { get; set; }
+
     /// <summary>Everything it was calculated with.</summary>
     public RunInput Input { get; set; } = null!;
 

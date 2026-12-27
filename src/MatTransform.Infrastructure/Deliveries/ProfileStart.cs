@@ -30,7 +30,7 @@ public sealed class ProfileStart(AppDbContext db, LogWriter log)
         var profiles = one.State == DeliveryState.Choosing ? await MatchesAsync(one.FileName, one.Found, cancel) : [];
         var targets = await db.Targets.OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new TargetChoice(x.Key, x.Name)).ToListAsync(cancel);
         return one.State != DeliveryState.Choosing ? null
-            : new ProfileChoice(id, one.FileName, one.Kind ?? FileKind.Delimited, one.Rows ?? 0, one.ColumnCount ?? 0, SupplierName.Of(one.FileName), targets, profiles);
+            : new ProfileChoice(id, one.FileName, one.Kind ?? FileKind.Delimited, one.Rows ?? 0, one.ColumnCount ?? 0, SupplierName.Of(one.FileName), targets, profiles) { Others = one.Found?.Others };
     }
 
     /// <summary>All profiles, the ones that know this list best first.</summary>
@@ -39,8 +39,11 @@ public sealed class ProfileStart(AppDbContext db, LogWriter log)
         var columns = (found?.Columns ?? []).Select(column => column.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var stem = SupplierFile.StemOf(fileName);
         var profiles = await db.Profiles.OrderBy(x => x.NameKey).Select(x => new { x.Id, x.Name, x.KnownColumns, x.FileStem }).ToListAsync(cancel);
-        return [.. profiles.Select(one => (Match: ProfileMatch.Of(one.Id, one.Name, SupplierFile.Match(one.KnownColumns, columns)), IsNamed: stem is not null && one.FileStem == stem))
-            .OrderByDescending(one => one.Match.Share).ThenByDescending(one => one.IsNamed).Select(one => one.Match)];
+        return [.. profiles.Select(one =>
+        {
+            var (there, all) = SupplierFile.Match(one.KnownColumns, columns);
+            return new ProfileMatch(one.Id, one.Name, there, all, stem is not null && one.FileStem == stem);
+        }).OrderByDescending(one => one.Share).ThenByDescending(one => one.IsNamed)];
     }
 
     /// <summary>Who has the name of a supplier already.</summary>

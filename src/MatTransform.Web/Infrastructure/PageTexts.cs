@@ -1,10 +1,10 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
+using MatTransform.Engine.Reading;
 
 namespace MatTransform.Web.Infrastructure;
 
 /// <summary>The texts and dates of a page in the language of the request: <c>@T["Login.Title"]</c>, <c>@T.Ago(line.LastSeenAt)</c>.</summary>
-public sealed partial class PageTexts
+public sealed class PageTexts
 {
     public string this[string key, params object?[] values] => Get(key, values);
 
@@ -26,9 +26,7 @@ public sealed partial class PageTexts
     /// <summary>The name of a column. One that has none in the file got its name from the engine.</summary>
     public string Column(string name) => ColumnOf(name);
 
-    public static string ColumnOf(string name) => Unnamed().Match(name) is { Success: true } made
-        ? made.Groups[1].Value == "Column " ? Get("Delivery.Column.Number", made.Groups[2].Value) : Get("Delivery.Column.Unnamed", made.Groups[2].Value)
-        : name;
+    public static string ColumnOf(string name) => MadeUpName.Of(name) is { } made ? Get(made.InHeadings ? "Delivery.Column.Unnamed" : "Delivery.Column.Number", made.Number) : name;
 
     /// <summary>A day in a sentence or a list, like "Heute" or "2. Jan. 2027".</summary>
     public string Date(DateTime time) => UiDates.DayHeading(time);
@@ -45,7 +43,4 @@ public sealed partial class PageTexts
 
     /// <summary>How long ago.</summary>
     public string Ago(DateTime time) => UiDates.Ago(time);
-
-    [GeneratedRegex("^(Column |Empty)([0-9]+)$")]
-    private static partial Regex Unnamed();
 }

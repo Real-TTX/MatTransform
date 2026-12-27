@@ -59,18 +59,37 @@ public static class BenchText
         return mark.Status is FieldStatus.Error or FieldStatus.Hint ? $"{mark.Row.Field.Name} – {Status(mark.Status).Text}" : mark.Row.Field.Name;
     }
 
-    /// <summary>Like "38 rows: not a number, “on request” for example".</summary>
-    public static string Finding(CountedFinding finding)
+    /// <summary>The field comes first, because that is what the person knows: "Net price: 38 times not a number, for example “on request”".</summary>
+    /// <param name="field">The name of the field; nothing when the row itself is wrong.</param>
+    /// <param name="isFilled">Something is mapped to the field.</param>
+    public static string Finding(CountedFinding finding, string? field, bool isFilled = true)
     {
         ArgumentNullException.ThrowIfNull(finding);
+        if (field is null)
+        {
+            return PageTexts.Get("Finding.Field", PageTexts.CountOf(finding.Rows, "Deliveries.Rows"), WhatIsWrong(finding));
+        }
+
+        return finding switch
+        {
+            { Code: ProblemCode.Missing } when !isFilled => PageTexts.Get("Finding.Field", field, PageTexts.Get("Bench.Missing")),
+            { IsWithoutPrice: true } => PageTexts.Get("Finding.WithoutPrice", PageTexts.CountOf(finding.Rows, "Out.Count"), field),
+            { Code: ProblemCode.Missing } => PageTexts.Get("Finding.Field", field, PageTexts.CountOf(finding.Rows, "Finding.Empty")),
+            { Limit: not null, Values.Count: > 0 } => PageTexts.Get("Finding.Limit", field, WhatIsWrong(finding), PageTexts.CountOf(finding.Rows, "Deliveries.Rows")),
+            _ => PageTexts.Get("Finding.Field", field, PageTexts.Get(finding.Rows == 1 ? "Finding.Times.One" : "Finding.Times", UiHtml.Number(finding.Rows), WhatIsWrong(finding))),
+        };
+    }
+
+    private static string WhatIsWrong(CountedFinding finding)
+    {
         if (finding is { Limit: not null, Values.Count: > 0 })
         {
-            return PageTexts.Get("Bench.Finding", PageTexts.CountOf(finding.Rows, "Deliveries.Rows"), EngineText.Of(Language, new Problem(finding.Code, finding.Values[0].Text, finding.Limit)));
+            return EngineText.Of(Language, new Problem(finding.Code, finding.Values[0].Text, finding.Limit));
         }
 
         var text = finding.Code == ProblemCode.Rounded ? PageTexts.Get("Bench.Rounded") : EngineText.InShort(Language, finding.Code);
         var example = finding.Values.Count == 0 || finding.Code == ProblemCode.ValuesInside ? "" : EngineText.Found(Language, new Problem(finding.Code, finding.Values[0].Text, finding.Limit));
-        return PageTexts.Get(example.Length == 0 ? "Bench.Finding" : "Bench.Finding.Example", PageTexts.CountOf(finding.Rows, "Deliveries.Rows"), text, CleanText.Cut(example, ShortValue));
+        return example.Length == 0 ? text : PageTexts.Get("Finding.Example", text, CleanText.Cut(example, ShortValue));
     }
 
     /// <summary>What to do about it. Nothing when a button says it.</summary>

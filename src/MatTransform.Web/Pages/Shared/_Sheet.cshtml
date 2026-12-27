@@ -5,7 +5,7 @@
   <tbody>
     @foreach (var row in Model.Rows)
     {
-      <tr>@foreach (var (place, cell) in row.Index()) { <td data-label="@Model.Columns[place].Name" class="@(Model.Columns[place].Numbers ? "tf-right" : "")">@cell</td> }</tr>
+      <tr>@foreach (var (place, cell) in row.Index()) { <td data-label="@Model.Columns[place].Name" class="@(Model.Columns[place].Numbers ? "tf-right" : "")">@MatTransform.Core.Documents.CleanText.Cut(cell, 80)</td> }</tr>
     }
   </tbody>
 </table>

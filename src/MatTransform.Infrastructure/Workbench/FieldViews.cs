@@ -18,7 +18,8 @@ internal static class FieldViews
     public static BenchView Draw(BenchSource source, BenchView view, FieldMark mark, PersonMemory memory)
     {
         var (field, mapping) = (mark.Row.Field, ProfileEdit.Of(source.Draft.Content, mark.Key));
-        var findings = source.Known.Of(mark.Key).OrderByDescending(finding => finding.Blocks).ToList();
+        var findings = source.FindingsOf(mark.Key).OrderByDescending(finding => finding.Blocks).ToList();
+        var withoutPrice = findings.Where(finding => finding.IsWithoutPrice).SelectMany(finding => finding.FirstRows).ToHashSet();
         var chips = Chips(source, field, mark.IsColumnGone ? null : mark.Column, view.Place.Shape, out var more);
         var chosen = chips.FirstOrDefault(chip => chip.IsChosen);
         var run = source.Look(source.Input.On);
@@ -31,7 +32,7 @@ internal static class FieldViews
         var title = TitleOf(source, mark.Key, column);
         var wrong = results.Values.Where(row => Of(row, mark.Key).Any(problem => problem.Blocks)).Select(row => row.Number).ToHashSet();
         var shown = chosen is null ? results.Values : results.Values.Where(row => IsWritten(row.Source.Cells[column], field, chosen.Id));
-        var fresh = shown.OrderBy(row => wrong.Contains(row.Number) ? 0 : Of(row, mark.Key).Any() ? 1 : 2).ThenBy(row => row.Number).Take(MostRows).Select(row => row.Number).ToList();
+        var fresh = shown.OrderBy(row => wrong.Contains(row.Number) ? 0 : Of(row, mark.Key).Any() || withoutPrice.Contains(row.Number) ? 1 : 2).ThenBy(row => row.Number).Take(MostRows).Select(row => row.Number).ToList();
         wrong.IntersectWith(shown.Select(row => row.Number));
         var rows = memory.Order(what, source.Count.IsExact, wrong, fresh).Where(results.ContainsKey).Take(MostRows).Select(number => results[number]).ToList();
         var picked = rows.Find(row => row.Number == view.Place.Row) ?? (chosen is null && view.Place.Row is { } other ? results.GetValueOrDefault(other) : null)

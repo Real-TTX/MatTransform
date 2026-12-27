@@ -29,7 +29,9 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         var saved = await SaveAsync(browser, station, putOut: true);
         await app.WorkAsync("files");
         var page = await browser.GetAsync(saved);
-        Assert.Contains("Gespeichert als Fassung 1.", page.Html, StringComparison.Ordinal);
+        Assert.Contains("Profil gespeichert (Fassung 1).", page.Html, StringComparison.Ordinal);
+        Assert.Contains("5 Artikel ausgegeben", page.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("mat-btn--primary", page.Html, StringComparison.Ordinal); // nothing is left to do
         Assert.Contains("Profil, Fassung 1", page.Text, StringComparison.Ordinal);
         var delivery = Number(saved);
         var files = (await app.ResultAsync(person, delivery)).Files;
@@ -95,7 +97,7 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Contains("5 Artikel ausgeben", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
         var token = await browser.TokenAsync(here);
         var none = await browser.PostAsync(here + "?handler=PutOut", token, ("Run", Text(run.Id)));
-        Assert.Contains("Wähle mindestens eine Ausgabe.", none.Text, StringComparison.Ordinal);
+        Assert.Contains("Wähle eine Ausgabe.", none.Text, StringComparison.Ordinal);
         foreach (var (number, key) in new[] { (Text(run.Id), "unknown"), ("999999", run.Input.Outputs[0].Key), ("x", run.Input.Outputs[0].Key) })
         {
             var refused = await browser.PostAsync(here + "?handler=PutOut", token, ("Run", number), ("Outputs", key));
@@ -107,7 +109,43 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Contains("Wird gerechnet", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
         await app.WorkAsync("files");
         Assert.Equal([second, null], (await app.ResultAsync(person, delivery)).Files.Select(file => file.OutputKey));
-        Assert.Contains("Noch einmal ausgeben", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
+        var done = await browser.GetAsync(here);
+        Assert.Contains("Noch einmal ausgeben", done.Text, StringComparison.Ordinal);
+        Assert.Equal([second], done.Values("Outputs").Intersect([second])); // both can be chosen, and the one that is there is ticked
+        Assert.Equal(here, (await browser.PostAsync(here + "?handler=PutOut", token, ("Run", Text(run.Id)), ("Outputs", second))).Location); // the second click, late
+        Assert.DoesNotContain("mat-alert--danger", (await browser.GetAsync(here)).Html, StringComparison.Ordinal);
+        Assert.Equal(DeliveryState.Done, (await app.DeliveryAsync(delivery)).State);
+        await app.WithDbAsync(db => db.Files.Where(x => x.OutputKey == second).ExecuteUpdateAsync(set => set.SetProperty(x => x.WrittenAt, x => x.WrittenAt.AddDays(-3))));
+        Assert.Contains("Steht noch von ", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>What an outsider sees who opens a list that has gone out, after the columns of the profile have changed.</summary>
+    [DbFact]
+    public async Task A_finished_list_that_cannot_go_out_again_keeps_its_files_and_says_why()
+    {
+        var (person, target) = await BeginAsync();
+        var saved = await app.PutOutAsync(person, target, "Falkner " + person.Id);
+        var delivery = saved.Delivery!.Value;
+        var here = $"/deliveries/{delivery}";
+        using var browser = await app.BrowserAsync(person);
+        var open = await browser.GetAsync(here);
+        await app.WithDbAsync(async db => // the next version takes the price from another column
+        {
+            var version = await db.Versions.SingleAsync(x => x.ProfileId == saved.Profile);
+            var next = new MatTransform.Core.Profiles.ProfileVersion { ProfileId = saved.Profile, Number = 2, Title = version.Title, AuthorName = "x", CreateDate = DateTime.UtcNow, Content = MatTransform.Core.Profiles.ProfileEdit.SetColumn(version.Content, "price", "EK", []) };
+            db.Versions.Add(next);
+            await db.SaveChangesAsync();
+            return await db.Profiles.Where(x => x.Id == saved.Profile).ExecuteUpdateAsync(set => set.SetProperty(x => x.CurrentVersionId, next.Id));
+        });
+        Assert.Equal(here, (await browser.SubmitAsync(here + "?handler=PutOut", open)).Location);
+        await app.WorkAsync("files");
+        var page = await browser.GetAsync(here);
+        Assert.Contains("Noch einmal ausgeben geht so nicht", page.Text, StringComparison.Ordinal);
+        Assert.Contains("Das Profil hat jetzt Fassung 2.", page.Text, StringComparison.Ordinal);
+        Assert.Contains("Preis netto: Die Spalte „EK“ fehlt in der Datei.", page.Text, StringComparison.Ordinal);
+        Assert.Contains("5 Artikel ausgegeben", page.Text, StringComparison.Ordinal);
+        Assert.Contains("value=\"fields/price\"", page.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("handler=PutOut", page.Html, StringComparison.Ordinal);
     }
 
     [DbFact]
@@ -121,16 +159,20 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         var here = $"/workbench/{mine}/fields/name";
         var open = await browser.GetAsync(here);
         Assert.Contains("Als Fassung 2 speichern", open.Text, StringComparison.Ordinal);
+        Assert.Contains($"Tannhof {person.Id}.csv", open.Text, StringComparison.Ordinal);
         await app.SaveAsync(other, theirs, putOut: false);
         await app.WorkAsync("files");
 
         var told = await browser.SendAsync(open);
         Assert.Equal(HttpStatusCode.OK, told.Status);
-        Assert.Contains($"{other.Name} hat Fassung 2 gespeichert.", told.Text, StringComparison.Ordinal);
+        Assert.Contains($"{other.Name} hat inzwischen Fassung 2 gespeichert", told.Text, StringComparison.Ordinal);
+        Assert.Contains("Deine Änderungen sind noch nicht gespeichert.", told.Text, StringComparison.Ordinal);
+        Assert.Contains("Meine speichern (Fassung 3)", told.Text, StringComparison.Ordinal);
+        Assert.Contains("Fassung 2 übernehmen", told.Text, StringComparison.Ordinal);
         Assert.Contains(person.Name, told.Text, StringComparison.Ordinal); // the own change is still there
         var over = await browser.SendToAsync(here + "?handler=Save", told);
         Assert.Equal($"/deliveries/{delivery}", over.Location);
-        Assert.Contains("Gespeichert als Fassung 3.", (await browser.GetAsync(over.Location!)).Html, StringComparison.Ordinal);
+        Assert.Contains("Profil gespeichert (Fassung 3).", (await browser.GetAsync(over.Location!)).Html, StringComparison.Ordinal);
     }
 
     [DbFact]
@@ -168,10 +210,97 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Contains("Ausgabe anlegen", station.Text, StringComparison.Ordinal);
         Assert.Contains("Das Profil hat keine Ausgabe.", station.Text, StringComparison.Ordinal);
         Assert.Matches("id=\"next\"[^>]*disabled", station.Html);
-        Assert.Contains("Wähle mindestens eine Ausgabe.", (await browser.SendAsync(station, ("putOut", "true"))).Text, StringComparison.Ordinal);
+        Assert.Contains($"/outputs/new?draft={draft}", station.Html, StringComparison.Ordinal);
+        Assert.Contains("Wähle eine Ausgabe.", (await browser.SendAsync(station, ("putOut", "true"))).Text, StringComparison.Ordinal);
         var saved = await SaveAsync(browser, station, putOut: false);
         await app.WorkAsync("files");
         Assert.Contains("Das Profil hat keine Ausgabe.", (await browser.GetAsync(saved)).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Whoever makes an output because the profile needs one goes on where they were.</summary>
+    [DbFact]
+    public async Task A_new_output_leads_back_to_the_workbench_and_is_ticked_there()
+    {
+        var person = await app.AddPersonAsync("Neu" + Guid.NewGuid().ToString("N")[..8], AppRole.Editor);
+        var target = await app.TargetAsync();
+        var draft = await app.BeginAsync(person, target, "Pellin " + person.Id);
+        await app.OutputAsync(person, draft);
+        using var browser = await app.BrowserAsync(person);
+        var here = $"/workbench/{draft}/output";
+        var id = await app.WithDbAsync(db => db.Targets.Where(x => x.Key == target).Select(x => x.Id).SingleAsync());
+        var form = $"/targets/{id}/outputs/new?draft={draft}";
+        Assert.Contains($"href=\"{here}\"", (await browser.GetAsync(form)).Html, StringComparison.Ordinal);
+        Assert.Equal(here, (await browser.FillAsync(form, ("Name", "Webshop"), ("Fields", "sku"))).Location);
+        var part = (await app.OutputAsync(person, draft)).Output!;
+        Assert.Equal(("Webshop", true), (part.Outputs[0].Name, part.Outputs[0].IsChosen));
+
+        var revision = (await app.OutputAsync(person, draft)).Draft.Revision;
+        await app.BenchAsync(service => service.SetOutputsAsync(person, draft, revision, []));
+        await app.OutputAsync(person, draft);
+        var none = await browser.GetAsync(here);
+        Assert.Contains("Wähle eine Ausgabe.", none.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Das Profil hat keine Ausgabe.", none.Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task The_rows_that_stay_out_are_seen_before_anything_goes_out()
+    {
+        var (person, target) = await BeginAsync();
+        var delivery = await app.CalculateAsync(person, (await app.PutOutAsync(person, target, "Falkner " + person.Id)).Profile, "neu.csv");
+        var here = $"/deliveries/{delivery}";
+        using var browser = await app.BrowserAsync(person);
+        Assert.Contains($"href=\"{here}/rows\"", (await browser.GetAsync(here)).Html, StringComparison.Ordinal);
+        var rows = await browser.GetAsync(here + "/rows");
+        Assert.Contains("1 Zeile bleibt draußen.", rows.Text, StringComparison.Ordinal);
+        Assert.Contains("5 Preis netto: „auf Anfrage“ ist keine Zahl Beheben 10004 =Zange auf Anfrage 0,5 1 ja", rows.Text, StringComparison.Ordinal);
+        var file = (await app.ResultAsync(person, delivery)).Rest!;
+        Assert.Equal((HttpStatusCode.OK, file.FileName), ((await browser.GetAsync($"{here}/files/{file.Id}")).Status, (await browser.GetAsync($"{here}/files/{file.Id}")).File));
+        Assert.Matches("^/workbench/[0-9]+/fields/price\\?row=5$", (await browser.PostAsync(here + "?handler=Open", await browser.TokenAsync(here), ("Place", "fields/price?row=5"))).Location);
+        Assert.Matches("^/workbench/[0-9]+/fields$", (await browser.PostAsync(here + "?handler=Open", await browser.TokenAsync(here), ("Place", "//example.com"))).Location);
+
+        using var viewer = await app.BrowserAsync(await app.AddPersonAsync("Looks" + person.Id));
+        var seen = await viewer.GetAsync(here + "/rows");
+        Assert.Contains("„auf Anfrage“ ist keine Zahl", seen.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Beheben", seen.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>There are changes from another list in the workbench, and nobody should take them for this one.</summary>
+    [DbFact]
+    public async Task Changes_from_another_list_are_asked_about()
+    {
+        var (person, target) = await BeginAsync();
+        var saved = await app.PutOutAsync(person, target, "Falkner " + person.Id);
+        var other = await app.CalculateAsync(person, saved.Profile, "neu.csv");
+        var draft = await app.ReopenAsync(person, saved.Delivery!.Value);
+        using var browser = await app.BrowserAsync(person);
+        var here = $"/deliveries/{other}";
+        var token = await browser.TokenAsync(here);
+        var asked = await browser.PostAsync(here + "?handler=Open", token, ("Place", "reading"));
+        Assert.Contains($"Du hast noch Änderungen aus „Falkner {person.Id}.csv“.", asked.Text, StringComparison.Ordinal);
+        Assert.Equal(["reading"], asked.Values("Place").Take(1));
+        Assert.Equal($"/workbench/{draft}/reading", (await browser.PostAsync(here + "?handler=Open", token, ("Place", "reading"), ("Keep", "false"))).Location);
+        Assert.Equal(0, (await app.OutputAsync(person, draft)).Draft.Saved!.Changes);
+        Assert.Contains("neu.csv", (await browser.GetAsync($"/workbench/{draft}/reading")).Text, StringComparison.Ordinal);
+    }
+
+    [DbFact]
+    public async Task Whoever_may_only_deliver_chooses_the_profile_and_can_take_it_back()
+    {
+        var (person, target) = await BeginAsync();
+        var profile = (await app.PutOutAsync(person, target, "Pellin Licht " + person.Id)).Profile;
+        using var browser = await app.BrowserAsync(await app.AddPersonAsync("Checks" + person.Id, AppRole.Checker));
+        var sent = (await browser.UploadAsync("/import", ("Pellin Licht.csv", Encoding.UTF8.GetBytes(PutOut.List)))).Location!;
+        await app.WorkAsync("files");
+        var choose = (await browser.GetAsync(sent)).Location!;
+        Assert.StartsWith("/import/", choose, StringComparison.Ordinal);
+        var here = choose.Replace("/import/", "/deliveries/", StringComparison.Ordinal);
+        Assert.Contains($"href=\"{choose}\"", (await browser.GetAsync(here)).Html, StringComparison.Ordinal);
+        await browser.FillAsync(choose, ("Profile", Text(profile)));
+        await app.WorkAsync("files");
+        var page = await browser.GetAsync(here);
+        Assert.Contains("Anderes Profil wählen", page.Text, StringComparison.Ordinal);
+        Assert.Equal(choose, (await browser.SendToAsync(here + "?handler=Release", page)).Location);
+        Assert.Equal(DeliveryState.Choosing, (await app.DeliveryAsync(Number(here))).State);
     }
 
     /// <summary>Between looking and putting out somebody has deleted one of the files that were to be made.</summary>
@@ -185,12 +314,12 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         var here = $"/deliveries/{delivery}";
         var open = await browser.GetAsync(here);
         await app.WithDbAsync(db => db.Outputs.Where(x => x.Key == run.Input.Outputs[1].Key).ExecuteDeleteAsync());
-        Assert.Equal(here, (await browser.SendAsync(open)).Location);
+        Assert.Equal(here, (await browser.SubmitAsync(here + "?handler=PutOut", open)).Location);
         await app.WorkAsync("files");
         var page = await browser.GetAsync(here);
         Assert.Contains("Seitdem hat sich etwas geändert. Das ist das neue Ergebnis.", page.Text, StringComparison.Ordinal);
         Assert.Equal([run.Input.Outputs[0].Key], page.Values("Outputs"));
-        Assert.Equal(here, (await browser.SendAsync(page)).Location);
+        Assert.Equal(here, (await browser.SubmitAsync(here + "?handler=PutOut", page)).Location);
         await app.WorkAsync("files");
         Assert.Equal(DeliveryState.Done, (await app.DeliveryAsync(delivery)).State);
     }

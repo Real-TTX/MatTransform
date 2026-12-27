@@ -9,6 +9,9 @@ public enum CheckCode
     /// <summary>Something has changed between looking at the result and putting it out.</summary>
     Changed,
 
+    /// <summary>The same, and it was the profile: somebody has saved a new version.</summary>
+    NewVersion,
+
     /// <summary>The list or the sheet that the profile reads is not in this file.</summary>
     ListMissing,
 
@@ -25,7 +28,16 @@ public enum CheckCode
     OutputBroken,
     NoRowGood,
     FieldsGone,
+
+    /// <summary>The file has other sheets or lists, which nobody reads.</summary>
+    OtherLists,
+
+    /// <summary>The same ones as when somebody chose the one that is read.</summary>
+    KnownLists,
     DamagedCharacters,
+
+    /// <summary>A file cannot hold these signs and gets others in their place.</summary>
+    ReplacedCharacters,
     AlwaysAsk,
     FirstTime,
 }
@@ -33,8 +45,23 @@ public enum CheckCode
 /// <param name="Values">What goes into the places of the sentence.</param>
 public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Values)
 {
+    private const int MostNames = 4;
+    private const int MostSigns = 12;
+
     /// <summary>Nothing can go out before it is solved.</summary>
     public bool Blocks => Code is CheckCode.ListMissing or CheckCode.HeaderMissing or CheckCode.Unreadable or CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.NoOutput or CheckCode.OutputBroken or CheckCode.NoRowGood;
+
+    /// <summary>Somebody should know it before the files go out. It stops nothing.</summary>
+    public bool IsHint => Code is CheckCode.FieldsGone or CheckCode.OtherLists or CheckCode.DamagedCharacters or CheckCode.ReplacedCharacters;
+
+    /// <summary>Why the result is another one than the person has seen.</summary>
+    public bool IsNews => Code is CheckCode.Changed or CheckCode.NewVersion;
+
+    public static CheckReason Of(OtherLists lists)
+    {
+        ArgumentNullException.ThrowIfNull(lists);
+        return new(lists.IsKnown ? CheckCode.KnownLists : CheckCode.OtherLists, [lists.Read, .. lists.Left]);
+    }
 
     /// <summary>The file cannot be read with the settings of the profile.</summary>
     public static CheckReason Of(ReadException error)
@@ -59,8 +86,17 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
         CheckCode.Unreadable => new DeliveryReason(Enum.Parse<FileTrouble>(Values[0]), [.. Values.Skip(1)]).Heading(language) + ".",
         CheckCode.OutputBroken => TextCatalog.Get(language, "Check.OutputBroken", Values[0], TextCatalog.Get(language, "OutputProblem." + Values[1], Values[2])),
         CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.FieldsGone => TextCatalog.Get(language, $"Check.{Code}{(Values.Count == 1 ? ".One" : "")}", string.Join(", ", Values)),
+        CheckCode.OtherLists or CheckCode.KnownLists => TextCatalog.Get(language, "Check." + Code, Values[0], Names(language, [.. Values.Skip(1)])),
+        CheckCode.ReplacedCharacters => TextCatalog.Get(language, "Check.ReplacedCharacters", string.Join(" ", Values[0].EnumerateRunes().Take(MostSigns))),
         _ => TextCatalog.Get(language, "Check." + Code, [.. Values]),
     };
+
+    /// <summary>A workbook may have a sheet for every month.</summary>
+    private static string Names(string language, IReadOnlyList<string> names)
+    {
+        var named = string.Join(", ", names.Take(MostNames).Select(name => TextCatalog.Get(language, "Check.List", name)));
+        return names.Count > MostNames ? TextCatalog.Get(language, "Check.MoreLists", named, names.Count - MostNames) : named;
+    }
 }
 
 /// <summary>What is known about a delivery after all its rows were calculated.</summary>
@@ -72,7 +108,14 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
 /// <param name="Broken">Outputs that cannot be written, with what is wrong.</param>
 /// <param name="AlwaysAsk">What the profile says.</param>
 /// <param name="IsFirst">Nothing has gone out with this profile yet.</param>
-public sealed record Examined(int Good, IReadOnlyList<string> MissingColumns, IReadOnlyList<string> MissingRules, IReadOnlyList<string> GoneFields, int DamagedCharacters, int Outputs, IReadOnlyList<BrokenOutput> Broken, bool AlwaysAsk, bool IsFirst);
+public sealed record Examined(int Good, IReadOnlyList<string> MissingColumns, IReadOnlyList<string> MissingRules, IReadOnlyList<string> GoneFields, int DamagedCharacters, int Outputs, IReadOnlyList<BrokenOutput> Broken, bool AlwaysAsk, bool IsFirst)
+{
+    /// <summary>What else is in the file; nothing when everything is read.</summary>
+    public OtherLists? Lists { get; init; }
+
+    /// <summary>Signs that a file cannot hold.</summary>
+    public string Replaced { get; init; } = "";
+}
 
 /// <param name="Name">What the output is called.</param>
 public sealed record BrokenOutput(string Name, OutputProblem Problem, string Detail);
@@ -94,9 +137,19 @@ public static class RunJudge
             reasons.Add(new CheckReason(CheckCode.FieldsGone, run.GoneFields));
         }
 
+        if (run.Lists is { } lists)
+        {
+            reasons.Add(CheckReason.Of(lists));
+        }
+
         if (run.DamagedCharacters > 0)
         {
             reasons.Add(new CheckReason(CheckCode.DamagedCharacters, run.DamagedCharacters.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if (run.Replaced.Length > 0)
+        {
+            reasons.Add(new CheckReason(CheckCode.ReplacedCharacters, run.Replaced));
         }
 
         if (run.AlwaysAsk)

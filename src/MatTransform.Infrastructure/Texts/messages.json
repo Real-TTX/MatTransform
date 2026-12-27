@@ -61,7 +61,7 @@
   "Rule.FileTooLarge": { "de": "Die Datei ist größer als {0} MB. Teile sie.", "en": "The file is larger than {0} MB. Split it." },
   "Rule.DiskFull": { "de": "Der Speicher ist voll. Lösche alte Lieferungen.", "en": "The storage is full. Delete old deliveries." },
   "Rule.StillCalculating": { "de": "Die Lieferung wird gerade gerechnet. Warte einen Moment.", "en": "The delivery is being calculated. Wait a moment." },
-  "Rule.OutputMissing": { "de": "Wähle mindestens eine Ausgabe.", "en": "Choose at least one output." },
+  "Rule.OutputMissing": { "de": "Wähle eine Ausgabe.", "en": "Choose an output." },
   "Rule.ProfileMissing": { "de": "Wähle ein Profil.", "en": "Choose a profile." },
   "Rule.StillReading": { "de": "Die Datei wird gerade gelesen. Warte einen Moment.", "en": "The file is being read. Wait a moment." },
   "Rule.TooLarge": { "de": "Das ist zu groß. Kürze es.", "en": "This is too large. Shorten it." },

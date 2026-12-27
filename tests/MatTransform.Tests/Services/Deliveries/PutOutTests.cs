@@ -41,15 +41,19 @@ public sealed class PutOutTests(SampleApp app) : IClassFixture<SampleApp>
     }
 
     [DbFact]
-    public async Task Putting_out_again_replaces_the_files_and_the_old_ones_are_gone()
+    public async Task Putting_out_again_replaces_only_the_chosen_files()
     {
         var (person, target) = await BeginAsync();
         var delivery = (await app.PutOutAsync(person, target, "Falkner " + person.Id)).Delivery!.Value;
         var first = await app.ResultAsync(person, delivery);
         await PutAsync(person, delivery, first.Run!, outputs: 1);
         var second = await app.ResultAsync(person, delivery);
-        Assert.Equal([OutputFileKind.Output, OutputFileKind.HeldBack], second.Files.Select(file => file.Kind));
+        Assert.Equal(first.Files.Select(file => (file.OutputKey, file.FileName)), second.Files.Select(file => (file.OutputKey, file.FileName)));
+        Assert.Equal((first.Files[1].Id, first.Files[1].WrittenAt), (second.Files[1].Id, second.Files[1].WrittenAt)); // the one that nobody wanted anew
+        Assert.True(second.Files[1].WrittenAt < second.Written!.EndedAt);
+        Assert.Equal(second.Written.EndedAt, second.Files[0].WrittenAt, TimeSpan.FromMilliseconds(1));
         Assert.Equal(second.Files.Select(file => file.StoredAs).Order(), OnDisk(delivery));
+        Assert.NotEmpty(await app.DownloadAsync(person, delivery, second.Files[1]));
         await Assert.ThrowsAsync<NotFoundException>(() => app.DownloadAsync(person, delivery, first.Files[0]));
         Assert.Equal(1, await app.WithDbAsync(db => db.Runs.CountAsync(x => x.DeliveryId == delivery)));
     }
@@ -63,6 +67,8 @@ public sealed class PutOutTests(SampleApp app) : IClassFixture<SampleApp>
         await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => app.OrdersAsync(orders => orders.PutOutAsync(person, delivery, run.Id, Keys(run)))));
         Assert.Equal(1, await app.WithDbAsync(db => db.Jobs.CountAsync(x => x.Subject == delivery)));
         await app.WorkAsync("files");
+        await app.OrdersAsync(orders => orders.PutOutAsync(person, delivery, run.Id, Keys(run))); // and one that comes when everything is done
+        Assert.Equal(DeliveryState.Done, (await app.DeliveryAsync(delivery)).State);
         Assert.Single((await app.LogAsync()).Where(line => line.DeliveryId == delivery), line => line.Action == LogAction.FilesWritten);
     }
 

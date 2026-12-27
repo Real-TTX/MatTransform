@@ -40,6 +40,7 @@ public sealed class RunJudgeTests
             {
                 CheckCode.Unreadable => CheckReason.Of(new DeliveryReason(FileTrouble.TooSlow)),
                 CheckCode.OutputBroken => new(code, "Kasse", OutputProblem.PathMissing.ToString(), "x"),
+                CheckCode.OtherLists or CheckCode.KnownLists => new(code, "Preise", "Hinweise"),
                 _ => new(code, "1"),
             };
             Assert.All(Languages.All, language => Assert.EndsWith(".", reason.Text(language), StringComparison.Ordinal));

@@ -27,10 +27,10 @@ public sealed class VersionDiffTests
     {
         Assert.Equal(("Preis netto geändert", "Preis netto changed"), Title(With(new FieldMapping("p") { Column = "EK", Steps = [new RoundTo(2)] })));
         Assert.Equal(("Farbe geändert", "Farbe changed"), Title(With(Before.Profile.Fields[0], new FieldMapping("c") { Column = "Farbe" })));
-        Assert.Equal(("„Nächstes Mal“ geändert", "“Next time” changed"), Title(Before with { AlwaysAsk = true }));
         Assert.Equal(("Ausgaben geändert", "Outputs changed"), Title(Before with { Outputs = ["a"] }));
         Assert.Equal(("Einlesen geändert", "Reading changed"), Title(Before with { Profile = Before.Profile with { Numbers = NumberStyle.English } }));
-        Assert.Equal(("2 Änderungen", "2 changes"), Title(Before with { AlwaysAsk = true, Outputs = [] }));
+        Assert.Equal(("Einlesen geändert", "Reading changed"), Title(Before with { KnownLists = ["Preise", "Hinweise"] })); // what somebody has decided about the sheets is kept
+        Assert.Equal(("2 Änderungen", "2 changes"), Title(Before with { Profile = Before.Profile with { Numbers = NumberStyle.English }, Outputs = [] }));
         Assert.Equal("Angelegt", VersionTitle.First.Text("de"));
     }
 

@@ -114,11 +114,14 @@ internal static class PutOut
     /// <returns>The number of the draft.</returns>
     public static async Task<long> ReopenAsync(this TestApp app, Person actor, long delivery, Step? step = null)
     {
-        var draft = await app.WithAsync(sp => sp.GetRequiredService<DraftOpener>().OpenAsync(actor, delivery));
+        var draft = (await app.OpenAsync(actor, delivery)).Id;
         var view = await app.OutputAsync(actor, draft);
         await app.BenchAsync(service => service.ChangeAsync(actor, draft, view.Draft.Revision, (content, _) => ProfileEdit.AddStep(content, "name", step ?? new FixedValue(actor.Name), out var at)));
         return draft;
     }
+
+    /// <param name="keep">What becomes of changes from another list; nothing asks for them.</param>
+    public static Task<OpenedDraft> OpenAsync(this TestApp app, Person actor, long delivery, bool? keep = null) => app.WithAsync(sp => sp.GetRequiredService<DraftOpener>().OpenAsync(actor, delivery, keep));
 
     public static Task<DeliveryResult> ResultAsync(this TestApp app, Person actor, long delivery) => app.WithAsync(sp => sp.GetRequiredService<ResultService>().GetAsync(actor, delivery));
 
