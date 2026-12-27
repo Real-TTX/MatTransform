@@ -1,33 +1,14 @@
 using System.Globalization;
-using System.Text;
-using MatTransform.Core;
 using MatTransform.Core.Deliveries;
-using MatTransform.Core.Documents;
-using MatTransform.Engine.Mapping;
-using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
-using MatTransform.Engine.Running;
-using MatTransform.Engine.Writing;
-using MatTransform.Tests.Support;
+using static MatTransform.Tests.Core.Deliveries.TwoLists;
 
 namespace MatTransform.Tests.Core.Deliveries;
 
 /// <summary>A list that looks like the last one goes out, and one that looks like something else waits. Each case is a whole file that goes through the profile.</summary>
 public sealed class RunCompareTests
 {
-    private static readonly TargetField[] Fields =
-    [
-        new("brand", "Lieferant", "brand", FieldType.Text) { Required = true },
-        new("sku", "Artikelnummer", "sku", FieldType.Text) { Required = true },
-        new("name", "Bezeichnung", "name", FieldType.Text),
-        new("gtin", "EAN", "gtin", FieldType.Gtin),
-        new("price", "Preis netto", "price", FieldType.Money),
-        new("pack", "VPE", "pack", FieldType.WholeNumber),
-    ];
-
     private static readonly RowRule Cheap = new ReportWhen(new Condition("price", Comparison.IsLess, "1"));
-
-    static RunCompareTests() => AllTexts.Load();
 
     [Fact]
     public void The_same_list_with_some_new_prices_and_articles_says_nothing()
@@ -36,16 +17,20 @@ public sealed class RunCompareTests
         Assert.Empty(Compare(Rows(100), Rows(100, price: i => Price(i) * 1.04m)));
         Assert.Empty(Compare(Rows(100), Rows(130)));
         Assert.Empty(Compare(Rows(100), Rows(100).Reverse()));
-        Assert.Empty(Compare(Rows(100), Rows(100).Skip(30))); // the 30 most prominent ones are gone
+        Assert.Empty(Compare(Rows(100), Rows(100).Skip(20))); // the 20 most prominent ones are gone
+        Assert.Empty(Compare(Rows(3000), Rows(3000).Reverse()));
     }
 
     [Fact]
     public void The_same_headings_with_other_articles_wait()
     {
-        Assert.Equal("Kein Artikel kommt aus der letzten Liste. Ist die Datei von „Falkner“?", Only(CheckCode.OtherArticles, Compare(Rows(100), Rows(100, number: i => $"PL{i}"))));
-        Assert.Equal("Von 50 Artikeln der letzten Liste sind nur 9 dabei. Ist die Datei von „Falkner“?", Only(CheckCode.OtherArticles, Compare(Rows(100), Rows(100, number: i => i <= 9 ? $"FK-{i}" : $"PL{i}"))));
-        Assert.Equal("Kein Artikel kommt aus der letzten Liste. Ist die Datei von „Falkner“?", Only(CheckCode.OtherArticles, Compare(Rows(3), Rows(3, number: i => $"PL{i}")))); // a short list too
-        Assert.Empty(Compare(Rows(100), Rows(100, number: i => i <= 10 ? $"fk-{i} " : $"PL{i}")));
+        Assert.Equal("Keiner von 100 verglichenen Artikeln der letzten Liste ist dabei. Ist die Datei von „Falkner“?", Only(CheckCode.OtherArticles, Compare(Rows(100), Other(100, 0))));
+        Assert.Equal("Von 100 verglichenen Artikeln der letzten Liste sind nur 49 dabei. Ist die Datei von „Falkner“?", Only(CheckCode.OtherArticles, Compare(Rows(100), Other(100, 49))));
+        Assert.Equal("Keiner von 3 verglichenen Artikeln der letzten Liste ist dabei. Ist die Datei von „Falkner“?", Only(CheckCode.OtherArticles, Compare(Rows(3), Other(3, 0)))); // a short list too
+        Assert.Empty(Compare(Rows(100), Other(100, 50, "fk-{0} "))); // the sign is the same in small letters
+
+        static IEnumerable<string> Other(int count, int known, string number = "FK-{0}") =>
+            Rows(count, number: i => i <= known ? string.Format(CultureInfo.InvariantCulture, number, i) : $"PL{i}", name: i => i <= known ? $"Ordner {i}" : $"Lampe {i}", gtin: i => Gtin(i <= known ? i : i + 5000));
     }
 
     /// <summary>Two suppliers count their articles from 1.</summary>
@@ -53,8 +38,8 @@ public sealed class RunCompareTests
     public void Known_numbers_of_other_articles_wait()
     {
         var reasons = Compare(Rows(100, number: i => $"{i}"), Rows(100, number: i => $"{i}", name: i => $"Lampe {i}", gtin: i => Gtin(i + 5000)));
-        Assert.Equal("Unter 50 von 50 bekannten Nummern steht ein anderer Artikel. Ist die Datei von „Falkner“?", Only(CheckCode.OtherNames, reasons));
-        Assert.Empty(Compare(Rows(100), Rows(100, name: i => $"Lampe {i}"))); // the EAN is still the same
+        Assert.Equal("Unter 100 von 100 bekannten Nummern steht ein anderer Artikel. Ist die Datei von „Falkner“?", Only(CheckCode.OtherNames, reasons));
+        Only(CheckCode.ValuesChanged, Compare(Rows(100), Rows(100, name: i => $"Lampe {i}"))); // the EAN is still the same
     }
 
     [Theory]
@@ -71,8 +56,10 @@ public sealed class RunCompareTests
     [Fact]
     public void A_part_of_the_prices_that_is_shifted_waits_wherever_it_stands()
     {
-        Assert.Equal("Preis netto ist bei 5 von 50 Artikeln stark gesprungen.", Only(CheckCode.PricesUneven, Compare(Rows(100), Rows(100, price: i => i <= 5 ? Price(i) * 100 : Price(i)))));
-        Only(CheckCode.PriceHigher, Compare(Rows(400), Rows(400, price: i => i > 350 ? Price(i) * 100 : Price(i)))); // none of the articles that were kept is among them
+        Assert.Equal("Preis netto ist bei 5 von 100 verglichenen Artikeln stark gesprungen.", Only(CheckCode.PricesUneven, Compare(Rows(100), Rows(100, price: i => i <= 5 ? Price(i) * 100 : Price(i)))));
+        Only(CheckCode.PricesUneven, Compare(Rows(400), Rows(400, price: i => i > 396 ? Price(i) * 100 : Price(i)))); // four at the very end
+        Only(CheckCode.PricesUneven, Compare(Rows(20), Rows(20, price: i => i == 20 ? Price(i) * 100 : Price(i)))); // one is much in a short list
+        Assert.Empty(Compare(Rows(400), Rows(400, price: i => i is 7 or 8 ? Price(i) * 4 : Price(i)))); // two that were corrected
     }
 
     [Fact]
@@ -89,23 +76,25 @@ public sealed class RunCompareTests
         Assert.Equal("EAN fehlt bei 60 Artikeln. Letztes Mal bei 0.", Only(CheckCode.FieldMissing, Compare(Rows(100), Rows(100, gtin: i => i <= 60 ? "" : Gtin(i)))));
 
     [Fact]
-    public void Half_of_the_rows_wait_and_so_do_many_more()
+    public void A_list_that_was_cut_waits_and_so_does_one_with_many_more_rows()
     {
         Assert.Equal("Nur 50 Artikel. Letztes Mal waren es 100.", Only(CheckCode.FewerRows, Compare(Rows(100), Rows(50))));
+        Only(CheckCode.FewerRows, Compare(Rows(100), Rows(79)));
         Assert.Equal("Nur 1 Artikel. Letztes Mal waren es 100.", Compare(Rows(100), Rows(1)).Single(reason => reason.Code == CheckCode.FewerRows).Text("de"));
         Assert.Equal("1.400 Artikel. Letztes Mal waren es 100.", Only(CheckCode.MoreRows, Compare(Rows(100), Rows(1400))));
-        Assert.Empty(Compare(Rows(100), Rows(67)));
+        Assert.Empty(Compare(Rows(100), Rows(80)));
     }
 
     [Fact]
     public void Many_rows_that_stay_out_wait()
     {
         var before = Rows(100, pack: i => i <= 2 ? "zwei" : "10");
-        Assert.Equal("20 Zeilen bleiben draußen. Letztes Mal waren es 2.", Text(CheckCode.MoreHeldBack, Compare(before, Rows(100, pack: i => i <= 20 ? "zwei" : "10"))));
         Assert.Empty(Compare(before, Rows(100, pack: i => i <= 4 ? "zwei" : "10")));
         Assert.Equal("11 Zeilen bleiben draußen. Letztes Mal waren es 2.", Only(CheckCode.MoreHeldBack, Compare(before, Rows(100, pack: i => i <= 11 ? "zwei" : "10")))); // few, and yet a large part of the list
-        Assert.Contains(Compare(Rows(1000, pack: i => i <= 2 ? "zwei" : "10"), Rows(1000, pack: i => i <= 20 ? "zwei" : "10")), reason => reason.Code == CheckCode.MoreHeldBack); // a small part, and yet many more
-        Assert.Equal("VPE: „zwei“ ist keine Zahl, 20 Zeilen. Letztes Mal waren es 2.", Text(CheckCode.MoreFound, Compare(before, Rows(100, pack: i => i <= 20 ? "zwei" : "10"))));
+        Assert.Equal("VPE: „zwei“ ist keine Zahl, 20 Zeilen. Letztes Mal waren es 2.", Only(CheckCode.MoreFound, Compare(before, Rows(100, pack: i => i <= 20 ? "zwei" : "10")))); // it says why they stay out, and nobody needs to hear it twice
+        Only(CheckCode.MoreFound, Compare(Rows(1000, pack: i => i <= 2 ? "zwei" : "10"), Rows(1000, pack: i => i <= 20 ? "zwei" : "10"))); // a small part, and yet many more
+        Only(CheckCode.NewFinding, Compare(Rows(100), Rows(100, pack: i => i <= 40 ? "zwei" : "10"))); // the 60 that are left need no word of their own
+        Assert.Equal([CheckCode.FewerRows, CheckCode.NewFinding], Compare(Rows(200), Rows(100, pack: i => i <= 40 ? "zwei" : "10")).Select(reason => reason.Code)); // here others are gone too
     }
 
     [Fact]
@@ -131,56 +120,7 @@ public sealed class RunCompareTests
     {
         Assert.Equal("Profil, Ziel oder Regeln haben sich seit der letzten Ausgabe geändert.", Only(CheckCode.ChangedSince, Compare(Rows(100), Rows(100), [], [Cheap])));
         var last = Run(Rows(100), [Cheap]).Run;
-        (last.Seen, last.Basis) = ("with an answer for one file", last.Seen);
+        (last.Seen, last.Basis, last.Input) = ("with an answer for one file", last.Basis, last.Input with { Profile = last.Input.Profile with { SharedForAllFields = true } });
         Assert.Empty(Compare(last, Rows(100), [Cheap])); // the answer was only for that file, and the profile is still the same
-    }
-
-    private static IReadOnlyList<CheckReason> Compare(IEnumerable<string> before, IEnumerable<string> now, IReadOnlyList<RowRule>? then = null, IReadOnlyList<RowRule>? rules = null) => Compare(Run(before, then ?? []).Run, now, rules ?? []);
-
-    private static IReadOnlyList<CheckReason> Compare(DeliveryRun last, IEnumerable<string> now, IReadOnlyList<RowRule> rules)
-    {
-        var (run, pass) = Run(now, rules, last.Sample);
-        return pass.Compare(last, run, run.Seen, "Falkner");
-    }
-
-    private static (DeliveryRun Run, RunPass Pass) Run(IEnumerable<string> rows, IReadOnlyList<RowRule> rules, ResultSample? last = null)
-    {
-        var profile = new Profile
-        {
-            Fields = [new FieldMapping("brand") { Steps = [new FixedValue("Falkner")] }, .. new[] { "sku", "name", "gtin", "price", "pack" }.Select(name => new FieldMapping(name, name))],
-            ResultRules = rules,
-        };
-        var input = new RunInput(profile, Fields, new Dictionary<string, RuleContent>(), new Dictionary<string, string>(), [new RunOutput("o", "Webshop", new Output("{lieferant}", new CsvFormat()) { AllOtherFields = true })], []) { Prices = ["price"] };
-        using var table = SourceTable.Open(new MemoryStream(Encoding.UTF8.GetBytes("sku;name;gtin;price;pack\n" + string.Join('\n', rows))), "x.csv");
-        var pass = new RunPass(table, input, _ => { }, last);
-        pass.Count();
-        var run = new DeliveryRun { Input = input, Seen = input.Seen() };
-        pass.Fill(run);
-        return (run, pass);
-    }
-
-    private static IEnumerable<string> Rows(int count, Func<int, string>? number = null, Func<int, string>? name = null, Func<int, string>? gtin = null, Func<int, decimal?>? price = null, Func<int, string>? pack = null) =>
-        Enumerable.Range(1, count).Select(i => string.Join(';', number?.Invoke(i) ?? $"FK-{i}", name?.Invoke(i) ?? $"Ordner {i}", gtin?.Invoke(i) ?? Gtin(i), (price is null ? Price(i) : price(i))?.ToString("0.00", CultureInfo.GetCultureInfo("de")), pack?.Invoke(i) ?? "10"));
-
-    private static decimal Price(int i) => 1.25m + (i % 40);
-
-    /// <summary>With the right check digit.</summary>
-    private static string Gtin(int i)
-    {
-        var digits = (400_638_100_000 + i).ToString(CultureInfo.InvariantCulture);
-        return digits + ((10 - (digits.Select((digit, place) => (digit - '0') * (place % 2 == 0 ? 1 : 3)).Sum() % 10)) % 10);
-    }
-
-    private static string Only(CheckCode code, IReadOnlyList<CheckReason> reasons)
-    {
-        Assert.Equal([code], reasons.Select(reason => reason.Code));
-        return Text(code, reasons);
-    }
-
-    private static string Text(CheckCode code, IReadOnlyList<CheckReason> reasons)
-    {
-        var reason = reasons.Single(reason => reason.Code == code);
-        Assert.DoesNotContain('{', reason.Text("en"));
-        return reason.Text("de");
     }
 }

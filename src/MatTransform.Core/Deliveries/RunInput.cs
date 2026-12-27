@@ -65,6 +65,13 @@ public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields
     /// <summary>What somebody has looked at when they say that it may go out. With another one by now they have not.</summary>
     public string Seen() => InputHash() + OutputHash();
 
+    /// <summary>What the profile makes of a list. A new field of the target that it does not fill is no other result, and nobody has to look at the list because of it.</summary>
+    public string Basis()
+    {
+        var needed = ActiveRules().Where(one => one.Place.Stage == Stage.Result).SelectMany(one => one.Rule.Names()).ToHashSet(StringComparer.Ordinal);
+        return (this with { Fields = [.. Fields.Where(field => field.Required || needed.Contains(field.Id) || Profile.Fields.Any(mapping => mapping.FieldId == field.Id && ProfileEdit.IsFilled(mapping)))] }).Seen();
+    }
+
     /// <summary>Whether the field stands in one of the files.</summary>
     public bool Carries(string field) => Outputs.Any(output => Carries(output.Output, field));
 

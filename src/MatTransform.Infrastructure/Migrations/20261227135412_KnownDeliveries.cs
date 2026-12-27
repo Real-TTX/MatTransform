@@ -19,6 +19,14 @@ namespace MatTransform.Infrastructure.Migrations
                 nullable: true);
 
             migrationBuilder.AddColumn<string>(
+                name: "Articles",
+                schema: "public",
+                table: "DeliveryRun",
+                type: "json",
+                nullable: false,
+                defaultValue: "{\"key\":[],\"telling\":[],\"fields\":[],\"rows\":[],\"isWhole\":true}");
+
+            migrationBuilder.AddColumn<string>(
                 name: "Basis",
                 schema: "public",
                 table: "DeliveryRun",
@@ -26,6 +34,14 @@ namespace MatTransform.Infrastructure.Migrations
                 maxLength: 100,
                 nullable: false,
                 defaultValue: "");
+
+            migrationBuilder.AddColumn<bool>(
+                name: "ByItself",
+                schema: "public",
+                table: "DeliveryRun",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
 
             migrationBuilder.AddColumn<string>(
                 name: "Levels",
@@ -74,7 +90,17 @@ namespace MatTransform.Infrastructure.Migrations
                 table: "SupplierProfile");
 
             migrationBuilder.DropColumn(
+                name: "Articles",
+                schema: "public",
+                table: "DeliveryRun");
+
+            migrationBuilder.DropColumn(
                 name: "Basis",
+                schema: "public",
+                table: "DeliveryRun");
+
+            migrationBuilder.DropColumn(
+                name: "ByItself",
                 schema: "public",
                 table: "DeliveryRun");
 

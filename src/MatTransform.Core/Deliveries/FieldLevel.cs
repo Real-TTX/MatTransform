@@ -4,10 +4,11 @@ using MatTransform.Engine.Values;
 
 namespace MatTransform.Core.Deliveries;
 
-/// <summary>How full a field is, over all articles that go out. The next list of the supplier is compared with it.</summary>
+/// <summary>What a field looks like over all articles that go out. The next list of the supplier is compared with it.</summary>
 /// <param name="Filled">In how many articles it has a value. A price of nothing is none.</param>
 /// <param name="Price">Where the prices lie. It is the geometric mean: one article for 20,000 moves it no more than one for 20.</param>
-public sealed record FieldLevel(string Field, int Filled, double? Price = null);
+/// <param name="Changed">In what part of the known articles it had another value than in the list before: most of a stock changes every time. Nothing without a list before.</param>
+public sealed record FieldLevel(string Field, int Filled, double? Price = null, double? Changed = null);
 
 /// <summary>Counts it while the rows go by.</summary>
 internal sealed class FieldLevels(IReadOnlyList<TargetField> fields)

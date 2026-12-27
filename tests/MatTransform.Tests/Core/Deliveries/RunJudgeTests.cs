@@ -22,7 +22,7 @@ public sealed class RunJudgeTests
         {
             Good = 0, MissingColumns = ["EK"], MissingRules = ["Preise"], GoneFields = ["Farbe"], DamagedCharacters = 3, Outputs = 0, Broken = [new BrokenOutput("Kasse", OutputProblem.PathMissing, "x")], AlwaysAsk = true, IsFirst = true,
         });
-        Assert.Equal([CheckCode.ColumnsMissing, CheckCode.RulesMissing, CheckCode.NoOutput, CheckCode.OutputBroken, CheckCode.FieldsGone, CheckCode.DamagedCharacters, CheckCode.AlwaysAsk, CheckCode.FirstTime], reasons.Select(reason => reason.Code));
+        Assert.Equal([CheckCode.ColumnsMissing, CheckCode.RulesMissing, CheckCode.NoOutput, CheckCode.OutputBroken, CheckCode.FieldsGone, CheckCode.DamagedCharacters, CheckCode.FirstTime, CheckCode.AlwaysAsk], reasons.Select(reason => reason.Code));
         Assert.Equal([true, true, true, true, false, false, false, false], reasons.Select(reason => reason.Blocks));
         Assert.All(reasons, reason => Assert.All(Languages.All, language => Assert.DoesNotContain('{', reason.Text(language))));
         Assert.Equal("Die Spalte „EK“ fehlt in der Datei.", reasons[0].Text("de"));
@@ -44,7 +44,12 @@ public sealed class RunJudgeTests
                 CheckCode.OtherArticles or CheckCode.OtherNames => new(code, "1", "50", "Falkner"),
                 CheckCode.NewFinding => new(code, "Preis netto", "1", "NotANumber", "x", ""),
                 CheckCode.MoreFound => new(code, "Preis netto", "30", "2", "BelowMinimum", "1", "2"),
-                CheckCode.FieldMissing or CheckCode.PriceHigher or CheckCode.PriceLower or CheckCode.PriceTimes or CheckCode.PricesUneven => new(code, "Preis netto", "12", "3"),
+                CheckCode.FieldMissing or CheckCode.PriceHigher or CheckCode.PriceLower or CheckCode.PriceTimes or CheckCode.PricesUneven or CheckCode.ValuesChanged
+                    or CheckCode.AverageHigher or CheckCode.AverageLower => new(code, "Preis netto", "12", "3"),
+                CheckCode.UnitChanged => new(code, "Preis netto", "1", "30", "eur", "eur/100stk"),
+                CheckCode.UnitNew or CheckCode.UnitGone => new(code, "Preis netto", "eur"),
+                CheckCode.Repeated => new(code, "1", "2", "0"),
+                CheckCode.EarlierFile => CheckReason.Earlier(new DateOnly(2027, 1, 3), 7, new DateOnly(2027, 2, 3)),
                 _ => new(code, "1", "2"),
             };
             Assert.All(Languages.All, language =>
@@ -54,6 +59,39 @@ public sealed class RunJudgeTests
             });
             Assert.Equal(1, new[] { reason.Blocks, reason.IsHint, reason.IsFormal, reason.IsOdd }.Count(is1 => is1));
         }
+    }
+
+    [Fact]
+    public void The_gravest_reason_comes_first_and_the_way_last()
+    {
+        Assert.All(Enum.GetValues<CheckCode>().Select(code => new CheckReason(code)), reason => Assert.Equal(reason.Blocks, reason.Rank < 0));
+        var reasons = RunJudge.Of(Good with { AlwaysAsk = true, DamagedCharacters = 2, Odd = [new(CheckCode.ChangedSince), new(CheckCode.FewerRows, "1", "2"), new(CheckCode.PriceTimes, "Preis", "100"), new(CheckCode.OtherArticles, "1", "50", "Falkner")] });
+        Assert.Equal([CheckCode.OtherArticles, CheckCode.PriceTimes, CheckCode.FewerRows, CheckCode.DamagedCharacters, CheckCode.ChangedSince, CheckCode.AlwaysAsk], reasons.Select(reason => reason.Code));
+    }
+
+    [Fact]
+    public void A_file_that_went_out_before_is_named_by_its_day()
+    {
+        var reason = CheckReason.Earlier(new DateOnly(2027, 1, 3), 7, new DateOnly(2027, 2, 3));
+        Assert.Equal(("Diese Datei ging schon am 3. Januar raus.", "This file already went out on 3 January.", 7), (reason.Text("de"), reason.Text("en"), reason.Delivery));
+        Assert.Equal("Diese Datei ging schon am 3. Dezember 2026 raus.", CheckReason.Earlier(new DateOnly(2026, 12, 3), 7, new DateOnly(2027, 2, 3)).Text("de"));
+    }
+
+    /// <summary>The sheet is called after the month, and beside it are always the terms of delivery.</summary>
+    [Fact]
+    public void The_same_other_sheets_are_known_whatever_the_first_one_is_called()
+    {
+        CheckReason january = new(CheckCode.OtherLists, "Januar", "AGB");
+        Assert.True(new CheckReason(CheckCode.OtherLists, "Februar", "AGB").IsKnownFrom([january]));
+        Assert.False(new CheckReason(CheckCode.OtherLists, "Februar", "AGB", "Neuheiten").IsKnownFrom([january]));
+        Assert.False(new CheckReason(CheckCode.OtherLists, "AGB", "Januar").IsKnownFrom([january]));
+    }
+
+    [Fact]
+    public void A_list_from_before_the_update_is_not_called_missing()
+    {
+        Assert.Equal("Zu diesem Profil gibt es keine ausgegebene Lieferung mehr zum Vergleichen.", Assert.Single(RunJudge.Of(Good with { IsAlone = true })).Text("de"));
+        Assert.Equal("Die letzte Liste ging vor dem Update raus. Ab jetzt wird verglichen.", Assert.Single(RunJudge.Of(Good with { IsAlone = true, IsBeforeUpdate = true })).Text("de"));
     }
 
     [Fact]

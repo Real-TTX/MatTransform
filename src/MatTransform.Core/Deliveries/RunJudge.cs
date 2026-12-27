@@ -34,6 +34,9 @@ public sealed record Examined(int Good, IReadOnlyList<string> MissingColumns, IR
 
     /// <summary>Files have gone out with the profile, but there is none left to compare with.</summary>
     public bool IsAlone { get; init; }
+
+    /// <summary>There is one, but the program that has calculated it did not keep yet what could be compared.</summary>
+    public bool IsBeforeUpdate { get; init; }
 }
 
 /// <param name="Name">What the output is called.</param>
@@ -83,10 +86,10 @@ public static class RunJudge
         }
         else if (run.IsAlone)
         {
-            reasons.Add(new CheckReason(CheckCode.NothingToCompare));
+            reasons.Add(new CheckReason(run.IsBeforeUpdate ? CheckCode.BeforeUpdate : CheckCode.NothingToCompare));
         }
 
-        return reasons;
+        return [.. reasons.OrderBy(reason => reason.Rank)];
     }
 
     /// <summary>

@@ -141,8 +141,9 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, RunIn
             await db.Files.Where(x => x.RunId == before && x.Kind == OutputFileKind.Output && !anew.Contains(x.OutputKey) && db.Runs.Any(old => old.Id == before && db.Versions.Any(one => one.Id == old.VersionId && one.ProfileId == profile.Id)))
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.RunId, run.Id), cancel); // those of another supplier go
             delivery.WrittenRunId = run.Id;
+            run.ByItself = order is { Mode: RunMode.Judge, Account: null };
             (profile.KnownColumns, profile.FileStem) = ([.. delivery.Found?.Columns.Select(column => column.Name) ?? []], SupplierFile.StemOf(delivery.FileName));
-            run.Basis = (await inputs.BuildAsync(await learning.LearnAsync(delivery, profile, cancel), cancel)).Input.Seen();
+            run.Basis = (await inputs.BuildAsync(await learning.LearnAsync(delivery, profile, cancel), cancel)).Input.Basis();
         }
 
         await LogAsync(order, profile, run, delivery, [.. files.Files.Where(file => file.Kind == OutputFileKind.Output)], cancel);

@@ -73,6 +73,9 @@ internal readonly partial record struct NumberInText(string Number, string Unit 
         return new NumberInText(negative ? $"-{number}" : number, unit, alone ? Code(money) : string.Empty, alone ? pieces : 0, alone ? word : string.Empty, alone, unclear);
     }
 
+    /// <summary>The first currency in a text that holds more than a price, in small letters; empty when there is none.</summary>
+    public static string CurrencyIn(string text) => MayHoldMoney(text) ? Code(Money().Match(text).Value) : string.Empty;
+
     /// <summary>One of the two has no unit, or both have the same one.</summary>
     public bool FitsUnitOf(NumberInText other) => Unit.Length == 0 || other.Unit.Length == 0 || Unit == other.Unit;
 
@@ -107,6 +110,9 @@ internal readonly partial record struct NumberInText(string Number, string Unit 
         + "(?:" + Blanks + "/" + Blanks + "(?:(?<many>[0-9]{1,5})(?:" + Blanks + @"(?<per>\p{L}+[²³]?\.?))?|(?<per>\p{L}+[²³]?\.?)))?"
         + Blanks + @"(?<close>\)" + Blanks + "(?:(?<money>" + AnyCurrency + ")" + Blanks + ")?)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Behind();
+
+    [GeneratedRegex(AnyCurrency, RegexOptions.CultureInvariant)]
+    private static partial Regex Money();
 
     [GeneratedRegex(@"^\s*" + AnyCurrency, RegexOptions.CultureInvariant)]
     private static partial Regex MoneyFirst();

@@ -29,7 +29,8 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
         var input = prepared.Input;
         var run = new DeliveryRun { DeliveryId = delivery.Id, VersionId = version.Id, VersionNumber = version.Number, Input = input, Seen = input.Seen(), Order = order, Supplier = profile.Name };
         var last = await LastOutput.OfAsync(db, profile.Id, delivery.Id, cancel);
-        var basis = (await inputs.BuildAsync(version.Content, cancel)).Input.Seen();
+        var basis = (await inputs.BuildAsync(version.Content, cancel)).Input.Basis();
+        var earlier = last.Run is null || delivery.WrittenRunId is not null ? null : await EarlierAsync(delivery, profile.Id, last.Run, cancel);
         var changed = order.Seen is { } seen && seen != run.Seen;
         CheckReason? news = order.Version is { } known && known != version.Number ? new(CheckCode.NewVersion, version.Number.ToString(CultureInfo.InvariantCulture)) : changed ? new(CheckCode.Changed) : null;
         var chosen = order.Mode == RunMode.Write && !changed ? input.Outputs.Where(output => order.Outputs.Contains(output.Key)).ToList() : [];
@@ -44,9 +45,9 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
             var pass = await rented.File.ReadAsync(table =>
             {
                 columns = FoundList.Of(table).Columns;
-                return new RunPass(table, input, done => Show(file, done, rented.File.RowCount), last.Run?.Sample);
+                return new RunPass(table, input, done => Show(file, done, rented.File.RowCount), last.Run?.Articles);
             }, cancel);
-            var examined = prepared.Examine(version.Content, pass.MissingColumns, pass.MissingRules, pass.DamagedCharacters, last.IsFirst) with { Lists = pass.Others(version.Content), IsAlone = last.Run is not { Levels.Count: > 0 } };
+            var examined = prepared.Examine(version.Content, pass.MissingColumns, pass.MissingRules, pass.DamagedCharacters, last.IsFirst) with { Lists = pass.Others(version.Content), IsAlone = last.Run is not { Levels.Count: > 0 }, IsBeforeUpdate = last.Run is not null };
             if (pass.MissingColumns.Count > 0) // every row would lack it, and no number would tell anything
             {
                 run.Reasons = WithWay(RunJudge.Of(examined));
@@ -108,7 +109,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
                     Good = run.Good,
                     IsAllLeftOut = run.Read > 0 && run.Dropped == run.Read,
                     Replaced = pass.Replaced,
-                    Odd = last.Run is { } before && !isBroken && run.Good > 0 ? pass.Compare(before, run, basis, profile.Name) : [],
+                    Odd = last.Run is { Levels.Count: > 0 } before && !isBroken && run.Good > 0 ? [.. pass.Compare(before, run, basis, profile.Name), .. earlier is null ? [] : new[] { earlier }] : [],
                 }));
             }
 
@@ -153,6 +154,15 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
                 : isAsked && reasons.All(reason => reason.IsHint || reason.Code == CheckCode.KnownLists) ? [.. reasons, new CheckReason(order.Because ?? CheckCode.Recalculated)]
                 : reasons;
         }
+    }
+
+    /// <summary>Somebody has taken last month's file once more: its prices were replaced by newer ones in the meantime. The file that went out last may come again, nothing changes with it.</summary>
+    private async Task<CheckReason?> EarlierAsync(Delivery delivery, long profile, DeliveryRun last, CancellationToken cancel)
+    {
+        var same = await LastOutput.Of(db, profile, delivery.Id).Where(one => db.Deliveries.Any(x => x.Id == one.DeliveryId && x.Sha256 == delivery.Sha256))
+            .OrderByDescending(one => one.EndedAt).ThenByDescending(one => one.Id).Select(one => new { one.Id, one.DeliveryId, one.EndedAt }).FirstOrDefaultAsync(cancel);
+        return same is null || same.Id == last.Id ? null
+            : CheckReason.Earlier(DateOnly.FromDateTime(settings.Local(same.EndedAt)), same.DeliveryId, DateOnly.FromDateTime(settings.Now(clock)));
     }
 
     /// <summary>One pass over all rows. Waiting for the file does not count.</summary>

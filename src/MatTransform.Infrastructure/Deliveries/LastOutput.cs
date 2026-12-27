@@ -20,6 +20,9 @@ internal sealed record LastOutput(DeliveryRun? Run, bool IsFirst)
 
     /// <summary>The number of that run. Another one means that a list has gone out in the meantime.</summary>
     public static Task<long?> IdAsync(AppDbContext db, long profile, long delivery, CancellationToken cancel) =>
-        db.Deliveries.Where(x => x.Id != delivery && x.WrittenRunId != null).Join(db.Runs, x => x.WrittenRunId, run => run.Id, (_, run) => new { run.Id, run.VersionId, run.EndedAt })
-            .Where(run => db.Versions.Any(version => version.Id == run.VersionId && version.ProfileId == profile)).OrderByDescending(run => run.EndedAt).ThenByDescending(run => run.Id).Select(run => (long?)run.Id).FirstOrDefaultAsync(cancel);
+        Of(db, profile, delivery).OrderByDescending(run => run.EndedAt).ThenByDescending(run => run.Id).Select(run => (long?)run.Id).FirstOrDefaultAsync(cancel);
+
+    /// <summary>The runs of the lists that have gone out with the profile and still belong to it. One that somebody has given to another supplier was the wrong list, and nothing is measured by it.</summary>
+    public static IQueryable<DeliveryRun> Of(AppDbContext db, long profile, long delivery) =>
+        db.Runs.Where(run => db.Deliveries.Any(x => x.WrittenRunId == run.Id && x.ProfileId == profile && x.Id != delivery) && db.Versions.Any(version => version.Id == run.VersionId && version.ProfileId == profile));
 }

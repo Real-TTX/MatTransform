@@ -51,15 +51,17 @@ public sealed class KnownDeliveryTests(TestApp app) : IClassFixture<TestApp>
 
     public static TheoryData<string, string> Odd => new()
     {
-        { "other articles", "No article" },
+        { "other articles", "None of 40" },
+        { "new numbers", "new numbers" },
+        { "every row twice", "more than once" },
         { "other names", "belong to another article" },
         { "a factor", "Preis netto" },
         { "prices shifted by a hundred", "Preis netto" },
         { "prices missing", "not a number" },
         { "half of the rows", "Only" },
         { "twice the rows", "Last time" },
-        { "many held back", "stay out" },
-        { "columns swapped", "No article" },
+        { "many held back", "20 rows" },
+        { "columns swapped", "None of 40" },
         { "a few prices jump", "Preis netto" },
         { "names missing", "Bezeichnung" },
     };
@@ -71,7 +73,9 @@ public sealed class KnownDeliveryTests(TestApp app) : IClassFixture<TestApp>
         var known = await Known.BeginAsync(app);
         var (state, reasons) = await known.OutcomeAsync(what switch
         {
-            "other articles" => Known.List(known.Tag, sku: i => $"T{70000 + i}"),
+            "other articles" => Known.List(known.Tag, sku: i => $"T{70000 + i}", name: i => $"Schraube {i}"),
+            "new numbers" => Known.List(known.Tag, sku: i => i <= 10 ? $"T{70000 + i}" : $"F-{10000 + i}"),
+            "every row twice" => Known.List(known.Tag) + string.Join('\n', Known.List(known.Tag).Split('\n').Skip(1)),
             "other names" => Known.List(known.Tag, name: i => $"Schraube {i * 7}"),
             "a factor" => Known.List(known.Tag, price: i => Known.Price(i, 2)),
             "prices shifted by a hundred" => Known.List(known.Tag, price: i => Known.Price(i, 100)),
@@ -85,6 +89,45 @@ public sealed class KnownDeliveryTests(TestApp app) : IClassFixture<TestApp>
         });
         Assert.Equal(DeliveryState.Check, state);
         Assert.Contains(expected, reasons, StringComparison.Ordinal);
+    }
+
+    /// <summary>The profile takes the number out of the cell, so nothing in the result tells of it.</summary>
+    [DbFact]
+    public async Task Another_currency_in_the_cells_waits()
+    {
+        var known = await Known.BeginAsync(app, list: tag => Known.List(tag, price: i => $"{Known.Price(i)} €"));
+        Assert.Equal((DeliveryState.Done, ""), await known.OutcomeAsync(Known.List(known.Tag, price: i => $"{Known.Price(i, 1.02m)} €")));
+        var (state, reasons) = await known.OutcomeAsync(Known.List(known.Tag, price: i => $"{Known.Price(i)} $"));
+        Assert.Equal((DeliveryState.Check, "Preis netto is in “USD” instead of “EUR” in 40 of 40 compared articles."), (state, reasons));
+    }
+
+    /// <summary>February has other prices. Whoever sends the file of January once more by mistake would bring the old ones back.</summary>
+    [DbFact]
+    public async Task A_file_that_went_out_before_waits_unless_it_was_the_last_one()
+    {
+        var known = await Known.BeginAsync(app);
+        Assert.Equal((DeliveryState.Done, ""), await known.OutcomeAsync(Known.List(known.Tag))); // nothing has come in between
+        var february = Known.List(known.Tag, price: i => Known.Price(i, 1.08m));
+        Assert.Equal((DeliveryState.Done, ""), await known.OutcomeAsync(february));
+        var again = await known.SendAsync();
+        Assert.Equal(DeliveryState.Check, again.State);
+        var reason = Assert.Single((await known.RunAsync(again.Id)).Reasons);
+        Assert.Equal(CheckCode.EarlierFile, reason.Code);
+        Assert.NotEqual(known.First, reason.Delivery); // the last time, and not the first
+        Assert.NotEqual(again.Id, reason.Delivery);
+        Assert.Equal((DeliveryState.Done, ""), await known.OutcomeAsync(february)); // it waits, so February is still the last one
+    }
+
+    /// <summary>The list before was calculated by a program that did not keep what the next one is compared with.</summary>
+    [DbFact]
+    public async Task The_first_list_after_the_update_waits_once()
+    {
+        var known = await Known.BeginAsync(app);
+        await app.WithDbAsync(db => db.Runs.Where(run => run.DeliveryId == known.First).ExecuteUpdateAsync(set => set.SetProperty(run => run.Levels, Array.Empty<FieldLevel>()).SetProperty(run => run.Articles, ArticleSample.None)));
+        var second = await known.SendAsync();
+        Assert.Equal((DeliveryState.Check, "The last list went out before the update. From now on lists are compared."), (second.State, await known.ReasonsAsync(second.Id)));
+        await known.PutOutAsync(second.Id);
+        Assert.Equal((DeliveryState.Done, ""), await known.OutcomeAsync(Known.List(known.Tag)));
     }
 
     [DbFact]

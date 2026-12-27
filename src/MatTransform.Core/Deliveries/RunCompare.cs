@@ -3,102 +3,132 @@ using MatTransform.Core.Bench;
 using MatTransform.Core.Documents;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
-using MatTransform.Engine.Values;
 
 namespace MatTransform.Core.Deliveries;
 
 /// <summary>
 /// Compares a list with the last one of the supplier that has gone out. Whatever looks like another supplier, a part of a list or wrong prices is a reason to wait: a click too many costs a moment,
-/// a wrong list in the shop costs money.
+/// a wrong list in the shop costs money. What a person has let go is the measure for the next one.
 /// </summary>
 public static class RunCompare
 {
     private const int MostFindings = 5;
+    private const int MostFields = 3;
 
-    /// <summary>From here on a price is named by how many times it is the old one.</summary>
-    private const decimal ManyTimes = 3;
+    /// <summary>One or two articles may always be an exception.</summary>
+    private const int Few = 2;
 
     /// <param name="last">The last run of the profile that has gone out, with another delivery.</param>
-    /// <param name="run">The one that was calculated just now.</param>
+    /// <param name="run">The one that was calculated just now. It hears how much each field has changed.</param>
     /// <param name="basis">What the profile does by itself, see <see cref="DeliveryRun.Basis"/>.</param>
     internal static IReadOnlyList<CheckReason> With(DeliveryRun last, DeliveryRun run, SameArticles same, string basis, string supplier)
     {
+        run.Levels = [.. run.Levels.Select(level => level with { Changed = Share(same.Changes(level.Field)) ?? LevelOf(last, level.Field)?.Changed })];
         var reasons = new List<CheckReason>();
-        if (same.Known > 0 && same.Found * 5 < same.Known)
+        var fields = run.Input.Fields.Where(field => run.Input.Carries(field.Id)).ToList();
+        var renumbered = same.Renumbered;
+        var isOther = same.Known > 0 && same.Found * 2 < same.Known;
+        var isRenumbered = renumbered > 0 && (same.Found + renumbered) * 2 >= same.Known && (isOther || (renumbered > Few && renumbered * 10 >= same.Known));
+        if (same.Known == 0)
+        {
+            reasons.Add(new CheckReason(CheckCode.NothingToTell));
+        }
+        else if (isRenumbered)
+        {
+            reasons.Add(new CheckReason(CheckCode.NewNumbers, Of(renumbered), Of(same.Known)));
+        }
+        else if (isOther)
         {
             reasons.Add(new CheckReason(CheckCode.OtherArticles, Of(same.Found), Of(same.Known), supplier));
         }
-        else if (same.Names() is { Other: > 0 } names && names.Other * 2 >= names.Compared)
+
+        if (same.Found > 0)
         {
-            reasons.Add(new CheckReason(CheckCode.OtherNames, Of(names.Other), Of(names.Compared), supplier));
+            reasons.AddRange(fields.Where(field => field.Type == FieldType.Money).SelectMany(field => PriceCompare.Of(last, run, same, field)));
+            reasons.AddRange(isOther ? [] : Values(last, same, fields, supplier));
         }
 
-        if (basis != last.Basis && basis != last.Seen)
+        reasons.AddRange(fields.Select(field => Missing(last, run, field)).OfType<CheckReason>());
+        reasons.AddRange(Rows(last, run));
+        reasons.AddRange(Findings(last, run).Take(MostFindings));
+        if (basis != last.Basis && basis != last.Input.Basis())
         {
             reasons.Add(new CheckReason(CheckCode.ChangedSince));
         }
 
-        if (run.Good * 3L < last.Good * 2L)
-        {
-            reasons.Add(new CheckReason(CheckCode.FewerRows, Of(run.Good), Of(last.Good)));
-        }
-        else if (run.Good > (last.Good * 3L) + 10)
-        {
-            reasons.Add(new CheckReason(CheckCode.MoreRows, Of(run.Good), Of(last.Good)));
-        }
-
-        if (run.HeldBack > Tolerated(last.HeldBack) || (run.HeldBack > last.HeldBack * 2L && run.HeldBack * 10L > run.Read))
-        {
-            reasons.Add(new CheckReason(CheckCode.MoreHeldBack, Of(run.HeldBack), Of(last.HeldBack)));
-        }
-
-        reasons.AddRange(run.Input.Fields.Where(field => run.Input.Carries(field.Id)).SelectMany(field => Field(last, run, same, field)));
-        reasons.AddRange(Findings(last, run).Take(MostFindings));
-        return reasons;
+        return WithoutRepetition(last, run, reasons);
     }
 
     /// <summary>Twice as many of a small number are no news.</summary>
     internal static long Tolerated(int before) => (before * 2L) + 10;
 
-    /// <summary>What has become of the values of one field.</summary>
-    private static IEnumerable<CheckReason> Field(DeliveryRun last, DeliveryRun run, SameArticles same, TargetField field)
+    internal static FieldLevel? LevelOf(DeliveryRun run, string field) => run.Levels.FirstOrDefault(level => level.Field == field);
+
+    internal static string Of(long number) => number.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// What has become of everything that is no price. A column that is mixed up with another one changes in every article. A stock does too, and somebody has let it go: from then on that is what
+    /// the field is like.
+    /// </summary>
+    private static IEnumerable<CheckReason> Values(DeliveryRun last, SameArticles same, IReadOnlyList<TargetField> fields, string supplier)
     {
-        if (last.Levels.FirstOrDefault(level => level.Field == field.Id) is not { Filled: > 0 } before || run.Levels.FirstOrDefault(level => level.Field == field.Id) is not { } now)
+        var changed = fields.Where(field => field.Type != FieldType.Money).Select(field => (Field: field, Now: same.Changes(field.Id)))
+            .Where(one => one.Now.Changed > Few && one.Now.Changed * 2 >= one.Now.Compared && !(LevelOf(last, one.Field.Id)?.Changed * 2 >= Share(one.Now))).ToList();
+        if (same.Names() is { Other: > 0 } names && names.Other * 2 >= names.Compared && last.Articles.Telling.Any(id => changed.Exists(one => one.Field.Id == id)))
         {
-            yield break; // it was empty, and nobody misses it
+            yield return new CheckReason(CheckCode.OtherNames, Of(names.Other), Of(names.Compared), supplier);
+            changed.RemoveAll(one => last.Articles.Telling.Contains(one.Field.Id));
+        }
+
+        foreach (var (field, now) in changed.Take(MostFields))
+        {
+            yield return new CheckReason(CheckCode.ValuesChanged, field.Name, Of(now.Changed), Of(now.Compared));
+        }
+
+        if (changed.Count > MostFields)
+        {
+            yield return new CheckReason(CheckCode.MoreFields, Of(changed.Count - MostFields));
+        }
+    }
+
+    /// <summary>A field that is empty in more articles than last time.</summary>
+    private static CheckReason? Missing(DeliveryRun last, DeliveryRun run, TargetField field)
+    {
+        if (LevelOf(last, field.Id) is not { Filled: > 0 } before || LevelOf(run, field.Id) is not { } now)
+        {
+            return null; // it was empty, and nobody misses it
         }
 
         var (missing, was) = (run.Good - now.Filled, last.Good - before.Filled);
         var (share, usual) = (Share(missing, run.Good), Share(was, last.Good));
-        if (missing > was && share > (usual * 1.2m) + (field.Type == FieldType.Money ? 0 : 0.1m))
-        {
-            yield return new CheckReason(CheckCode.FieldMissing, field.Name, Of(missing), Of(was));
-        }
-
-        if (field.Type != FieldType.Money)
-        {
-            yield break;
-        }
-
-        var ratios = same.Ratios(field.Id);
-        var jumped = ratios.Count(ratio => ratio is > ManyTimes or < 1 / ManyTimes);
-        if (ratios.Count > 0 && ratios[ratios.Count / 2] is var middle && middle is >= 1.1m or <= 0.9m)
-        {
-            yield return Moved(field.Name, middle);
-        }
-        else if (jumped * 10 >= ratios.Count && jumped > 0)
-        {
-            yield return new CheckReason(CheckCode.PricesUneven, field.Name, Of(jumped), Of(ratios.Count));
-        }
-        else if (now.Price / before.Price is { } level and (> 1.25 or < 0.8)) // the first articles are the same, but something further down is not
-        {
-            yield return Moved(field.Name, (decimal)level);
-        }
+        var isMore = field.Type != FieldType.Money ? share > (usual * 1.2m) + 0.1m
+            : was == 0 || missing > Tolerated(was) || share > usual + 0.1m; // where every article had its price, one without is news
+        return missing > was && isMore ? new CheckReason(CheckCode.FieldMissing, field.Name, Of(missing), Of(was)) : null;
     }
 
-    private static CheckReason Moved(string field, decimal ratio) => ratio >= ManyTimes ? new(CheckCode.PriceTimes, field, Of((long)Math.Round(ratio)))
-        : ratio > 1 ? new(CheckCode.PriceHigher, field, Of((long)Math.Round((ratio - 1) * 100)))
-        : new(CheckCode.PriceLower, field, Of((long)Math.Round((1 - ratio) * 100)));
+    /// <summary>What the number of rows says.</summary>
+    private static IEnumerable<CheckReason> Rows(DeliveryRun last, DeliveryRun run)
+    {
+        var (repeated, before) = (run.Articles.Repeated, last.Articles.Repeated);
+        if (repeated > Few && Share(repeated, run.Articles.Articles) > (Share(before, last.Articles.Articles) * 1.2m) + 0.05m)
+        {
+            yield return new CheckReason(CheckCode.Repeated, Of(repeated), Of(run.Articles.Articles), Of(before));
+        }
+
+        if (run.Good * 5L < last.Good * 4L)
+        {
+            yield return new CheckReason(CheckCode.FewerRows, Of(run.Good), Of(last.Good));
+        }
+        else if (run.Good > (last.Good * 3L) + 10)
+        {
+            yield return new CheckReason(CheckCode.MoreRows, Of(run.Good), Of(last.Good));
+        }
+
+        if (run.HeldBack > Tolerated(last.HeldBack) || (run.HeldBack > last.HeldBack * 2L && run.HeldBack * 10L > run.Read))
+        {
+            yield return new CheckReason(CheckCode.MoreHeldBack, Of(run.HeldBack), Of(last.HeldBack));
+        }
+    }
 
     /// <summary>Kinds of errors and hints that are new, or stand in far more rows. A field without a value is not among them: that is counted for every field.</summary>
     private static IEnumerable<CheckReason> Findings(DeliveryRun last, DeliveryRun run)
@@ -117,6 +147,19 @@ public static class RunCompare
         }
     }
 
+    /// <summary>When the errors are named already, nobody needs to hear that the rows with them stay out and are missing in the list.</summary>
+    private static List<CheckReason> WithoutRepetition(DeliveryRun last, DeliveryRun run, List<CheckReason> reasons)
+    {
+        var more = run.HeldBack - last.HeldBack;
+        var named = run.Findings.Where(finding => finding.Blocks && finding.Rule is null).Select(finding => finding.Rows).DefaultIfEmpty().Max();
+        if (more > 0 && named >= more && reasons.Exists(reason => reason.Code is CheckCode.NewFinding or CheckCode.MoreFound))
+        {
+            reasons.RemoveAll(reason => reason.Code == CheckCode.MoreHeldBack || (reason.Code == CheckCode.FewerRows && (run.Good + (long)more) * 5 >= last.Good * 4L));
+        }
+
+        return reasons;
+    }
+
     /// <summary>The same for the same trouble. A rule goes by what it does: its place changes when somebody puts another one in front.</summary>
     private static string Kind(RunInput input, CountedFinding finding)
     {
@@ -130,5 +173,5 @@ public static class RunCompare
 
     private static decimal Share(int part, int all) => all == 0 ? 0 : (decimal)part / all;
 
-    private static string Of(long number) => number.ToString(CultureInfo.InvariantCulture);
+    private static double? Share((int Changed, int Compared) one) => one.Compared == 0 ? null : (double)one.Changed / one.Compared;
 }

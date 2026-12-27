@@ -22,8 +22,11 @@ public sealed record FixedSettings(string? PublicUrl, MailServer? Mail, string? 
     public DateTime Now(TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        return TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, TimeZoneInfo.FindSystemTimeZoneById(TimeZone));
+        return Local(clock.GetUtcNow().UtcDateTime);
     }
+
+    /// <summary>The same for another moment.</summary>
+    public DateTime Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.FindSystemTimeZoneById(TimeZone));
 
     /// <exception cref="FixedSettingException">The program must not start with it.</exception>
     public static FixedSettings Read(IConfiguration configuration)

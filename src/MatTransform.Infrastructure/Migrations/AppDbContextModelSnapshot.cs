@@ -402,10 +402,17 @@ namespace MatTransform.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("Articles")
+                        .IsRequired()
+                        .HasColumnType("json");
+
                     b.Property<string>("Basis")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("ByItself")
+                        .HasColumnType("boolean");
 
                     b.Property<long>("DeliveryId")
                         .HasColumnType("bigint");
