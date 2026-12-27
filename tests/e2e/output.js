@@ -180,13 +180,13 @@ async function twin(page, delivery) {
 async function wrong(page, choose, copy) {
   const delivery = choose.replace('import', 'deliveries');
   await page.goto(HOME + choose);
-  check((await text(page)).includes('21 von 21 Spalten passen.') && await page.locator('.mat-picker__trigger').first().innerText().then(words => words.includes('Falkner Zwei')), 'the other profile whose columns fit is chosen already');
+  check((await text(page)).includes('17 von 17 Spalten passen.') && await page.locator('.mat-picker__trigger').first().innerText().then(words => words.includes('Falkner Zwei')), 'the other profile whose columns fit is chosen already');
   await page.goto(HOME + delivery);
-  check(!(await page.locator('.mat-page__sub').innerText()).includes('Falkner Zwei') && !(await text(page)).includes('Profil wählen\n'), 'looking for another one changes nothing');
+  check((await page.locator('.tf-title').innerText()).replace(/\s+/g, ' ') === 'Falkner Zu prüfen', 'looking for another one changes nothing');
   await press(page, '#release');
   await press(page, '[action$="handler=Profile"] button[type=submit]');
   await done(page);
-  check((await page.locator('.mat-page__sub').innerText()).includes('Falkner Zwei') && (await page.locator('.mat-timeline').innerText()).includes('Anderes Profil gesucht'), 'as soon as it is chosen the list belongs to it, and the history blames nobody');
+  check((await page.locator('.tf-title').innerText()).includes('Falkner Zwei') && (await page.locator('.mat-timeline').innerText()).includes('Anderes Profil gesucht'), 'as soon as it is chosen the list belongs to it, and the history blames nobody');
   await page.goto(HOME + copy);
   await confirm(page, '#delete', '„Falkner Zwei“ löschen?');
   await page.goto(HOME + delivery);

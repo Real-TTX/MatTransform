@@ -71,7 +71,7 @@ else if (!Model.MayImport)
         <li class="mat-item">
           <a class="mat-item__main" href="/deliveries/@line.Id">
             <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--ok">@UiHtml.Icon("check")</span></span>
-            <span class="mat-item__body"><span class="mat-item__title">@line.Name</span><span class="mat-item__text mat-item__text--clamp">@(line.FileName is null ? "" : line.FileName + " · ")@(line.Outputs.Count == 0 ? count : T["Home.WrittenTo", count, T.And(line.Outputs)])@(line.ByItself ? " · " + T["Deliveries.ByItself"] : "")</span></span>
+            <span class="mat-item__body"><span class="mat-item__title">@line.Name</span><span class="mat-item__text mat-item__text--clamp">@(line.FileName is null ? "" : line.FileName + " · ")@(line.ByItself ? T["Deliveries.ByItself"] + " · " : "")@(line.Outputs.Count == 0 ? count : T["Home.WrittenTo", count, T.And(line.Outputs)])</span></span>
             <span class="mat-item__end"><time>@UiDates.Short(line.At)</time>@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
           </a>
         </li>

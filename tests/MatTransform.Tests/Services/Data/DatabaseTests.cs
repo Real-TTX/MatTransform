@@ -178,6 +178,7 @@ public sealed class DatabaseStarterTests(TestDatabases databases)
             Assert.Empty(VersionDiff.Between(version.Content, draft.Content));
             var (delivery, run) = (await db.Deliveries.SingleAsync(), await db.Runs.SingleAsync());
             Assert.Equal((0, null, 0, "", null), (delivery.Answers.Count, delivery.ReadColumns, run.Levels.Count, run.Basis, run.Supplier));
+            Assert.Equal((0, false), (run.Articles.Rows.Count, run.ByItself));
             Assert.Null((await db.Profiles.SingleAsync()).Description);
         }
         finally

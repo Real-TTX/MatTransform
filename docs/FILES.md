@@ -16,7 +16,8 @@ What happens to a price list between the upload and the page that shows its colu
    The workbench opens the file through `OpenFiles` and keeps up to 5,000 rows of it in memory (`KeptRows`); `Counter` goes through all rows once per change and stops as soon as there is a newer one.
 5. Saving turns the draft into a `SupplierProfile` with a `ProfileVersion` (`ProfileSaver`) and sends the list on, see the next part. The next list of the supplier is recognised, see
    [below](#the-next-list-of-a-supplier). When it is not, `/import/{id}` proposes the profile of which more than half of the columns are there. When two fit equally well the name of the file decides, and when it does not, nobody is proposed. Names that MatTransform has made up for columns without
-   one (`MadeUpName`) count for nothing. A wrong choice can be taken back (`OtherProfile`); files that have gone out stay until others are there.
+   one (`MadeUpName`) count for nothing. A wrong choice can be replaced by another profile (`OrderService.ChooseAsync`, `OtherProfile`); only the choice changes something, looking does not, and files that have gone out stay until others are there.
+   What the wrong list has taught the supplier is taken back (`Unlearning`): its columns, and the version and the words that came from its answers as long as nobody has saved another version since then.
 6. What cannot be read becomes `Unreadable` with a `FileTrouble`, which has a heading and a way out. What went wrong for another reason becomes `Failed` and can be tried again.
 
 ## The way out
@@ -53,22 +54,31 @@ A list goes out without anybody looking at it only when all of this is true. In 
 1. **It is recognised** (`ImportMatcher`). The columns of the last list that went out are known (`SupplierProfile.KnownColumns`). At least four names have to be there, one of them may be missing, or one in ten, and at least half of
    the names of the new list have to be known. When that is true for two suppliers the name of the file decides, without its numbers. When it does not, somebody chooses.
 2. **It is the first calculation**, or the one after an answer about a missing column. Whatever somebody has calculated by hand waits.
-3. **There is a list to compare with**: the last one that has gone out with this profile.
+3. **There is a list to compare with**: the last one that has gone out with this profile and still belongs to it.
 4. **Nothing is strange** (`RunCompare`). It waits when
-   - fewer than one in five of the known articles are there, or known numbers belong to other articles all of a sudden,
-   - there are less than two thirds of the articles of the last time, or more than three times as many,
-   - many more rows stay out,
-   - prices are 10 % higher or lower in the middle, one in ten has become three times as high or low, or more of them are missing,
-   - another field that was filled is empty in many more rows,
+   - fewer than half of the known articles are there, or known numbers belong to other articles all of a sudden,
+   - one article in ten has a new number: the same name or EAN stands under another one, or its leading zeros are gone,
+   - there are less than 80 % of the rows of the last time, or more than three times as many, or numbers stand in the list twice that did not,
+   - the same file has gone out before and is not the last one,
+   - prices are 10 % higher or lower in the middle, one in a hundred has become three times as high or low, or the unit or currency in the cells is another one,
+   - another field has changed in half of the articles, unless it changed as much in the last list. So a supplier with a stock waits once and never again,
+   - many more rows stay out, or a field that was filled is empty in many more rows,
    - there is a kind of error or hint that the last list did not have, or one stands in far more rows,
-   - the profile, its target or a saved rule does something else than the last time.
+   - the profile, its target or a saved rule does something else than the last time. A new field of the target that the profile does not fill is nothing of that kind.
 5. **The profile does not say "always ask first"**. Profiles from before this was possible do.
+
+Articles are compared one by one, and one or two of them may always be an exception. A run keeps the 1,000 articles whose numbers have the smallest hash (`ArticleSampler`, `StableHash`), so each month
+brings the same ones, wherever they stand in the list. What tells articles apart is found in the list (`ArticleKey`): a field that is different in nearly every row, or the number of the article together with the
+next field that tells variants apart. When there is none, every list waits, and the profile says so.
+
+What a person has let go is the measure for the next time: the share of changed values stands with the run (`FieldLevel.Changed`).
 
 Before the files are stored the job holds the delivery and the profile and looks once more: when the version, the target, a rule or the last list is another one by now, it begins anew. Two lists at once are
 compared one after the other.
 
 When a column is missing that the profile needs, the list is not calculated. It becomes a `Question`, with the column that looks most like it. "From now on" is learned when the files go out, not before: as a new version of
-the profile and a word of the target. When the answer has made a strange list of it, it waits like any other.
+the profile and a word of the target. Until then an answer lives with the list: it stays when somebody saves another version in which the column is still missing and does the same (`ColumnAnswers.For`), and the workbench
+begins with it. When the answer has made a strange list of it, it waits like any other.
 
 A file that has gone out is never replaced by itself. When the profile has changed since then the page offers to calculate it anew; the old files stay until somebody exports the new ones or keeps the old.
 

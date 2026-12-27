@@ -29,8 +29,7 @@ public sealed class ByItselfPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("40 Artikel von selbst ausgegeben", page.Text, StringComparison.Ordinal); // in the history
         Assert.Contains("Ausgegeben von selbst", (await browser.GetAsync("/deliveries")).Text, StringComparison.Ordinal);
         var home = (await browser.GetAsync("/")).Text;
-        Assert.Contains(known.Name + " februar.csv · 40 Artikel", home, StringComparison.Ordinal);
-        Assert.Contains("· von selbst", home, StringComparison.Ordinal);
+        Assert.Contains(known.Name + " februar.csv · von selbst · 40 Artikel an A", home, StringComparison.Ordinal);
     }
 
     [DbFact]
@@ -142,7 +141,7 @@ public sealed class ByItselfPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.DoesNotContain("Ein neuer Name", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
         Assert.DoesNotContain($"/profiles/{known.Profile}/versions/1", (await browser.GetAsync($"/profiles/{known.Profile}")).Html, StringComparison.Ordinal); // the only version leads nowhere
         await known.ChangeAsync(content => ProfileEdit.AddStep(content, "name", new FixedValue(known.Name), out _));
-        Assert.Contains("Ein neuer Name steht auch in Bezeichnung, als Fassung 3.", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
+        Assert.Contains("Ein neuer Name ändert auch: Bezeichnung. Das wird Fassung 3.", (await browser.GetAsync(here)).Text, StringComparison.Ordinal);
         await browser.FillAsync(here, ("Name", "Tannhof " + known.Tag));
         Assert.Equal(3, await known.VersionAsync());
     }

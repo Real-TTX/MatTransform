@@ -45,7 +45,7 @@ async function second(browser, page) {
   await tour(browser, [['delivery-alone', at(page)], ['deliveries-alone', '/deliveries'], ['home-alone', '/']], await page.context().storageState());
   await speak(page, 'de');
   await page.goto(HOME + '/');
-  check(/Pellin Farben\s+pellin_farben_februar\.csv · 40 Artikel[^\n]*von selbst/.test(await page.locator('#written').innerText()), 'the start page says what has gone out, from which file, and that nobody did it');
+  check(/Pellin Farben\s+pellin_farben_februar\.csv · von selbst · 40 Artikel/.test(await page.locator('#written').innerText()), 'the start page says what has gone out, from which file, and that nobody did it');
 }
 
 /** A column with a new name. */
@@ -119,7 +119,7 @@ async function profiles(browser, page, profile) {
 /** The supplier is called something else, and so is what the files say. */
 async function rename(browser, page, profile) {
   await page.goto(HOME + profile + '/details');
-  check((await text(page)).includes('Ein neuer Name steht auch in Lieferant'), 'before a supplier is renamed the page says what changes with it');
+  check((await text(page)).includes('Ein neuer Name ändert auch: Lieferant.'), 'before a supplier is renamed the page says what changes with it');
   await tour(browser, [['profile-rename', at(page)]], await page.context().storageState());
   await speak(page, 'de');
   await page.goto(HOME + profile + '/details');

@@ -26,7 +26,7 @@
   "Profiles.Change": { "de": "Ändern", "en": "Change" },
   "Profiles.Change.It": { "de": "{0} ändern", "en": "Change {0}" },
   "Profiles.Target.Where": { "de": "Das Ziel wechselst du in der Werkbank unter Einlesen.", "en": "Change the target in the workbench, under Reading." },
-  "Profiles.Named": { "de": "Ein neuer Name steht auch in {0}, als Fassung {1}.", "en": "A new name also goes into {0}, as version {1}." },
+  "Profiles.Named": { "de": "Ein neuer Name ändert auch: {0}. Das wird Fassung {1}.", "en": "A new name also changes: {0}. That becomes version {1}." },
   "Profiles.Differences": { "de": "{0} Unterschiede", "en": "{0} differences" },
   "Profiles.Differences.One": { "de": "1 Unterschied", "en": "1 difference" },
   "Profiles.Compare.By": { "de": "Fassung {0} ({1})", "en": "Version {0} ({1})" },
