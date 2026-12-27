@@ -12,7 +12,32 @@ What happens to a price list between the upload and the page that shows its colu
    `FoundList.List` is the sheet or the path of the list in JSON and XML. It belongs into `Profile.Reading.List`, otherwise the next file of the same supplier may be read at another place.
 4. Whoever has imported one file goes on to `/import/{id}`, gives the supplier a name and gets a draft of a profile (`ProfileStart`). A supplier has one profile: the name is unique without regard to case (`NameKey`). The delivery is `Drafting` from then on, and deleting it deletes the draft too.
    The workbench opens the file through `OpenFiles` and keeps up to 5,000 rows of it in memory (`KeptRows`); `Counter` goes through all rows once per change and stops as soon as there is a newer one.
-5. What cannot be read becomes `Unreadable` with a `FileTrouble`, which has a heading and a way out. What went wrong for another reason becomes `Failed` and can be tried again.
+5. Saving turns the draft into a `SupplierProfile` with a `ProfileVersion` (`ProfileSaver`) and sends the list on, see the next part. For the next list `/import/{id}` proposes the profile that
+   knows more than half of its columns.
+6. What cannot be read becomes `Unreadable` with a `FileTrouble`, which has a heading and a way out. What went wrong for another reason becomes `Failed` and can be tried again.
+
+## The way out
+
+A job `run` (`RunHandler`) takes the list through the current version of its profile. It does one of two things (`RunOrder`):
+
+- **Judge** goes through all rows once and counts them. The delivery waits in `Check` with the numbers, the findings, the first articles (`ResultSample`) and what speaks against it (`RunJudge`). A missing
+  column, a rule that is gone, an output that cannot work and a list without a good row block: then there is no button.
+- **Write** goes through all rows once for each output and writes the files. The first pass counts too and writes `held-back.csv`, which has the row number that Excel shows, the reason and the
+  cells as they stand in the list.
+
+Whoever puts something out has seen a result, and the job must give exactly that one. So the order carries a fingerprint of everything that was calculated with (`RunInput.Seen`: profile, fields, words, rules,
+outputs, time zone). When it is another one by then, nothing is written: the delivery goes back to `Check` with the new numbers and says so.
+
+Every row is counted once: rows read = rows put out + rows held back + rows that a rule leaves out.
+
+The files are written to `/data/tmp`, written down to the disk itself and moved to the original under a random name. Only then one transaction gives the delivery its run, its files and its state, and the
+old files go after that. So a program that dies on the way changes nothing: the old files can still be downloaded, the next program begins anew, and what is left over goes after a day. A job that has lost its
+program twice becomes `TooLargeForServer`.
+
+Of each delivery the newest run stays, and the one whose files were written last. The name under which a file is downloaded comes from the output; two files with the same name become `prices.csv` and
+`prices (2).csv`.
+
+A text that a spreadsheet would run as a formula gets a `'` in front of it in CSV files, unless the output says otherwise, and always in `held-back.csv`. A number like `-12,50` stays one. The page says how many cells that were.
 
 ## Files and database belong together
 
@@ -35,6 +60,7 @@ minutes. When that one dies too, the file is `TooLargeForServer` and nobody open
 | Name of a column | 2,000 characters | `ReadHandler`, after opening |
 | Cells | 50 million | engine, counted while it reads |
 | Time | 2 minutes for opening | `SourceTable.Stop`, asked with every row, and `WatchedStream`, asked with every read |
+| Time | 10 minutes for one pass over all rows | `Limits.RunSeconds`, `Calculation` |
 | One regular expression | 2 seconds | first line of `Program.cs` |
 
 One stray cell at the far right makes every row of a sheet 16,384 cells wide. Above 1,000 columns `RowWidths` looks into the XML first how far each row really reaches.
@@ -55,3 +81,12 @@ computer, with the heap limited to 512 MB:
 
 A pass over 50,000 rows stays far below two seconds. So the rows of a workbook are read again from the file each time and are not kept in memory. Even the first ten rows cost something, because the list of texts
 is read before them.
+
+## How long putting out takes
+
+The same command measures 200,000 rows with 20 columns into the three files of the sample target (CSV, JSON and XML, 211 MB together), on the same computer and with the test beside it:
+
+| File | All three files | Memory of the process |
+|---|---|---|
+| CSV | 6.8 s | 342 MB |
+| XLSX | 9.9 s | 330 MB |

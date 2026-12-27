@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts docker-compose.yml from nothing with a built image and looks whether it works: the first start, the first account, a price list, a restart.
+# Starts docker-compose.yml from nothing with a built image and looks whether it works: the first start, the first account, a price list on its way to a file, a restart.
 # Usage: smoke.sh <tag of ghcr.io/real-ttx/mattransform>. Takes its volumes with it when it ends.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,7 +37,7 @@ start="$(get "$home/")"
 has "$start" ', Ada</h1>' || fail "the first person is not signed in"
 has "$start" 'tag, \|Mittwoch, ' || fail "the image does not know the German weekdays"
 
-printf 'Artikel;Preis\r\nHammer;12,50\r\nZange;9,90\r\n' > "$work/falkner.csv"
+printf 'Artikel-Nr.;Bezeichnung;Händlerpreis;Währung;MwSt.;VPE\r\nF-1;Hammer;12,50;EUR;19;1\r\nF-2;Zange;9,90;EUR;19;1\r\n' > "$work/falkner.csv"
 token="$(sed -n 's/.*name="__RequestVerificationToken"[^>]*value="\([^"]*\)".*/\1/p' <<< "$start" | head -1)"
 into="$(get -o /dev/null -w '%{http_code}:%{redirect_url}' -F "__RequestVerificationToken=$token" -F "files=@$work/falkner.csv" "$home/import")"
 [ "$into" = "302:$home/deliveries/1?go=1" ] || fail "a price list does not arrive: $into"
@@ -48,6 +48,26 @@ for _ in $(seq 30); do
 done
 has "$page" '2 Zeilen' || fail "a price list is not read"
 has "$page" 'Hammer' || fail "a price list is not read"
+
+field() { sed -n "s/.*name=\"$2\"[^>]*value=\"\([^\"]*\)\".*/\1/p" <<< "$1" | head -1; } # field <page> <name>
+page="$(get "$home/import/1")"
+bench="$(get -o /dev/null -w '%{redirect_url}' --data-urlencode "__RequestVerificationToken=$token" --data-urlencode 'Name=Falkner' --data-urlencode "Target=$(field "$page" Target)" "$home/import/1")"
+has "$bench" "^$home/workbench/1/fields$" || fail "a new profile does not open in the workbench: $bench"
+for _ in $(seq 30); do
+  page="$(get "$home/workbench/1/output")"
+  has "$page" '2 ausgeben' && break
+  sleep 1
+done
+has "$page" '2 ausgeben' || fail "the rows are not counted"
+into="$(get -o /dev/null -w '%{redirect_url}' --data-urlencode "__RequestVerificationToken=$token" --data-urlencode "Revision=$(field "$page" Revision)" --data-urlencode "Seen=$(field "$page" Seen)" -d putOut=true \
+  "$home/workbench/1/output?handler=Save")"
+[ "$into" = "$home/deliveries/1" ] || fail "the profile is not saved: $into"
+for _ in $(seq 30); do
+  page="$(get "$home/deliveries/1")"
+  has "$page" 'data-again' || break
+  sleep 1
+done
+has "$(get "$home/deliveries/1/files/1")" '^F-1;Hammer;' || fail "there is no file to download"
 
 [ "$(docker compose exec -T web id -u)" != 0 ] || fail "the app runs as root"
 if docker compose exec -T web touch /app/probe 2> /dev/null; then fail "the app can change its own program"; fi
