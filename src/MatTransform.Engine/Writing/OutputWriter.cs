@@ -57,6 +57,9 @@ public static class OutputWriter
         };
     }
 
+    /// <summary>Characters that a file of this kind cannot hold, see <see cref="WriteResult.ChangedCharacters"/>.</summary>
+    public static IReadOnlyList<Rune> Unknown(OutputFormat format, IEnumerable<Rune> characters) => format is CsvFormat { Encoding: OutputEncoding.Windows1252 } ? CsvOutput.Unknown(characters) : [];
+
     /// <summary>Required fields that the output leaves out. No error, but worth a word.</summary>
     public static IReadOnlyList<TargetField> RequiredButLeftOut(Output output, IReadOnlyList<TargetField> fields)
     {

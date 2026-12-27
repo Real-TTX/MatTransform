@@ -356,10 +356,10 @@ public sealed class SourceTable : IDisposable
         for (var i = 0; i < scouts.Count; i++)
         {
             var scout = scouts[i];
-            var name = noHeader ? $"Column {i + 1}" : scout.Header;
+            var name = noHeader ? new MadeUpName(i + 1, InHeadings: false).ToString() : scout.Header;
             if (name.Length == 0)
             {
-                name = $"Empty{++unnamed}";
+                name = new MadeUpName(++unnamed, InHeadings: true).ToString();
             }
 
             if (!scout.IsColumn)

@@ -8,6 +8,13 @@ namespace MatTransform.Engine.Writing;
 
 internal static class CsvOutput
 {
+    /// <summary>Characters that Windows-1252 does not have.</summary>
+    public static IReadOnlyList<Rune> Unknown(IEnumerable<Rune> characters)
+    {
+        var known = KnownTo1252();
+        return [.. characters.Where(rune => !Holds(known, rune)).Distinct()];
+    }
+
     public static WriteResult Write(Stream stream, CsvFormat format, List<OutputColumn> columns, IEnumerable<ResultRow> rows)
     {
         var delimiter = format.Delimiter.Length == 0 ? ";" : format.Delimiter;
@@ -61,7 +68,7 @@ internal static class CsvOutput
                 var strange = false;
                 foreach (var rune in text.EnumerateRunes())
                 {
-                    if (rune.Value > 127 && !(rune.IsBmp && known.Contains((char)rune.Value)))
+                    if (!Holds(known, rune))
                     {
                         strange = true;
                         changed.Add(rune);
@@ -87,6 +94,8 @@ internal static class CsvOutput
 
     /// <summary>What Excel would run. -12,50 and +49 30 1234 begin like a formula and are none, so a sign needs a letter behind it.</summary>
     private static bool IsFormula(string text) => text.Length > 0 && (text[0] is '=' or '@' or '\t' or '\r' or '\n' || (text[0] is '+' or '-' && text.Any(char.IsLetter)));
+
+    private static bool Holds(HashSet<char> known, Rune rune) => rune.IsAscii || (rune.IsBmp && known.Contains((char)rune.Value));
 
     private static HashSet<char> KnownTo1252()
     {

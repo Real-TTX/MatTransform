@@ -7,6 +7,14 @@ namespace MatTransform.Engine.Tests;
 /// <summary>Which row has the names and which character divides the cells. A mistake here costs the first article or shifts every price.</summary>
 public sealed class HeaderTests
 {
+    [Fact]
+    public void A_name_that_was_made_up_can_be_told_from_one_of_the_file()
+    {
+        Assert.Equal([new(1, false), new(2, false)], Make.Csv("F-1;1,50\nF-2;2,50", new ReadOptions { HeaderRow = 0 }).Names().Select(MadeUpName.Of));
+        Assert.Equal([null, new(1, true)], Make.Csv("Nr;\nF-1;x", new ReadOptions { HeaderRow = 1 }).Names().Select(MadeUpName.Of));
+        Assert.All(["Column", "Column A", "Empty", "column 1", "Column 99999999999", "Preis 1"], name => Assert.Null(MadeUpName.Of(name)));
+    }
+
     [Theory]
     [InlineData("F-4410;Kugelhahn;12,50 EUR\nF-4411;Rohrzange;13,50 EUR")]
     [InlineData("F-4410;Kugelhahn;FALKNER;12,50\nF-4411;Rohrzange;PELLIN;13,50")]

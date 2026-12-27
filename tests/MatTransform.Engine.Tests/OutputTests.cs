@@ -92,6 +92,12 @@ public sealed class OutputTests
         Assert.Equal("a;b\r\nPreis €;Lódz\r\n", Make.Windows1252.GetString(stream.ToArray()));
     }
 
+    [Theory]
+    [InlineData(OutputEncoding.Windows1252, "Łź")]
+    [InlineData(OutputEncoding.Utf8, "")]
+    public void They_are_known_before_anything_is_written(OutputEncoding encoding, string expected) =>
+        Assert.Equal(expected, string.Concat(OutputWriter.Unknown(new CsvFormat { Encoding = encoding }, "€öŁź".EnumerateRunes())));
+
     [Fact]
     public void What_was_written_can_be_read_again()
     {
