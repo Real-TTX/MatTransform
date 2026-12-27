@@ -58,15 +58,17 @@ public sealed class BigFileTests(SampleApp app, ITestOutputHelper output) : ICla
         Assert.True(memory < 600 * Patience, $"{memory} MB.");
     }
 
-    /// <summary>A button that solves an error counts all rows twice before it stores anything. Beside it stand two rules, one of them against duplicates.</summary>
+    /// <summary>A button that solves an error looks at all rows with and without it before it stores anything. A rule that keeps the last one of several needs a look of its own for each of the two.</summary>
     [SpeedTheory]
-    [InlineData("solve.csv")]
-    [InlineData("solve.xlsx")]
-    public async Task An_error_is_solved_in_a_large_list(string name)
+    [InlineData("solve.csv", false)]
+    [InlineData("solve-last.csv", true)]
+    [InlineData("solve.xlsx", false)]
+    [InlineData("solve-last.xlsx", true)]
+    public async Task An_error_is_solved_in_a_large_list(string name, bool keepsLast)
     {
         var person = await app.AddPersonAsync(name, AppRole.Editor);
         var draft = await app.BeginAsync(person, name, name.EndsWith(".csv", StringComparison.Ordinal) ? Csv() : Xlsx(), name);
-        await app.ChangeAsync(person, draft, content => content with { Profile = content.Profile with { RowRules = [new DropWhen(new Condition("Merkmal 11", Comparison.Is, "Wert 3"))], ResultRules = [new DropRepeated("sku", Occurrence.Last)] } });
+        await app.ChangeAsync(person, draft, content => content with { Profile = content.Profile with { RowRules = [new DropWhen(new Condition("Merkmal 11", Comparison.Is, "Wert 3"))], ResultRules = keepsLast ? [new DropRepeated("sku", Occurrence.Last)] : [] } });
         await ExactAsync(person, draft);
         var found = await app.FoundAsync(person, draft, "price_net", ProblemCode.NotANumber);
         var clock = Stopwatch.StartNew();
