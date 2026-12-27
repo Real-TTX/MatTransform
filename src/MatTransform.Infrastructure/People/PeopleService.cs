@@ -109,8 +109,15 @@ public sealed class PeopleService(
             log.Add(LogAction.PersonDeleted, Severity.Info, actor, name);
             db.Accounts.Remove(account);
             await db.Drafts.Where(x => x.AccountId == id && x.ProfileId != null).ExecuteDeleteAsync(cancel); // nobody else can see them
-        }, cancel);
+        }, cancel, HoldWorkAsync);
         return name;
+
+        // the person may be saving something right now: that holds the delivery and the draft and needs the account at its end
+        async Task HoldWorkAsync()
+        {
+            await db.Database.ExecuteSqlAsync($"""select 1 from "Delivery" where "AccountId" = {id} order by "Id" for update""", cancel);
+            await db.Database.ExecuteSqlAsync($"""select 1 from "ProfileDraft" where "AccountId" = {id} order by "Id" for update""", cancel);
+        }
     }
 
     /// <summary>A link with which the person sets a new password. It is shown once, and the administrator hands it over.</summary>
@@ -145,7 +152,8 @@ public sealed class PeopleService(
         return changed?.Version ?? version;
     }
 
-    private async Task ChangeAsync(Person actor, long id, Func<Account, Task> change, CancellationToken cancel)
+    /// <param name="before">Holds what has to be held before the account.</param>
+    private async Task ChangeAsync(Person actor, long id, Func<Account, Task> change, CancellationToken cancel, Func<Task>? before = null)
     {
         Check(actor);
         if (id == actor.Id)
@@ -155,6 +163,7 @@ public sealed class PeopleService(
 
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         await PeopleLock.HoldAsync(db, actor, cancel);
+        await (before?.Invoke() ?? Task.CompletedTask);
         await gate.HoldTriesAsync(id, cancel); // before the account, in the same order as everywhere: somebody may be trying a password right now
         await change(await gate.HoldAsync(id, cancel) ?? throw new NotFoundException());
         await db.SaveEmailAsync(cancel);

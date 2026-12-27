@@ -41,7 +41,7 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs, ChangeMemory m
 
     /// <summary>Changes a draft, unless somebody else was faster.</summary>
     /// <param name="revision">The one that the person has seen.</param>
-    /// <param name="target">The target that the draft goes over to. It has to stay until then.</param>
+    /// <param name="target">The target that the draft goes over to, or that something new belongs to. It has to stay until then, and it is always held before the draft.</param>
     /// <exception cref="ConflictException">It is another one by now.</exception>
     internal async Task ChangeAsync(Person actor, long id, int revision, Func<ProfileDraft, Task> change, CancellationToken cancel, long? target = null)
     {
@@ -90,7 +90,7 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs, ChangeMemory m
         var before = memory.Before(id, actor.Id, revision) ?? throw new ConflictException();
         return ChangeAsync(actor, id, revision, draft =>
         {
-            draft.Content = before;
+            draft.Content = before.Target == draft.Content.Target ? before : throw new ConflictException(); // nobody holds the other target
             return Task.CompletedTask;
         }, cancel);
     }

@@ -88,16 +88,24 @@ public sealed partial class WorkbenchService
     /// <summary>Keeps a rule for rows in the collection, and the profile uses it from there.</summary>
     /// <param name="key">The key of the rule in its list.</param>
     /// <exception cref="RuleException">There is no name, or somebody has taken it.</exception>
-    public Task KeepRuleAsync(Person actor, long id, int revision, RuleStage stage, string key, string? name, CancellationToken cancel = default) => KeepAsync(actor, id, revision, name, async draft =>
+    public async Task KeepRuleAsync(Person actor, long id, int revision, RuleStage stage, string key, string? name, CancellationToken cancel = default)
     {
-        var rules = RuleEdit.Of(draft.Content.Profile, stage);
-        var target = stage == RuleStage.Result ? await db.Targets.Where(x => x.Key == draft.Content.Target).Select(x => (long?)x.Id).SingleAsync(cancel) : null;
-        var rule = new SavedRule { Stage = stage, TargetId = target, Content = RuleCheck.Demand(new RuleContent(Row: rules[StepKeys.Find(rules, key)]), stage, actor.Language) };
-        return (rule, content => RuleEdit.Change(content, stage, key, new SavedRowRule(rule.Key), out _));
-    }, cancel);
+        Check(actor);
+        var target = stage == RuleStage.Result ? (await drafts.FindAsync(actor, id, cancel)).Content.Target : null;
+        var held = await db.Targets.Where(x => x.Key == target).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel);
+        await KeepAsync(actor, id, revision, name, draft =>
+        {
+            var rules = RuleEdit.Of(draft.Content.Profile, stage);
+            var rule = new SavedRule { Stage = stage, TargetId = held, Content = RuleCheck.Demand(new RuleContent(Row: rules[StepKeys.Find(rules, key)]), stage, actor.Language) };
+            return target is null || (held is not null && draft.Content.Target == target)
+                ? Task.FromResult<(SavedRule, Func<ProfileContent, ProfileContent>)>((rule, content => RuleEdit.Change(content, stage, key, new SavedRowRule(rule.Key), out _)))
+                : throw new ConflictException();
+        }, cancel, held);
+    }
 
     /// <summary>The rule and the profile that uses it are stored together or not at all.</summary>
-    private Task KeepAsync(Person actor, long id, int revision, string? name, Func<ProfileDraft, Task<(SavedRule Rule, Func<ProfileContent, ProfileContent> Use)>> make, CancellationToken cancel)
+    /// <param name="target">The target that the rule belongs to.</param>
+    private Task KeepAsync(Person actor, long id, int revision, string? name, Func<ProfileDraft, Task<(SavedRule Rule, Func<ProfileContent, ProfileContent> Use)>> make, CancellationToken cancel, long? target = null)
     {
         Check(actor);
         return drafts.ChangeAsync(actor, id, revision, async draft =>
@@ -109,6 +117,6 @@ public sealed partial class WorkbenchService
             log.Add(LogAction.RuleAdded, Severity.Info, actor, called);
             await db.SaveNameAsync(cancel);
             draft.Content = use(draft.Content);
-        }, cancel);
+        }, cancel, target);
     }
 }
