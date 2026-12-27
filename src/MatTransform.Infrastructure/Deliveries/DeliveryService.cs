@@ -3,6 +3,7 @@ using MatTransform.Core.Accounts;
 using MatTransform.Core.Common;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
@@ -15,7 +16,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MatTransform.Infrastructure.Deliveries;
 
 /// <summary>The files that arrive. They are read by a job, see <see cref="ReadHandler"/>.</summary>
-public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter log, FileStore store, OpenFiles open, Counter counter, TimeProvider clock)
+public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter log, FileStore store, OpenFiles open, Counter counter, OrderService orders, QuestionService questions, TimeProvider clock)
 {
     private const int HistoryLines = 100;
 
@@ -23,8 +24,9 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
     public bool HasRoomFor(long upload) => store.HasRoomFor(2 * upload);
 
     /// <summary>Takes files in. One that is refused does not keep the others out.</summary>
+    /// <param name="profile">The supplier they come from, when somebody brings them to its page.</param>
     /// <exception cref="RuleException">There is none.</exception>
-    public async Task<Arrival> AddAsync(Person actor, IReadOnlyList<SentFile> files, CancellationToken cancel = default)
+    public async Task<Arrival> AddAsync(Person actor, IReadOnlyList<SentFile> files, CancellationToken cancel = default, long? profile = null)
     {
         Check(actor);
         ArgumentNullException.ThrowIfNull(files);
@@ -47,7 +49,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
             }
             else if (await ReceiveAsync(file, cancel) is { } received)
             {
-                added.Add(await AddAsync(actor, name, received, cancel));
+                added.Add(await AddAsync(actor, name, received, profile, cancel));
             }
             else
             {
@@ -71,7 +73,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         };
         if (SearchPattern.Of(search) is { } pattern)
         {
-            lines = lines.Where(x => EF.Functions.ILike(x.FileName, pattern, SearchPattern.Escape) || EF.Functions.ILike(x.Supplier ?? db.Drafts.Where(draft => draft.ProfileId == null && draft.DeliveryId == x.Id).Select(draft => draft.Name).FirstOrDefault() ?? "", pattern, SearchPattern.Escape));
+            lines = lines.Where(x => EF.Functions.ILike(x.FileName, pattern, SearchPattern.Escape) || EF.Functions.ILike(db.Profiles.Where(profile => profile.Id == x.ProfileId).Select(profile => profile.Name).FirstOrDefault() ?? x.Supplier ?? db.Drafts.Where(draft => draft.ProfileId == null && draft.DeliveryId == x.Id).Select(draft => draft.Name).FirstOrDefault() ?? "", pattern, SearchPattern.Escape));
         }
 
         var total = await lines.CountAsync(cancel);
@@ -85,10 +87,35 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         var page = await ListAsync(actor, DeliveryFilter.Open, null, 1, cancel);
         var shown = page.Rows.Take(Limits.WaitingShown).ToList();
         var drafts = await DraftLines.OfAsync(db, [.. shown.Where(line => line.State == DeliveryState.Drafting).Select(line => line.Id)], cancel);
-        var checkedOnes = shown.Where(line => line.State == DeliveryState.Check).Select(line => line.Id).ToList();
-        var results = await db.Runs.AsNoTracking().Where(run => checkedOnes.Contains(run.DeliveryId) && db.Deliveries.Any(x => x.RunId == run.Id)).Select(run => new { run.DeliveryId, run.Reasons }).ToListAsync(cancel);
-        var blocked = results.Where(run => run.Reasons.Any(reason => reason.Blocks)).Select(run => run.DeliveryId).ToHashSet();
-        return page with { Rows = [.. shown.Select(line => line with { Draft = drafts.GetValueOrDefault(line.Id), IsBlocked = blocked.Contains(line.Id) })] };
+        var results = shown.Where(line => line.State is DeliveryState.Check or DeliveryState.Question).Select(line => line.Id).ToList();
+        var reasons = await db.Runs.AsNoTracking().Where(run => results.Contains(run.DeliveryId) && db.Deliveries.Any(x => x.RunId == run.Id)).ToDictionaryAsync(run => run.DeliveryId, run => run.Reasons, cancel);
+        var asked = new Dictionary<long, IReadOnlyList<ColumnQuestion>>();
+        foreach (var line in shown.Where(line => line.State == DeliveryState.Question))
+        {
+            asked[line.Id] = await questions.OpenAsync(line.Id, cancel);
+        }
+
+        return page with { Rows = [.. shown.Select(line => line with { Draft = drafts.GetValueOrDefault(line.Id), Reasons = reasons.GetValueOrDefault(line.Id) ?? [], Questions = asked.GetValueOrDefault(line.Id) ?? [] })] };
+    }
+
+    /// <summary>What has gone out last.</summary>
+    public async Task<IReadOnlyList<WrittenLine>> WrittenAsync(Person actor, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var runs = await db.Deliveries.Join(db.Runs, x => x.WrittenRunId, run => run.Id, (x, run) => new { x.Id, x.FileName, x.Supplier, Of = run.Supplier, Run = run.Id, run.VersionId, run.EndedAt, run.Good })
+            .OrderByDescending(x => x.EndedAt).ThenByDescending(x => x.Run).Take(Limits.WrittenShown)
+            .Select(x => new { x.Id, x.Run, Name = db.Profiles.Where(profile => db.Versions.Any(version => version.Id == x.VersionId && version.ProfileId == profile.Id)).Select(profile => profile.Name).FirstOrDefault() ?? x.Of ?? x.Supplier ?? x.FileName, x.EndedAt, x.Good }).ToListAsync(cancel);
+        var ids = runs.Select(run => run.Run).ToList();
+        var files = (await db.Files.Where(x => ids.Contains(x.RunId) && x.Kind == OutputFileKind.Output).OrderBy(x => x.Id).Select(x => new { x.RunId, x.Name }).ToListAsync(cancel)).ToLookup(file => file.RunId, file => file.Name);
+        return [.. runs.Select(run => new WrittenLine(run.Id, run.Name, run.EndedAt, run.Good, [.. files[run.Run]]))];
+    }
+
+    /// <summary>The lists of a supplier that wait for somebody, the newest first.</summary>
+    /// <returns>As many as its page shows, and how many there are.</returns>
+    internal async Task<(IReadOnlyList<DeliveryLine> Lines, int Count)> OpenOfAsync(long profile, CancellationToken cancel)
+    {
+        var open = db.Deliveries.Where(x => x.ProfileId == profile && DeliveryStates.Open.Contains(x.State));
+        return (await Lines(open).Take(Limits.WrittenShown).ToListAsync(cancel), await open.CountAsync(cancel));
     }
 
     public Task<int> CountAsync(Person actor, CancellationToken cancel = default)
@@ -115,10 +142,13 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         return new DeliveryView(one.Id, one.FileName, one.Size, one.State, one.Reason, one.Kind, one.Rows, one.ColumnCount, one.Found, one.CreateDate, one.PersonName, before,
             [.. lines.Select(line => new HistoryLine(line.CreateDate, line.Level, LogSentence.InHistory(line.Action, line.Values, actor.Language), line.ActorName))], draft)
         {
-            Supplier = one.Supplier ?? draft?.Supplier,
+            Supplier = await db.Profiles.Where(profile => profile.Id == one.ProfileId).Select(profile => profile.Name).SingleOrDefaultAsync(cancel) ?? one.Supplier ?? draft?.Supplier,
             ProfileId = one.ProfileId,
             HasChoice = one.State == DeliveryState.Choosing && await db.Profiles.AnyAsync(cancel),
-            CanRelease = OtherProfile.IsPossible(one.State, one.ProfileId is not null, one.WrittenRunId is not null),
+            CanRelease = OtherProfile.IsPossible(one.State, one.ProfileId is not null),
+            CanKeep = OtherProfile.CanKeep(one.State, one.WrittenRunId is not null, one.RunId == one.WrittenRunId),
+            CanAnswerAgain = one.State != DeliveryState.Question && one.ProfileId is not null && QuestionService.IsPossible(one.State, one.Answers.Count > 0),
+            Changed = await orders.ChangedSinceAsync(one, cancel),
         };
     }
 
@@ -202,7 +232,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
 
     private IQueryable<DeliveryLine> Lines(IQueryable<Delivery> deliveries) =>
         deliveries.OrderByDescending(x => x.Id).Select(x => new DeliveryLine(x.Id, x.FileName, x.CreateDate, x.State, x.Rows, x.ColumnCount,
-            x.Supplier ?? db.Drafts.Where(draft => draft.ProfileId == null && draft.DeliveryId == x.Id).Select(draft => draft.Name).FirstOrDefault(), null));
+            db.Profiles.Where(profile => profile.Id == x.ProfileId).Select(profile => profile.Name).FirstOrDefault() ?? x.Supplier ?? db.Drafts.Where(draft => draft.ProfileId == null && draft.DeliveryId == x.Id).Select(draft => draft.Name).FirstOrDefault(), null));
 
     private async Task<ReceivedFile?> ReceiveAsync(SentFile file, CancellationToken cancel)
     {
@@ -215,14 +245,17 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         return await store.ReceiveAsync(content, Limits.PriceList, cancel);
     }
 
-    private async Task<long> AddAsync(Person actor, string name, ReceivedFile received, CancellationToken cancel)
+    private async Task<long> AddAsync(Person actor, string name, ReceivedFile received, long? profile, CancellationToken cancel)
     {
         try
         {
             await using var work = await db.Database.BeginTransactionAsync(cancel);
             await StillAllowed.DemandAsync(db, actor, Right.Deliver, cancel);
+            var supplier = await db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {profile} for share""").AsNoTracking().Select(x => new { x.Id, x.Name }).SingleOrDefaultAsync(cancel); // gone in the meantime? Then the list finds its own
             var delivery = db.Deliveries.Add(new Delivery
             {
+                ProfileId = supplier?.Id,
+                Supplier = supplier?.Name,
                 FileName = name,
                 Size = received.Size,
                 Sha256 = received.Sha256,

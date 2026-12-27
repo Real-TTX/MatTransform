@@ -18,7 +18,7 @@ namespace MatTransform.Infrastructure.Deliveries;
 /// Looks at a file for the first time: what it is, and which rows and columns it has. Only here a file is opened that nobody knows yet, because a job survives when the file is too much
 /// for the server and ends the program.
 /// </summary>
-internal sealed class ReadHandler(AppDbContext db, FileStore store, RunGate gate, OpenFiles open, LogWriter log, ILogger<ReadHandler> program) : IJobHandler
+internal sealed class ReadHandler(AppDbContext db, FileStore store, RunGate gate, OpenFiles open, Recognition recognition, LogWriter log, ILogger<ReadHandler> program) : IJobHandler
 {
     public const string Name = "read";
 
@@ -41,6 +41,11 @@ internal sealed class ReadHandler(AppDbContext db, FileStore store, RunGate gate
         if (await HoldAsync(delivery.Id, cancel) is { } held)
         {
             change(held);
+            if (held.State == DeliveryState.Choosing)
+            {
+                await recognition.StartAsync(held, cancel);
+            }
+
             await db.SaveChangesAsync(cancel);
             await work.CommitAsync(CancellationToken.None);
         }

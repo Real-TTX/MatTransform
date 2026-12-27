@@ -303,6 +303,10 @@ namespace MatTransform.Infrastructure.Migrations
                     b.Property<long?>("AccountId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Answers")
+                        .IsRequired()
+                        .HasColumnType("json");
+
                     b.Property<int?>("ColumnCount")
                         .HasColumnType("integer");
 
@@ -328,6 +332,9 @@ namespace MatTransform.Infrastructure.Migrations
 
                     b.Property<long?>("ProfileId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ReadColumns")
+                        .HasColumnType("json");
 
                     b.Property<string>("Reason")
                         .HasColumnType("json");
@@ -395,6 +402,11 @@ namespace MatTransform.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<long>("DeliveryId")
                         .HasColumnType("bigint");
 
@@ -419,6 +431,10 @@ namespace MatTransform.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<string>("Input")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<string>("Levels")
                         .IsRequired()
                         .HasColumnType("json");
 
@@ -447,6 +463,10 @@ namespace MatTransform.Infrastructure.Migrations
 
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Supplier")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<long?>("VersionId")
                         .HasColumnType("bigint");
@@ -788,6 +808,10 @@ namespace MatTransform.Infrastructure.Migrations
 
                     b.Property<long?>("CurrentVersionId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("FileStem")
                         .HasMaxLength(200)

@@ -8,6 +8,7 @@ using MatTransform.Core.Documents;
 using MatTransform.Core.Jobs;
 using MatTransform.Core.Log;
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Files;
 using MatTransform.Infrastructure.Jobs;
@@ -20,11 +21,12 @@ namespace MatTransform.Infrastructure.Deliveries;
 /// Calculates a delivery with the current version of its profile, and writes the files when somebody has said so. Whatever kills the program on the way leaves only files that nobody knows; the
 /// next one begins anew. Only the transaction at the end changes the delivery.
 /// </summary>
-internal sealed class RunHandler(AppDbContext db, Calculation calculation, FileStore store, JobQueue jobs, RunProgress progress, LogWriter log, TimeProvider clock) : IJobHandler
+internal sealed class RunHandler(AppDbContext db, Calculation calculation, RunInputs inputs, Learning learning, FileStore store, JobQueue jobs, RunProgress progress, LogWriter log, TimeProvider clock) : IJobHandler
 {
     public const string Name = "run";
 
-    private static readonly string Version = typeof(RunHandler).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
+    /// <summary>The program that calculates.</summary>
+    internal static readonly string Version = typeof(RunHandler).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
 
     /// <summary>The name on the files that a job is writing.</summary>
     internal static string OwnerOf(Job job) => string.Create(CultureInfo.InvariantCulture, $"{job.Kind}-{job.Id}-{job.Attempt}");
@@ -61,10 +63,10 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, FileS
         try
         {
             var started = clock.GetUtcNow().UtcDateTime;
-            var (run, columns) = await calculation.RunAsync(delivery, profile, version, order, files, cancel);
-            (run.StartedAt, run.EndedAt, run.AppVersion) = (started, clock.GetUtcNow().UtcDateTime, Version);
-            files.Keep(run.EndedAt);
-            await StoreAsync(job, order, profile, run, files, columns, cancel);
+            var done = await calculation.RunAsync(delivery, profile, version, order, files, cancel);
+            (done.Run.StartedAt, done.Run.EndedAt, done.Run.AppVersion) = (started, clock.GetUtcNow().UtcDateTime, Version);
+            files.Keep(done.Run.EndedAt);
+            await StoreAsync(job, order, version, done, files, cancel);
         }
         finally
         {
@@ -99,8 +101,9 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, FileS
     }
 
     /// <summary>Gives the delivery its result and its files in one step, and takes the old ones away. Files of outputs that nobody wanted anew stay.</summary>
-    private async Task StoreAsync(Job job, RunOrder order, SupplierProfile profile, DeliveryRun run, MadeFiles files, IReadOnlyList<string> columns, CancellationToken cancel)
+    private async Task StoreAsync(Job job, RunOrder order, ProfileVersion version, Calculated done, MadeFiles files, CancellationToken cancel)
     {
+        var (run, written) = (done.Run, files.HasOutput);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var mine = await db.Jobs.AnyAsync(x => x.Id == job.Id && x.Attempt == job.Attempt && x.State == JobState.Running, cancel);
         if (!mine || await HoldAsync(run.DeliveryId, cancel) is not { } delivery)
@@ -108,16 +111,18 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, FileS
             return; // somebody else has done it in the meantime
         }
 
-        var written = files.HasOutput;
-        var current = await db.Database.SqlQuery<long>($"""select "CurrentVersionId" as "Value" from "SupplierProfile" where "Id" = {profile.Id} for share""").SingleOrDefaultAsync(cancel);
-        if (!written && current != run.VersionId) // somebody has saved a new version while this was going on
+        var profile = await (written // then the profile changes too
+            ? db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {version.ProfileId} for update""")
+            : db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {version.ProfileId} for share""")).SingleAsync(cancel);
+        if (await AgainAsync(order, version, profile, delivery, done, written, cancel) is { } again)
         {
-            jobs.AddRun(delivery.Id, RunOrder.Judge(order.Language, order.Version ?? run.VersionNumber));
+            jobs.AddRun(delivery.Id, again);
             await db.SaveChangesAsync(cancel);
             await work.CommitAsync(CancellationToken.None);
             return;
         }
 
+        var before = delivery.WrittenRunId;
         db.Runs.Add(run);
         await db.SaveChangesAsync(cancel);
         foreach (var file in files.Files)
@@ -126,16 +131,18 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, FileS
             db.Files.Add(file);
         }
 
-        var before = delivery.WrittenRunId;
-        (delivery.RunId, delivery.Reason) = (run.Id, null);
-        delivery.State = written || (run.IsBlocked && before is not null) ? DeliveryState.Done : DeliveryState.Check; // what has gone out stays out, even when it could not be done again
+        (delivery.RunId, delivery.Reason, delivery.ReadColumns) = (run.Id, null, done.Columns ?? delivery.ReadColumns);
+        delivery.State = written || (order.Mode == RunMode.Write && run.IsBlocked && before is not null) ? DeliveryState.Done // what has gone out stays out, even when it could not be done again
+            : run.Reasons.Any(reason => reason.Code == CheckCode.ColumnsMissing) ? DeliveryState.Question
+            : DeliveryState.Check;
         if (written)
         {
             var anew = files.Files.Select(file => file.OutputKey).ToList();
-            await db.Files.Where(x => x.RunId == before && x.Kind == OutputFileKind.Output && !anew.Contains(x.OutputKey)).ExecuteUpdateAsync(set => set.SetProperty(x => x.RunId, run.Id), cancel);
+            await db.Files.Where(x => x.RunId == before && x.Kind == OutputFileKind.Output && !anew.Contains(x.OutputKey) && db.Runs.Any(old => old.Id == before && db.Versions.Any(one => one.Id == old.VersionId && one.ProfileId == profile.Id)))
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.RunId, run.Id), cancel); // those of another supplier go
             delivery.WrittenRunId = run.Id;
-            var stem = SupplierFile.StemOf(delivery.FileName);
-            await db.Profiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.KnownColumns, columns).SetProperty(x => x.FileStem, stem), cancel);
+            (profile.KnownColumns, profile.FileStem) = ([.. delivery.Found?.Columns.Select(column => column.Name) ?? []], SupplierFile.StemOf(delivery.FileName));
+            run.Basis = (await inputs.BuildAsync(await learning.LearnAsync(delivery, profile, cancel), cancel)).Input.Seen();
         }
 
         await LogAsync(order, profile, run, delivery, [.. files.Files.Where(file => file.Kind == OutputFileKind.Output)], cancel);
@@ -147,6 +154,39 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, FileS
         files.Release();
         await work.CommitAsync(CancellationToken.None);
         store.Delete(delivery.Id, old);
+    }
+
+    /// <summary>
+    /// Whether the result still counts. Files that somebody has asked for were seen by that person as they are. Files that nobody has seen may only go out when nothing has changed since they were
+    /// judged: not the profile, its target or a rule, and not the list they were compared with.
+    /// </summary>
+    /// <returns>What is to be calculated instead; nothing when it counts.</returns>
+    private async Task<RunOrder?> AgainAsync(RunOrder order, ProfileVersion version, SupplierProfile profile, Delivery delivery, Calculated done, bool written, CancellationToken cancel)
+    {
+        var byHand = RunOrder.Judge(order.Language, order.Version ?? version.Number);
+        if (written && order.Mode == RunMode.Write)
+        {
+            return null;
+        }
+
+        if (profile.CurrentVersionId != version.Id)
+        {
+            return byHand;
+        }
+
+        if (!written)
+        {
+            return null;
+        }
+
+        if (order.Account is { } account && !(await db.Accounts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == account && !x.Disabled, cancel) is { } person && person.Role.Has(Right.Deliver)))
+        {
+            return byHand with { Because = CheckCode.AnsweredByOther };
+        }
+
+        return (await inputs.BuildAsync(version.Content, delivery.Answers, cancel)).Input.Seen() != done.Run.Seen ? byHand with { Seen = done.Run.Seen }
+            : await LastOutput.IdAsync(db, profile.Id, delivery.Id, cancel) != done.Last ? order
+            : null;
     }
 
     private async Task LogAsync(RunOrder order, SupplierProfile profile, DeliveryRun run, Delivery delivery, IReadOnlyList<OutputFile> files, CancellationToken cancel)

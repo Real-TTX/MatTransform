@@ -46,7 +46,7 @@ public sealed class SessionService(AppDbContext db, CurrentAccount current, Time
             }
         }
 
-        return new Session(row.Id, row.Persistent, new Person(account.Id, account.Name, account.Email, account.Language, account.Theme, account.Role));
+        return new Session(row.Id, row.Persistent, Person.Of(account));
     }
 
     /// <summary>The session behind a cookie whose code is still missing.</summary>

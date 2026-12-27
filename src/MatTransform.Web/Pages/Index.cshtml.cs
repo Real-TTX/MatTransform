@@ -28,7 +28,8 @@ public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) :
         var mayEdit = Person.Can(Right.EditProfiles);
         return line switch
         {
-            { State: DeliveryState.Check } => (line.IsBlocked ? T("Home.Blocked", line.FileName) : MayImport ? T("Home.Check", line.FileName) : line.FileName, $"/deliveries/{line.Id}"),
+            { State: DeliveryState.Check, Reasons: [var worst, ..] } => (worst.Text(PageTexts.Language), $"/deliveries/{line.Id}"),
+            { State: DeliveryState.Question } => (QuestionText.Short(line.Questions), MayImport ? $"/deliveries/{line.Id}/question" : $"/deliveries/{line.Id}"),
             { State: DeliveryState.Failed } => (T(line.Rows is null ? "Deliveries.Failed" : "Deliveries.NotCalculated"), $"/deliveries/{line.Id}"),
             { State: DeliveryState.Choosing } when mayEdit => (T("Home.Choose"), $"/import/{line.Id}"),
             { Draft: { } draft } => (draft.Wrong is > 0 and var wrong ? T("Delivery.Begun.Wrong", draft.Filled, draft.Fields, wrong) : T("Delivery.Begun", draft.Filled, draft.Fields), mayEdit ? $"/workbench/{draft.Id}" : $"/deliveries/{line.Id}"),
@@ -39,12 +40,16 @@ public sealed class IndexModel(DeliveryService deliveries, TimeProvider clock) :
     /// <summary>What waits, the newest first.</summary>
     public PageOf<DeliveryLine> Waiting { get; private set; } = new([], 1, 1, 0);
 
+    /// <summary>What has gone out last.</summary>
+    public IReadOnlyList<WrittenLine> Written { get; private set; } = [];
+
     /// <summary>Nothing has ever arrived.</summary>
     public bool IsNew { get; private set; }
 
     public async Task OnGetAsync()
     {
         Waiting = await deliveries.WaitingAsync(Person, Ct);
+        Written = await deliveries.WrittenAsync(Person, Ct);
         IsNew = Waiting.Total == 0 && await deliveries.CountAsync(Person, Ct) == 0;
     }
 

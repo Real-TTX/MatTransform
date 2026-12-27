@@ -70,14 +70,14 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
     {
         var (person, target) = await BeginAsync();
         var saved = await app.PutOutAsync(person, target, "Falkner " + person.Id);
-        var delivery = await app.CalculateAsync(person, saved.Profile, "ohne-preis.csv", PutOut.List.Replace(";price;", ";EK;", StringComparison.Ordinal));
+        var delivery = await app.CalculateAsync(person, saved.Profile, "ohne-preis.csv", "sku;name;gtin;price;weight;pack;since;active\nF-1;Hammer;;auf Anfrage;;;;\n");
         using var browser = await app.BrowserAsync(person);
         var page = await browser.GetAsync($"/deliveries/{delivery}");
-        Assert.Contains("Die Spalte „price“ fehlt in der Datei.", page.Text, StringComparison.Ordinal);
-        Assert.Contains(" EK ", page.Text, StringComparison.Ordinal); // what is there instead
+        Assert.Contains("So kann nichts ausgegeben werden", page.Text, StringComparison.Ordinal);
+        Assert.Contains("auf Anfrage", page.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("handler=PutOut", page.Html, StringComparison.Ordinal);
         Assert.DoesNotContain("Keine Hinweise", page.Text, StringComparison.Ordinal);
-        Assert.Contains("ohne-preis.csv: kann so nicht ausgegeben werden", (await browser.GetAsync("/")).Text, StringComparison.Ordinal);
+        Assert.Contains("Keine Zeile ist fehlerfrei.", (await browser.GetAsync("/")).Text, StringComparison.Ordinal);
         var run = (await app.ResultAsync(person, delivery)).Run!;
         var forced = await browser.PostAsync($"/deliveries/{delivery}?handler=PutOut", await browser.TokenAsync($"/deliveries/{delivery}"), ("Run", Text(run.Id)), ("Outputs", run.Input.Outputs[0].Key));
         Assert.Equal((HttpStatusCode.OK, DeliveryState.Check), (forced.Status, (await app.DeliveryAsync(delivery)).State));
@@ -181,7 +181,7 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
     {
         var (person, target) = await BeginAsync();
         var profile = (await app.PutOutAsync(person, target, "Lindvogel " + person.Id)).Profile;
-        var next = await app.ReadAsync(person, "lindvogel.csv", Encoding.UTF8.GetBytes(PutOut.List));
+        var next = await app.ReadAsync(person, "lindvogel.csv", "sku;name;gtin;price;weight;pack;since;active;a;b;c;d;e;f;g;h;i\nF-1;Hammer;;12,50;1;1;31.01.2027;ja;1;2;3;4;5;6;7;8;9\n"u8.ToArray()); // most of it is unknown, so nobody can be sure
         using var browser = await app.BrowserAsync(person);
         var here = $"/import/{next.Id}";
         var page = await browser.GetAsync(here);
@@ -195,7 +195,7 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Equal($"/deliveries/{next.Id}", (await browser.FillAsync(here, ("Profile", Text(profile)))).Location);
         Assert.Equal($"/deliveries/{next.Id}", (await browser.GetAsync(here)).Location); // an old tab goes on where the delivery is
         await app.WorkAsync("files");
-        Assert.Contains("5 Artikel ausgeben", (await browser.GetAsync($"/deliveries/{next.Id}")).Text, StringComparison.Ordinal);
+        Assert.Contains("1 Artikel ausgeben", (await browser.GetAsync($"/deliveries/{next.Id}")).Text, StringComparison.Ordinal);
     }
 
     [DbFact]
@@ -343,6 +343,7 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
     {
         var (person, target) = await BeginAsync();
         var profile = (await app.PutOutAsync(person, target, "Pellin Licht " + person.Id)).Profile;
+        await app.ForgetAsync(); // otherwise the file is recognised
         using var browser = await app.BrowserAsync(await app.AddPersonAsync("Checks" + person.Id, AppRole.Checker));
         var sent = (await browser.UploadAsync("/import", ("Pellin Licht.csv", Encoding.UTF8.GetBytes(PutOut.List)))).Location!;
         await app.WorkAsync("files");

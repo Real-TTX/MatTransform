@@ -114,6 +114,12 @@ public static class Limits
 
     public const int DeliveriesAPage = 50;
 
+    public const int ProfilesAPage = 50;
+    public const int VersionsAPage = 50;
+
+    /// <summary>What has gone out last, as many as the start page shows.</summary>
+    public const int WrittenShown = 5;
+
     /// <summary>What waits for somebody, as many as the start page shows.</summary>
     public const int WaitingShown = 10;
 

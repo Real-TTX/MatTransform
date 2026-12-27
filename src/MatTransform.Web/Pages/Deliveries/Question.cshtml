@@ -1,0 +1,23 @@
+@page "/deliveries/{id:long}/question"
+@model QuestionModel
+@{
+  var question = Model.Question;
+  var here = $"/deliveries/{Model.Delivery}";
+  ViewData["Title"] = T["Delivery.Answer"];
+  ViewData["Heading"] = QuestionText.Heading(question.Columns);
+  ViewData["Sub"] = question.Columns.Count == 1 ? T["Question.More", question.FileName] : T["Question.More.Many", question.FileName, question.Columns.Count];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries"), new(question.FileName, here) };
+  ViewData["Narrow"] = true;
+}
+<partial name="_FormNotes" model="Model" />
+<form class="mat-form" method="post" action="@here/question" asp-antiforgery="true" novalidate>
+  <input type="hidden" name="version" value="@question.Version" />
+  @foreach (var asked in Model.Asked)
+  {
+    <partial name="_Asked" model="(asked, Model)" />
+  }
+  <mat-buttons>
+    <button type="submit" class="mat-btn mat-btn--primary"><span>@T["Choose.Continue"]</span>@UiHtml.Icon("chevron-right")</button>
+    <a class="mat-btn mat-btn--secondary" href="@here">@T["Question.Later"]</a>
+  </mat-buttons>
+</form>

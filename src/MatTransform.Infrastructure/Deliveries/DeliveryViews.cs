@@ -1,5 +1,6 @@
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
+using MatTransform.Core.Profiles;
 using MatTransform.Engine.Reading;
 
 namespace MatTransform.Infrastructure.Deliveries;
@@ -28,7 +29,19 @@ public enum DeliveryFilter
 }
 
 /// <param name="Draft">The profile that somebody is making with it.</param>
-public sealed record DeliveryLine(long Id, string FileName, DateTime At, DeliveryState State, int? Rows, int? Columns, string? Supplier = null, DraftLine? Draft = null, bool IsBlocked = false);
+public sealed record DeliveryLine(long Id, string FileName, DateTime At, DeliveryState State, int? Rows, int? Columns, string? Supplier = null, DraftLine? Draft = null)
+{
+    /// <summary>Why its result waits.</summary>
+    public IReadOnlyList<CheckReason> Reasons { get; init; } = [];
+
+    /// <summary>What is asked about its columns.</summary>
+    public IReadOnlyList<ColumnQuestion> Questions { get; init; } = [];
+}
+
+/// <summary>Files that have gone out.</summary>
+/// <param name="Name">The supplier, or the name of the file.</param>
+/// <param name="Outputs">What the files are called.</param>
+public sealed record WrittenLine(long Id, string Name, DateTime At, int Good, IReadOnlyList<string> Outputs);
 
 /// <summary>How far a new profile is.</summary>
 /// <param name="Filled">How many fields of the target have a column or a value.</param>
@@ -51,6 +64,15 @@ public sealed record DeliveryView(long Id, string FileName, long Size, DeliveryS
 
     /// <summary>The profile can be taken away again.</summary>
     public bool CanRelease { get; init; }
+
+    /// <summary>What has gone out can be kept, and everything beside it goes.</summary>
+    public bool CanKeep { get; init; }
+
+    /// <summary>An answer has led to this result and can still be another one.</summary>
+    public bool CanAnswerAgain { get; init; }
+
+    /// <summary>What another calculation would change; nothing when it would give the same.</summary>
+    public ChangedSince? Changed { get; init; }
 }
 
 /// <summary>A delivery nobody has a profile for yet, and what a new one would begin with.</summary>

@@ -25,6 +25,7 @@ internal static class Deliver
     /// <returns>The number of the draft.</returns>
     public static async Task<long> BeginAsync(this TestApp app, Person actor, string name, byte[] content, string? supplier = null)
     {
+        await app.ForgetAsync();
         var delivery = await app.ReadAsync(actor, name, content);
         var target = await app.WithDbAsync(db => db.Targets.OrderBy(x => x.Id).Select(x => x.Key).FirstAsync());
         return await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(actor, delivery.Id, supplier ?? Path.GetFileNameWithoutExtension(name), target));

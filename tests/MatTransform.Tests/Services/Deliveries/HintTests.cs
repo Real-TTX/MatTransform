@@ -184,10 +184,11 @@ public sealed class HintTests(SampleApp app) : IClassFixture<SampleApp>
         const string Same = "x_code;x_name;price\n1;A;1,00\n";
         await app.PutOutAsync(person, target, "Aaa Tannhof", Same);
         var pellin = await app.PutOutAsync(person, target, "Pellin Werkzeuge", Same);
+        await app.WithDbAsync(db => db.Profiles.Where(x => x.Name == "Aaa Tannhof").ExecuteUpdateAsync(set => set.SetProperty(x => x.KnownColumns, new[] { "x_code", "x_name", "price" }).SetProperty(x => x.FileStem, "aaa tannhof")));
         var neutral = (await ChoiceAsync(person, (await app.ReadAsync(person, "preise-2027.csv", Encoding.UTF8.GetBytes(Same))).Id))!;
         Assert.Null(neutral.Best);
         Assert.Equal(["Aaa Tannhof", "Pellin Werkzeuge"], neutral.Likely.Select(one => one.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(pellin.Profile, (await ChoiceAsync(person, (await app.ReadAsync(person, "pellin werkzeuge 2027-01.csv", Encoding.UTF8.GetBytes(Same))).Id))!.Best!.Id);
+        Assert.Equal(pellin.Profile, (await app.ReadAsync(person, "pellin werkzeuge 2027-01.csv", Encoding.UTF8.GetBytes(Same))).ProfileId); // recognised, without a person
 
         using var browser = await app.BrowserAsync(person);
         var page = await browser.GetAsync($"/import/{neutral.Id}");

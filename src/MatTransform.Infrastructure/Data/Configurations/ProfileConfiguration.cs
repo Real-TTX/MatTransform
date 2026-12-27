@@ -17,6 +17,7 @@ internal sealed class ProfileConfiguration : IEntityTypeConfiguration<SupplierPr
         b.Property(x => x.Key).HasMaxLength(Keys.Longest);
         b.Property(x => x.Name).HasMaxLength(Limits.Name);
         b.Property(x => x.NameKey).HasMaxLength(Limits.Name);
+        b.Property(x => x.Description).HasMaxLength(Limits.Description);
         b.Property(x => x.FileStem).HasMaxLength(Limits.Word);
         b.Property(x => x.KnownColumns).AsDocument();
         b.HasIndex(x => x.Key).IsUnique();

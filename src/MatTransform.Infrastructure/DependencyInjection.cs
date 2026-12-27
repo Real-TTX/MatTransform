@@ -81,6 +81,13 @@ public static class DependencyInjection
         services.AddSingleton<RunProgress>();
         services.AddScoped<RunInputs>();
         services.AddScoped<Calculation>();
+        services.AddScoped<VersionWriter>();
+        services.AddScoped<VersionService>();
+        services.AddScoped<ProfileService>();
+        services.AddScoped<ProfileRemover>();
+        services.AddScoped<QuestionService>();
+        services.AddScoped<Learning>();
+        services.AddScoped<Recognition>();
         services.AddScoped<OrderService>();
         services.AddScoped<OtherProfile>();
         services.AddScoped<ResultService>();

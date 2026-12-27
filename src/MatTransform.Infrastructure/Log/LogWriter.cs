@@ -20,7 +20,8 @@ public sealed class LogWriter(AppDbContext db, TimeProvider clock)
     internal void AddCalculated(LogAction action, Account? actor, Delivery delivery, SupplierProfile profile, params string[] values) => Add(action, Severity.Info, actor?.Id, actor?.Name, actor?.Email, values, delivery.Id, profile.Id);
 
     /// <summary>For a profile that somebody has saved or chosen.</summary>
-    internal void AddProfile(LogAction action, Person actor, long? delivery, long profile, params string[] values) => Add(action, Severity.Info, actor.Id, actor.Name, actor.Email, values, delivery, profile);
+    /// <param name="actor">Nobody when MatTransform has recognised it.</param>
+    internal void AddProfile(LogAction action, Person? actor, long? delivery, long profile, params string[] values) => Add(action, Severity.Info, actor?.Id, actor?.Name, actor?.Email, values, delivery, profile);
 
     /// <summary>For somebody who is not signed in at this moment, but does it with the own account. That is stored already.</summary>
     internal void AddOwn(LogAction action, Severity level, Account actor, params string[] values) => Add(action, level, actor.Id, actor.Name, actor.Email, values);

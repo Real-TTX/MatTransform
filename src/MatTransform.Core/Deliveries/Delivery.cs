@@ -1,3 +1,4 @@
+using MatTransform.Core.Profiles;
 using MatTransform.Engine.Reading;
 
 namespace MatTransform.Core.Deliveries;
@@ -27,6 +28,12 @@ public class Delivery
 
     /// <summary>What was found when nobody had said yet how to read the file.</summary>
     public FoundList? Found { get; set; }
+
+    /// <summary>The columns as the profile has read them last. They can be others than those in <see cref="Found"/>: the profile may read another sheet.</summary>
+    public IReadOnlyList<FoundColumn>? ReadColumns { get; set; }
+
+    /// <summary>What somebody has said about columns that are missing.</summary>
+    public IReadOnlyList<ColumnAnswer> Answers { get; set; } = [];
 
     /// <summary>The name of the supplier. It stays when the profile is deleted.</summary>
     public string? Supplier { get; set; }
@@ -71,16 +78,22 @@ public enum DeliveryState
 
     /// <summary>The files are written.</summary>
     Done = 7,
+
+    /// <summary>A column is missing that the profile needs, and somebody has to say which one it is now.</summary>
+    Question = 8,
 }
 
 public static class DeliveryStates
 {
     /// <summary>The states in which a delivery waits for a person.</summary>
-    public static readonly DeliveryState[] Waiting = [DeliveryState.Choosing, DeliveryState.Failed, DeliveryState.Drafting, DeliveryState.Check];
+    public static readonly DeliveryState[] Waiting = [DeliveryState.Choosing, DeliveryState.Failed, DeliveryState.Drafting, DeliveryState.Question, DeliveryState.Check];
 
     /// <summary>The states in which MatTransform works on a delivery, and nobody else can do anything with it.</summary>
     public static readonly DeliveryState[] Busy = [DeliveryState.Reading, DeliveryState.Calculating];
 
     /// <summary>The states in which a delivery has a profile and can be calculated anew.</summary>
-    public static readonly DeliveryState[] Calculable = [DeliveryState.Check, DeliveryState.Done, DeliveryState.Failed];
+    public static readonly DeliveryState[] Calculable = [DeliveryState.Question, DeliveryState.Check, DeliveryState.Done, DeliveryState.Failed];
+
+    /// <summary>The states in which the result waits for somebody who has a profile already. A new version of it is calculated for them, and so they need another one when it is deleted.</summary>
+    public static readonly DeliveryState[] Open = [DeliveryState.Question, DeliveryState.Check, DeliveryState.Failed];
 }

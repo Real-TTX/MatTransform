@@ -36,6 +36,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/account/theme"] = [Away, Away, Away, Away, Away],
         ["/deliveries"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
+        ["/deliveries/{id:long}/question"] = [Away, No, Away, Away, Away], // nothing is asked about it
         ["/deliveries/{id:long}/files/{file:long}"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/result"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/rows"] = [Away, Ok, Ok, Ok, Ok],

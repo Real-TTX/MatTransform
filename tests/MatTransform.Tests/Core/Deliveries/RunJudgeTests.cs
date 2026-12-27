@@ -41,9 +41,57 @@ public sealed class RunJudgeTests
                 CheckCode.Unreadable => CheckReason.Of(new DeliveryReason(FileTrouble.TooSlow)),
                 CheckCode.OutputBroken => new(code, "Kasse", OutputProblem.PathMissing.ToString(), "x"),
                 CheckCode.OtherLists or CheckCode.KnownLists => new(code, "Preise", "Hinweise"),
-                _ => new(code, "1"),
+                CheckCode.OtherArticles or CheckCode.OtherNames => new(code, "1", "50", "Falkner"),
+                CheckCode.NewFinding => new(code, "Preis netto", "1", "NotANumber", "x", ""),
+                CheckCode.MoreFound => new(code, "Preis netto", "30", "2", "BelowMinimum", "1", "2"),
+                CheckCode.FieldMissing or CheckCode.PriceHigher or CheckCode.PriceLower or CheckCode.PriceTimes or CheckCode.PricesUneven => new(code, "Preis netto", "12", "3"),
+                _ => new(code, "1", "2"),
             };
-            Assert.All(Languages.All, language => Assert.EndsWith(".", reason.Text(language), StringComparison.Ordinal));
+            Assert.All(Languages.All, language =>
+            {
+                Assert.Matches("[.?]$", reason.Text(language));
+                Assert.DoesNotContain("{", reason.Text(language), StringComparison.Ordinal);
+            });
+            Assert.Equal(1, new[] { reason.Blocks, reason.IsHint, reason.IsFormal, reason.IsOdd }.Count(is1 => is1));
         }
+    }
+
+    [Fact]
+    public void A_list_goes_out_by_itself_only_when_nothing_speaks_against_it()
+    {
+        var go = RunOrder.Go("de");
+        Assert.True(RunJudge.MayGo(go, [], []));
+        Assert.False(RunJudge.MayGo(go, [], null)); // there is nothing to compare with
+        Assert.False(RunJudge.MayGo(RunOrder.Judge("de"), [], [])); // a person has had it calculated
+        Assert.False(RunJudge.MayGo(go with { Mode = RunMode.Write }, [], []));
+        foreach (var code in Enum.GetValues<CheckCode>().Where(code => code is not (CheckCode.KnownLists or CheckCode.Unreadable or CheckCode.OutputBroken)))
+        {
+            CheckReason reason = new(code, "1", "2", "3");
+            Assert.False(RunJudge.MayGo(go, [reason], []));
+            Assert.Equal(reason.IsHint, RunJudge.MayGo(go, [reason], [reason])); // what the last list had as well is known, but only when it is a hint
+        }
+
+        Assert.True(RunJudge.MayGo(go, [new(CheckCode.KnownLists, "Preise", "Hinweise")], []));
+    }
+
+    [Fact]
+    public void A_hint_is_known_as_long_as_it_says_the_same()
+    {
+        Assert.False(Knows(CheckCode.OtherLists, ["Preise", "Hinweise"], ["Preise", "Hinweise", "Neu"]));
+        Assert.False(Knows(CheckCode.FieldsGone, ["Farbe"], ["Größe"]));
+        Assert.True(Knows(CheckCode.FieldsGone, ["Farbe", "Größe"], ["Größe"]));
+        Assert.True(Knows(CheckCode.DamagedCharacters, ["3"], ["16"]));
+        Assert.False(Knows(CheckCode.DamagedCharacters, ["3"], ["17"]));
+        Assert.True(Knows(CheckCode.ReplacedCharacters, ["≥≤"], ["≤"]));
+        Assert.False(Knows(CheckCode.ReplacedCharacters, ["≥"], ["≥≤"]));
+
+        static bool Knows(CheckCode code, string[] before, string[] now) => RunJudge.MayGo(RunOrder.Go("de"), [new(code, now)], [new(code, before)]);
+    }
+
+    [Fact]
+    public void Nothing_to_compare_with_is_said_unless_it_is_the_first_time()
+    {
+        Assert.Equal([CheckCode.NothingToCompare], RunJudge.Of(Good with { IsAlone = true }).Select(reason => reason.Code));
+        Assert.Equal([CheckCode.FirstTime], RunJudge.Of(Good with { IsAlone = true, IsFirst = true }).Select(reason => reason.Code));
     }
 }

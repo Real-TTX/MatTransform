@@ -60,3 +60,22 @@ else if (!Model.MayImport)
 {
   <partial name="_Drop" model="false" />
 }
+@if (Model.Written.Count > 0)
+{
+  <section class="mat-card tf-lines" id="written">
+    <div class="mat-card__head"><h2 class="mat-card__title">@T["Home.Written"]</h2></div>
+    <ul class="mat-itemlist">
+      @foreach (var line in Model.Written)
+      {
+        var count = T.Count(line.Good, "Out.Count");
+        <li class="mat-item">
+          <a class="mat-item__main" href="/deliveries/@line.Id">
+            <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--ok">@UiHtml.Icon("check")</span></span>
+            <span class="mat-item__body"><span class="mat-item__title">@line.Name</span><span class="mat-item__text mat-item__text--clamp">@(line.Outputs.Count == 0 ? count : T["Home.WrittenTo", count, T.And(line.Outputs)])</span></span>
+            <span class="mat-item__end"><time class="tf-wide">@UiDates.Short(line.At)</time>@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+}

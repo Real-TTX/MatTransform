@@ -2,16 +2,19 @@
 @model ShowModel
 @{
   var one = Model.Delivery;
+  var number = one.State == DeliveryState.Question ? 0 : Model.Result.Shown?.VersionNumber ?? 0; // while a question is open nothing is calculated yet
   ViewData["Title"] = one.FileName;
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries") };
   ViewData["Pill"] = DeliveryLook.Of(one.State);
   ViewData["Heading"] = one.Supplier;
-  ViewData["Sub"] = string.Join(" · ", new[] { one.Supplier is null ? null : one.FileName, T.At(one.At), one.PersonName, Model.Result.Shown is { VersionNumber: > 0 and var number } ? T["Delivery.Version", number] : null }.OfType<string>());
+  ViewData["Sub"] = string.Join(" · ", new[] { one.Supplier is null ? null : one.FileName, T.At(one.At), one.PersonName, one.ProfileId is null && number > 0 ? T["Delivery.Version", number] : null }.OfType<string>());
+  ViewData["SubLink"] = one.ProfileId is { } profile ? new Crumb(number > 0 ? T["Delivery.Version", number] : T["Choose.Profile"], $"/profiles/{profile}") : null;
   var run = Model.Result.Run;
   var isDone = one.State == DeliveryState.Done;
   var stopped = isDone ? Model.Result.Stopped : one.State == DeliveryState.Check && run is { IsBlocked: true } ? run.Reasons : [];
   var mayOpen = Model.MayOpen && stopped.Count == 0;
-  var alone = !mayOpen && (!Model.MayWork || one.State is not (DeliveryState.Unreadable or DeliveryState.Failed) && !one.CanRelease); // without another button beside it there is room for its word on a phone
+  var waits = one.State == DeliveryState.Check && stopped.Count == 0 && run is not null ? run.Reasons.Where(reason => !reason.IsHint && reason.Code != CheckCode.KnownLists).ToList() : [];
+  var alone = !mayOpen && (!Model.MayWork || one.State is not (DeliveryState.Unreadable or DeliveryState.Failed) && !one.CanRelease && !one.CanAnswerAgain); // without another button beside it there is room for its word on a phone
   ViewData["Again"] = Model.Again;
 }
 <partial name="_FormNotes" model="Model" />
@@ -43,6 +46,27 @@
     }
   </div>
 }
+@if (one.State == DeliveryState.Question)
+{
+  <div class="mat-card tf-next-step" data-news>
+    <p>@QuestionText.Short(Model.Questions)</p>
+    @if (Model.MayWork)
+    {
+      <a class="mat-btn mat-btn--primary" id="answer" href="@Model.Here/question"><span>@T["Delivery.Answer"]</span>@UiHtml.Icon("chevron-right")</a>
+    }
+  </div>
+}
+@if (Model.MayWork && one.Changed is not null)
+{
+  <form method="post" action="@Model.Here?handler=Calculate" asp-antiforgery="true" class="mat-alert mat-alert--info" id="changed">
+    <input type="hidden" name="Run" value="@run!.Id" />
+    @UiHtml.Icon("refresh")
+    <div class="mat-alert__body">
+      @T[one.Changed.IsProfile ? "Delivery.Changed.Profile" : "Delivery.Changed.Program"]
+      <div class="mat-alert__actions"><button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm">@T["Delivery.Calculate"]</button></div>
+    </div>
+  </form>
+}
 @if (stopped.Count > 0)
 {
   <div class="mat-alert mat-alert--danger" data-news>
@@ -64,9 +88,18 @@
     </div>
   </div>
 }
-else if (one.State == DeliveryState.Check && run?.Reasons.FirstOrDefault(reason => reason.IsNews) is { } news)
+else if (waits.Count > 0)
 {
-  <div class="mat-alert mat-alert--warning" data-news>@UiHtml.Icon("alert")<div class="mat-alert__body">@news.Text(PageTexts.Language)</div></div>
+  var isOdd = waits.Exists(reason => reason.IsOdd || reason.IsNews);
+  <div class="mat-alert @(isOdd ? "mat-alert--warning" : "mat-alert--info")" id="reasons" data-news>
+    @UiHtml.Icon(isOdd ? "alert" : "info")
+    <div class="mat-alert__body tf-reasons">
+      @foreach (var reason in waits)
+      {
+        <p>@reason.Text(PageTexts.Language)</p>
+      }
+    </div>
+  </div>
 }
 @if (one.State is DeliveryState.Choosing or DeliveryState.Drafting && one.Found?.Others is { } others)
 {
@@ -143,6 +176,10 @@ else if (one.State == DeliveryState.Check && run?.Reasons.FirstOrDefault(reason 
   @if (Model.MayWork && one.State == DeliveryState.Failed)
   {
     <button type="submit" class="mat-btn mat-btn--primary" formaction="@Model.Here?handler=Retry">@UiHtml.Icon("refresh")<span>@T["Delivery.Retry"]</span></button>
+  }
+  @if (Model.MayWork && one.CanAnswerAgain)
+  {
+    <a class="mat-btn mat-btn--secondary" href="@Model.Here/question">@UiHtml.Icon("help-circle")<span>@T["Delivery.AnswerAgain"]</span></a>
   }
   @if (mayOpen)
   {

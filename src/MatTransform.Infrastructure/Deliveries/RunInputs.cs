@@ -19,6 +19,9 @@ namespace MatTransform.Infrastructure.Deliveries;
 /// <param name="Outputs">All outputs of the target, also those the profile does not make.</param>
 internal sealed record PreparedRun(RunInput Input, Target Target, IReadOnlyDictionary<string, RuleName> Rules, IReadOnlyList<TargetOutput> Outputs)
 {
+    /// <summary>What the saved rules do that the profile names, before the answers were put in.</summary>
+    public IReadOnlyDictionary<string, RuleContent> Named { get; init; } = new Dictionary<string, RuleContent>();
+
     /// <summary>What a rule for whole rows does, also a saved one that the profile does not use yet.</summary>
     public RowRule? Meant(RowRule rule) => RuleName.Meant(Rules, rule);
 
@@ -42,7 +45,11 @@ internal sealed record PreparedRun(RunInput Input, Target Target, IReadOnlyDicti
 public sealed class RunInputs(AppDbContext db, FixedSettings settings)
 {
     /// <exception cref="NotFoundException">The target is gone.</exception>
-    internal async Task<PreparedRun> BuildAsync(ProfileContent content, CancellationToken cancel)
+    internal Task<PreparedRun> BuildAsync(ProfileContent content, CancellationToken cancel) => BuildAsync(content, [], cancel);
+
+    /// <param name="answers">What somebody has said about columns that are missing in one file.</param>
+    /// <exception cref="NotFoundException">The target is gone.</exception>
+    internal async Task<PreparedRun> BuildAsync(ProfileContent content, IReadOnlyList<ColumnAnswer> answers, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(content);
         var target = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Key == content.Target, cancel) ?? throw new NotFoundException();
@@ -51,17 +58,19 @@ public sealed class RunInputs(AppDbContext db, FixedSettings settings)
         var whole = await db.Rules.AsNoTracking().Where(x => x.Stage == RuleStage.Rows || x.Stage == RuleStage.Result).Select(x => new { x.Key, x.Content }).ToDictionaryAsync(x => x.Key, x => x.Content.Row, cancel);
         var names = await db.Rules.Select(x => new { x.Key, x.Name, x.Stage, x.TargetId, x.Id }).ToDictionaryAsync(x => x.Key, x => new RuleName(x.Name, x.Stage, x.TargetId, whole.GetValueOrDefault(x.Key), x.Id), cancel);
         var used = ProfileCheck.RulesOf(content.Profile);
-        var rules = used.Count == 0 ? [] : await db.Rules.AsNoTracking().Where(x => used.Contains(x.Key)).Select(x => new { x.Key, x.Content }).ToListAsync(cancel);
+        var rules = used.Count == 0 ? [] : await db.Rules.AsNoTracking().Where(x => used.Contains(x.Key)).ToDictionaryAsync(x => x.Key, x => x.Content, cancel);
+        content = ColumnAnswers.Apply(content, answers, rules);
+        used = ProfileCheck.RulesOf(content.Profile);
 
         var fields = target.Fields.ForEngine();
         var gone = ProfileCheck.Gone(content, fields, names.Keys, [.. outputs.Select(output => output.Key)]).Fields;
         var profile = content.Profile with { TimeZone = settings.TimeZone, Fields = [.. content.Profile.Fields.Where(field => !gone.Contains(field.FieldId))] };
-        var input = new RunInput(profile, fields, rules.ToDictionary(rule => rule.Key, rule => rule.Content), used.Where(names.ContainsKey).ToDictionary(key => key, key => names[key].Name),
+        var input = new RunInput(profile, fields, rules.Where(rule => used.Contains(rule.Key)).ToDictionary(), used.Where(names.ContainsKey).ToDictionary(key => key, key => names[key].Name),
             [.. outputs.Select(output => new RunOutput(output.Key, output.Name, output.Content))], gone)
         {
             Prices = [.. target.Fields.Rows.Where(row => row.Field.Type == FieldType.Money && row.Group != FieldGroup.Tiers).Select(row => row.Field.Id)],
         };
-        return new PreparedRun(input with { GoneRuleFields = GoneOf(input, target.Fields) }, target, names, all);
+        return new PreparedRun(input with { GoneRuleFields = GoneOf(input, target.Fields) }, target, names, all) { Named = rules };
     }
 
     /// <summary>The fields that a rule for the result speaks of and that the target does not have any more.</summary>

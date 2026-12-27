@@ -12,10 +12,10 @@
       @if (Model.MayWork)
       {
         <partial name="_Outputs" model="Model" />
-        <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("export")<span>@T[run.Good == 1 ? "Out.DoAll.One" : "Out.DoAll", UiHtml.Number(run.Good)]</span></button>
+        <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("export")<span>@T[(Model.IsOdd ? "Out.Anyway" : "Out.DoAll") + (run.Good == 1 ? ".One" : ""), UiHtml.Number(run.Good)]</span></button>
         @if (written is not null)
         {
-          <p class="mat-muted">@T["Out.Replaces"]</p>
+          <p class="mat-muted">@T["Out.ReplacesOf", T.When(written.EndedAt)]</p>
         }
       }
       @if (run.Good > 0)

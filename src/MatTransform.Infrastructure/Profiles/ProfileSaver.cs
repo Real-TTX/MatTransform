@@ -1,10 +1,8 @@
-using System.Globalization;
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Common;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
-using MatTransform.Core.Log;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Targets;
@@ -12,7 +10,6 @@ using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Jobs;
-using MatTransform.Infrastructure.Log;
 using MatTransform.Infrastructure.Targets;
 using MatTransform.Infrastructure.Workbench;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +30,7 @@ public sealed record SavedProfile(long Profile, long? Delivery, int Number, bool
 
 /// <summary>Turns a draft into the next version of a profile, and sends its list on. Everything happens at once or not at all.</summary>
 /// <remarks>Whoever holds more than one thing takes them in this order: delivery, profile, target, draft.</remarks>
-public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue jobs, LogWriter log, Counter counter, TimeProvider clock)
+public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue jobs, VersionWriter versions, Counter counter)
 {
     /// <exception cref="NotFoundException">There is no such draft.</exception>
     /// <exception cref="ConflictException">Somebody else has changed the draft or saved a newer version, or the result is not the one the person has seen.</exception>
@@ -79,7 +76,6 @@ public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue job
         {
             number++;
             await AddVersionAsync(actor, profile, draft, target, number, cancel);
-            await CalculateAgainAsync(actor, profile, number, delivery, cancel);
         }
 
         db.Drafts.Remove(draft);
@@ -133,35 +129,8 @@ public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue job
     {
         var before = await db.Versions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == profile.CurrentVersionId, cancel);
         var title = before is null ? VersionTitle.First : VersionTitle.Of(VersionDiff.Between(before.Content, draft.Content), target.Fields);
-        var version = db.Versions.Add(new ProfileVersion
-        {
-            ProfileId = profile.Id,
-            Number = number,
-            Content = draft.Content with { Touched = [.. draft.Content.Profile.Fields.Select(field => field.FieldId)] }, // whoever saves a proposal has decided for it
-            Title = title,
-            DraftId = draft.Id,
-            DeliveryId = draft.DeliveryId,
-            AccountId = actor.Id,
-            AuthorName = actor.Name,
-            CreateDate = clock.GetUtcNow().UtcDateTime,
-        }).Entity;
-        await db.SaveChangesAsync(cancel);
-        (profile.CurrentVersionId, profile.TargetId) = (version.Id, target.Id);
-        log.AddProfile(LogAction.ProfileSaved, actor, draft.DeliveryId, profile.Id, profile.Name, number.ToString(CultureInfo.InvariantCulture), EngineJson.Write(title));
-    }
-
-    /// <summary>
-    /// Other lists of the supplier that wait show what the old version made of them, and one that could not go out again may be possible now. One that somebody holds at this moment is left
-    /// out: its own job sees the new version.
-    /// </summary>
-    private async Task CalculateAgainAsync(Person actor, SupplierProfile profile, int number, Delivery? own, CancellationToken cancel)
-    {
-        var waiting = await db.Deliveries.FromSql($"""select *, xmin from "Delivery" where "ProfileId" = {profile.Id} and ("State" = {DeliveryState.Check} or "State" = {DeliveryState.Done} and "RunId" <> "WrittenRunId") order by "Id" for update skip locked""").ToListAsync(cancel);
-        foreach (var delivery in waiting.Where(delivery => delivery.Id != own?.Id))
-        {
-            delivery.State = DeliveryState.Calculating;
-            jobs.AddRun(delivery.Id, RunOrder.Judge(actor.Language, number - 1));
-        }
+        await versions.AddAsync(actor, profile, draft.Content, title, number, draft.DeliveryId, cancel, draft.Id);
+        profile.TargetId = target.Id;
     }
 
     /// <summary>The list is calculated with what holds from now on. When nothing is new and nothing is to go out it stays as it is.</summary>
@@ -181,7 +150,7 @@ public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue job
                 : RunOrder.Write(actor, [.. input.Outputs.Select(output => output.Key)], order.Seen, number);
         }
 
-        (delivery.State, delivery.Reason, delivery.ProfileId, delivery.Supplier) = (DeliveryState.Calculating, null, profile.Id, profile.Name);
+        (delivery.State, delivery.Reason, delivery.ProfileId, delivery.Supplier, delivery.Answers) = (DeliveryState.Calculating, null, profile.Id, profile.Name, []); // the workbench knows no answers, and what it has shown counts
         jobs.AddRun(delivery.Id, write);
     }
 }

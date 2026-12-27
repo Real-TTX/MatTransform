@@ -3,6 +3,7 @@ using MatTransform.Core.Bench;
 using MatTransform.Core.Rights;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Values;
+using Microsoft.EntityFrameworkCore;
 using MatTransform.Engine.Writing;
 
 namespace MatTransform.Tests.Support;
@@ -26,9 +27,12 @@ internal static class EveryType
     }
 
     /// <summary>Asks something else of the price.</summary>
-    public static Task PriceAsync(this TestApp app, long draft, Func<TargetField, TargetField> change) => app.WithDbAsync(async db =>
+    public static async Task PriceAsync(this TestApp app, long draft, Func<TargetField, TargetField> change) =>
+        await app.PriceOfAsync((await app.WithDbAsync(db => db.Drafts.SingleAsync(x => x.Id == draft))).Content.Target, change);
+
+    /// <param name="key">The key of the target.</param>
+    public static Task PriceOfAsync(this TestApp app, string key, Func<TargetField, TargetField> change) => app.WithDbAsync(async db =>
     {
-        var key = db.Drafts.Single(x => x.Id == draft).Content.Target;
         var target = db.Targets.Single(x => x.Key == key);
         target.Fields = target.Fields with { Rows = [.. target.Fields.Rows.Select(row => row.Field.Id == "price" ? row with { Field = change(row.Field) } : row)] };
         return await db.SaveChangesAsync();

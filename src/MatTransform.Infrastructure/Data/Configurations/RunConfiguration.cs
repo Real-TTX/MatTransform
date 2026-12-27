@@ -21,6 +21,9 @@ internal sealed class RunConfiguration : IEntityTypeConfiguration<DeliveryRun>
         b.Property(x => x.Order).AsDocument();
         b.Property(x => x.Input).AsDocument();
         b.Property(x => x.Seen).HasMaxLength(100);
+        b.Property(x => x.Basis).HasMaxLength(100);
+        b.Property(x => x.Levels).AsDocument();
+        b.Property(x => x.Supplier).HasMaxLength(Limits.Name);
         b.Ignore(x => x.IsBlocked);
         b.HasOne<Delivery>().WithMany().HasForeignKey(x => x.DeliveryId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne<ProfileVersion>().WithMany().HasForeignKey(x => x.VersionId).OnDelete(DeleteBehavior.SetNull);

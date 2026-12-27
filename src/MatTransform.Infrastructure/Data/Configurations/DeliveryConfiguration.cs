@@ -17,6 +17,8 @@ internal sealed class DeliveryConfiguration : IEntityTypeConfiguration<Delivery>
         b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20); // the numbers belong to the engine
         b.Property(x => x.Reason).AsDocument();
         b.Property(x => x.Found).AsDocument();
+        b.Property(x => x.ReadColumns).AsDocument();
+        b.Property(x => x.Answers).AsDocument();
         b.Property(x => x.Supplier).HasMaxLength(Limits.Name);
         b.Property(x => x.PersonName).HasMaxLength(Limits.PersonName);
         b.Property(x => x.Version).IsRowVersion();

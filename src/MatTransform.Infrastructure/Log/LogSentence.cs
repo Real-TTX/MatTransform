@@ -28,6 +28,9 @@ internal static class LogSentence
         return values.Count > place && values[place] != "0" ? TextCatalog.Get(language, key, Word(action, place, values[place], language)) : "";
     }
 
+    /// <summary>"“Net” instead of “EK”, from now on".</summary>
+    private static string Answered(ColumnAnswer answer, string language) => TextCatalog.Get(language, "AnswerKind." + answer.Kind, answer.Column, answer.NewColumn);
+
     /// <summary>A role or a reason is stored by its name in the program.</summary>
     private static string Word(LogAction action, int place, string value, string language) => (action, place) switch
     {
@@ -35,6 +38,7 @@ internal static class LogSentence
         (LogAction.MailFailed, 1) => TextCatalog.Get(language, "MailTrouble." + value),
         (LogAction.ProfileSaved, 2) => EngineJson.Read<VersionTitle>(value).Text(language),
         (LogAction.FileRead, 1 or 2) or (LogAction.Calculated or LogAction.FilesWritten, 1 or 2 or 3 or 4) => int.Parse(value, CultureInfo.InvariantCulture).ToString("N0", CultureInfo.GetCultureInfo(language)),
+        (LogAction.QuestionAnswered, 0) => string.Join(", ", EngineJson.Read<IReadOnlyList<ColumnAnswer>>(value).Select(answer => Answered(answer, language))),
         _ => value,
     };
 }

@@ -62,10 +62,18 @@ internal static class PutOut
         }
     }
 
+    /// <summary>No supplier is recognised by the lists it has sent until now: the tests send the same one for all of them.</summary>
+    public static async Task ForgetAsync(this TestApp app)
+    {
+        await app.WorkAsync("files"); // what is still to go out would teach the columns once more
+        await app.WithDbAsync(db => db.Profiles.ExecuteUpdateAsync(set => set.SetProperty(x => x.KnownColumns, Array.Empty<string>()).SetProperty(x => x.FileStem, (string?)null)));
+    }
+
     /// <summary>Takes a list in and begins a profile for its supplier.</summary>
     /// <returns>The number of the draft.</returns>
     public static async Task<long> BeginAsync(this TestApp app, Person actor, string target, string supplier, string list = List)
     {
+        await app.ForgetAsync();
         var delivery = await app.ReadAsync(actor, supplier + ".csv", Encoding.UTF8.GetBytes(list));
         return await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(actor, delivery.Id, supplier, target));
     }
@@ -112,9 +120,10 @@ internal static class PutOut
         return saved;
     }
 
-    /// <summary>Another list of a supplier whose profile is there: read and calculated.</summary>
+    /// <summary>Another list of a supplier whose profile is there: read and calculated. MatTransform does not recognise it, so a person has chosen the profile, and it waits.</summary>
     public static async Task<long> CalculateAsync(this TestApp app, Person actor, long profile, string name, string list = List)
     {
+        await app.ForgetAsync();
         var delivery = await app.ReadAsync(actor, name, Encoding.UTF8.GetBytes(list));
         await app.OrdersAsync(orders => orders.ChooseAsync(actor, delivery.Id, profile));
         await app.WorkAsync("files");

@@ -13,16 +13,22 @@ public class SupplierProfile : AuditableEntity
 
     /// <summary>The name as it is compared.</summary>
     public string NameKey { get; set; } = "";
+
+    /// <summary>What somebody wants to remember about the supplier.</summary>
+    public string? Description { get; set; }
     public long TargetId { get; set; }
 
     /// <summary>The version that new lists are calculated with. Nothing only while the profile is being made.</summary>
     public long? CurrentVersionId { get; set; }
 
-    /// <summary>The columns of the last list that was put out.</summary>
+    /// <summary>The columns of the last list that was put out, as MatTransform has found them by itself. By them the next one is recognised.</summary>
     public IReadOnlyList<string> KnownColumns { get; set; } = [];
 
     /// <summary>How the files of the supplier are called, see <see cref="SupplierFile.StemOf"/>.</summary>
     public string? FileStem { get; set; }
+
+    /// <summary>What a form with the name has to carry along, so that nobody writes over what somebody else has changed.</summary>
+    public string SeenDetails() => EngineJson.HashOf(new { Name, Description });
 }
 
 /// <summary>A profile as somebody has saved it. It is never changed: the next one gets the next number.</summary>

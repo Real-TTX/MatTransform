@@ -5,6 +5,12 @@ namespace MatTransform.Core.Accounts;
 /// <summary>Who is asking. Every service method takes one and checks its rights itself.</summary>
 public sealed record Person(long Id, string Name, string Email, string Language, string? Theme, AppRole Role)
 {
+    public static Person Of(Account account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return new Person(account.Id, account.Name, account.Email, account.Language, account.Theme, account.Role);
+    }
+
     public bool Can(Right right) => Role.Has(right);
 
     /// <exception cref="ForbiddenException">The role does not allow it.</exception>

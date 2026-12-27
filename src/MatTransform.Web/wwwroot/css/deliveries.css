@@ -105,3 +105,19 @@
 .tf-file .mat-btn { flex: none; }
 @media (pointer: coarse) { .tf-file__text a { position: relative; padding-block: 12px; margin-block: -12px; } .tf-file .mat-btn { min-height: 44px; } }
 @media (max-width: 600px) { .tf-next-step { padding: var(--mat-space-4) var(--mat-space-5); } .tf-next-step .mat-btn { width: 100%; } .tf-file { flex-wrap: wrap; } .tf-file .mat-btn { width: 100%; } }
+
+/* ---- a column is missing ---- */
+.tf-reasons { display: grid; gap: var(--mat-space-1); }
+.tf-reasons p { margin: 0; }
+.tf-asked { min-width: 0; margin: 0; padding: 0; }
+.tf-asked.is-invalid { border-color: var(--mat-danger); }
+.tf-asked .mat-card__body { display: grid; gap: var(--mat-space-5); }
+.tf-asked .mat-card__title { overflow-wrap: anywhere; }
+.tf-asked .mat-checks { display: grid; gap: var(--mat-space-1); }
+.tf-asked__other { display: none; gap: var(--mat-space-2); padding: 0 0 var(--mat-space-2) 30px; } /* below the words of its choice */
+.mat-check:has([value="Other"]:checked) + .tf-asked__other { display: grid; }
+.tf-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-3); } /* also on a phone: whoever compares wants both side by side */
+.tf-sides > div { padding: var(--mat-space-3) var(--mat-space-4); border-radius: var(--mat-radius); background: var(--mat-surface-2); overflow-wrap: anywhere; }
+.tf-sides :is(strong, small) { display: block; }
+.tf-sides small { color: var(--mat-text-muted); }
+.tf-sides ul { margin: var(--mat-space-2) 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }

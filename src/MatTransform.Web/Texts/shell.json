@@ -1,4 +1,5 @@
 {
+  "Text.And": { "de": "{0} und {1}", "en": "{0} and {1}" },
   "Dialog.Ok": { "de": "OK", "en": "OK" },
   "Dialog.Cancel": { "de": "Abbrechen", "en": "Cancel" },
   "Dialog.Close": { "de": "Schließen", "en": "Close" },

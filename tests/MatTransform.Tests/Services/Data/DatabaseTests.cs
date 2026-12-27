@@ -1,3 +1,7 @@
+using MatTransform.Engine.Rules;
+using MatTransform.Core.Documents;
+using MatTransform.Core.Profiles;
+using MatTransform.Engine.Mapping;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Common;
@@ -129,6 +133,52 @@ public sealed class DatabaseStarterTests(TestDatabases databases)
             Assert.DoesNotContain("Tannhof", names.Select(one => one.Name));
             Assert.Equal(names.Count, names.Select(one => one.NameKey).Distinct().Count());
             Assert.All(names, one => Assert.Equal(NameKey.Of(one.Name), one.NameKey));
+        }
+        finally
+        {
+            await TestDatabases.DropAsync(connection);
+        }
+    }
+
+    /// <summary>Until then every list waited for a person, whatever stood in the profile, and nobody could see it there.</summary>
+    [DbFact]
+    public async Task A_profile_from_before_goes_on_asking_when_the_program_is_renewed()
+    {
+        var connection = await databases.CreateAsync(migrated: false);
+        try
+        {
+            await using var db = TestDatabases.Open(connection);
+            var migrations = db.Database.GetMigrations().ToList();
+            await db.GetService<IMigrator>().MigrateAsync(migrations[migrations.FindIndex(name => name.EndsWith("_KnownDeliveries", StringComparison.Ordinal)) - 1]);
+            var content = new ProfileContent(new Profile { Fields = [new FieldMapping("a", "\"alwaysAsk\":false") { Steps = [new PutInFront("\"alwaysAsk\":false")] }] }, "shop", ["o"]);
+            var text = EngineJson.Write(content);
+            var input = EngineJson.Write(new RunInput(content.Profile, [], new Dictionary<string, RuleContent>(), new Dictionary<string, string>(), [], []));
+            var empty = EngineJson.Write(ResultSample.None);
+            var held = EngineJson.Write(HeldRows.None);
+            await db.Database.ExecuteSqlAsync($"""
+                insert into "Target" ("Id", "Key", "Name", "NameKey", "TechnicalName", "Fields", "Words", "Format", "CreateDate", "UpdateDate", "CreateUserId", "UpdateUserId")
+                  overriding system value values (1, 'shop', 'Webshop', 'webshop', 'articles', {EngineJson.Write(FieldList.Empty)}::json, {EngineJson.Write(WordList.New)}::json, 1, now(), now(), 0, 0);
+                insert into "SupplierProfile" ("Id", "Key", "Name", "NameKey", "TargetId", "KnownColumns", "CreateDate", "UpdateDate", "CreateUserId", "UpdateUserId")
+                  overriding system value values (1, 'p', 'Falkner', 'falkner', 1, '["a"]', now(), now(), 0, 0);
+                insert into "ProfileVersion" ("Id", "ProfileId", "Number", "Content", "Format", "Title", "DraftId", "AuthorName", "CreateDate")
+                  overriding system value values (1, 1, 1, {text}::json, 1, {EngineJson.Write(VersionTitle.First)}::json, 1, 'Ada', now());
+                update "SupplierProfile" set "CurrentVersionId" = 1;
+                insert into "ProfileDraft" ("ProfileId", "BaseVersionId", "Name", "NameKey", "Content", "Format", "Revision", "CreateDate", "UpdateDate", "CreateUserId", "UpdateUserId")
+                  values (1, 1, 'Falkner', 'falkner', {text}::json, 1, 1, now(), now(), 0, 0);
+                insert into "Delivery" ("Id", "FileName", "Size", "Sha256", "State", "CreateDate", "PersonName", "ProfileId") overriding system value values (1, 'Falkner.csv', 1, '', {DeliveryState.Done}, now(), 'Ada', 1);
+                insert into "DeliveryRun" ("Id", "DeliveryId", "VersionId", "VersionNumber", "AppVersion", "StartedAt", "EndedAt", "Read", "Good", "HeldBack", "Dropped", "Findings", "Rules", "Reasons", "Sample", "Held", "Input", "Seen")
+                  overriding system value values (1, 1, 1, 1, '0', now(), now(), 1, 1, 0, 0, '[]', '[]', '[]', {empty}::json, {held}::json, {input}::json, 'x');
+                update "Delivery" set "RunId" = 1, "WrittenRunId" = 1;
+                """);
+
+            await StartAsync(connection);
+            var version = await db.Versions.SingleAsync();
+            var draft = await db.Drafts.SingleAsync();
+            Assert.Equal(EngineJson.Write(content with { AlwaysAsk = true }), EngineJson.Write(version.Content)); // and nothing else has changed
+            Assert.Empty(VersionDiff.Between(version.Content, draft.Content));
+            var (delivery, run) = (await db.Deliveries.SingleAsync(), await db.Runs.SingleAsync());
+            Assert.Equal((0, null, 0, "", null), (delivery.Answers.Count, delivery.ReadColumns, run.Levels.Count, run.Basis, run.Supplier));
+            Assert.Null((await db.Profiles.SingleAsync()).Description);
         }
         finally
         {

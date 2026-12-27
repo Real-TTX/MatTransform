@@ -21,6 +21,8 @@ public sealed class RunPass
     private readonly List<ResultRow> _first = [];
     private readonly List<HeldRow> _held = [];
     private readonly List<HeldRow> _left = [];
+    private readonly FieldLevels _levels;
+    private readonly SameArticles _same;
 
     /// <summary>The row that is being calculated, as it stands in the file: a rule may have changed the one in the result.</summary>
     private SourceRow? _original;
@@ -30,11 +32,13 @@ public sealed class RunPass
     private int _round;
 
     /// <param name="progress">Hears the number of rows that are done for this file.</param>
-    public RunPass(SourceTable table, RunInput input, Action<int> progress)
+    /// <param name="last">The first articles of the last list of this supplier, to look for them in this one.</param>
+    public RunPass(SourceTable table, RunInput input, Action<int> progress, ResultSample? last = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         (_table, _input, _progress) = (table, input, progress);
         (_run, _good, _hits, _rounds) = (input.On(table), new GoodRows(input.Fields), new RuleHits(Report) { OnLeftOut = Leave }, input.Rounds());
+        (_levels, _same) = (new FieldLevels(input.Fields), new SameArticles(input.Fields, last ?? ResultSample.None));
     }
 
     public RunReport Report { get; } = new();
@@ -90,7 +94,11 @@ public sealed class RunPass
         run.Rules = _hits.Result(_input.Profile);
         run.Sample = ResultSample.Of(_input.Fields, _first);
         run.Held = HeldRows.Of(Columns, _held, _left);
+        run.Levels = _levels.Result;
     }
+
+    /// <summary>What is different from the last list of the supplier. Only after <see cref="Fill"/>, and for a pass that was told its first articles.</summary>
+    public IReadOnlyList<CheckReason> Compare(DeliveryRun last, DeliveryRun run, string basis, string supplier) => RunCompare.With(last, run, _same, basis, supplier);
 
     private void Leave(ResultRow row, RulePlace by, bool isFirst)
     {
@@ -113,9 +121,11 @@ public sealed class RunPass
                 _values.Add(problem, _original!);
             }
 
+            _same.Add(row);
             if (!row.HeldBack)
             {
                 _good.Add(row);
+                _levels.Add(row);
                 if (_first.Count < ResultSample.Most)
                 {
                     _first.Add(row);

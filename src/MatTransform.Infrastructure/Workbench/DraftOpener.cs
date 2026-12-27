@@ -64,6 +64,17 @@ public sealed class DraftOpener(AppDbContext db, DraftStore drafts)
         return new OpenedDraft(draft.Id);
     }
 
+    /// <summary>Opens the profile with the list that somebody has worked on last, or else with the newest one. Changes that are not saved yet stay.</summary>
+    /// <exception cref="RuleException">There is no list to open it with.</exception>
+    public async Task<OpenedDraft> OpenProfileAsync(Person actor, long profile, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        actor.Demand(Right.EditProfiles);
+        var list = await db.Deliveries.Where(x => x.ProfileId == profile && DeliveryStates.Calculable.Contains(x.State))
+            .OrderByDescending(x => db.Drafts.Any(draft => draft.ProfileId == profile && draft.AccountId == actor.Id && draft.DeliveryId == x.Id)).ThenByDescending(x => x.Id).Select(x => (long?)x.Id).FirstOrDefaultAsync(cancel);
+        return await OpenAsync(actor, list ?? throw new RuleException("Rule.ProfileFile"), keep: true, cancel);
+    }
+
     /// <summary>Goes back to what is saved, also when somebody else has saved it.</summary>
     /// <returns>The number of the version that holds.</returns>
     public async Task<int> DiscardAsync(Person actor, long id, int revision, CancellationToken cancel = default)

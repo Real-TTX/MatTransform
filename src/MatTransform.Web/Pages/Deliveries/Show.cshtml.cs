@@ -1,5 +1,6 @@
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Workbench;
@@ -10,7 +11,7 @@ namespace MatTransform.Web.Pages.Deliveries;
 
 /// <summary>One delivery. What it shows depends on where the delivery stands.</summary>
 [SignedIn]
-public sealed class ShowModel(DeliveryService deliveries, ResultService results, OrderService orders, OtherProfile others, DraftOpener opener) : PersonPage
+public sealed class ShowModel(DeliveryService deliveries, ResultService results, OrderService orders, QuestionService questions, OtherProfile others, DraftOpener opener) : PersonPage
 {
     public const int FirstHints = 8;
     private const int FirstColumns = 15;
@@ -39,6 +40,12 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
 
     /// <summary>There are so many that they scroll in a frame of their own.</summary>
     public bool ShowsAll { get; private set; }
+
+    /// <summary>What is asked about its columns.</summary>
+    public IReadOnlyList<ColumnQuestion> Questions { get; private set; } = [];
+
+    /// <summary>The list differs from the last one, and still somebody wants it out.</summary>
+    public bool IsOdd => Result.Run?.Reasons.Any(reason => reason.IsOdd) == true;
 
     public string Here => $"/deliveries/{Delivery.Id}";
 
@@ -77,6 +84,12 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
 
     /// <param name="run">The result that the page has shown.</param>
     public Task<IActionResult> OnPostPutOutAsync(long id, long run) => DoAsync(id, () => orders.PutOutAsync(Person, id, run, Outputs, Ct));
+
+    /// <param name="run">The result that the page has shown.</param>
+    public Task<IActionResult> OnPostCalculateAsync(long id, long run) => DoAsync(id, () => orders.CalculateAgainAsync(Person, id, run, Ct));
+
+    /// <summary>The files that have gone out are right after all.</summary>
+    public Task<IActionResult> OnPostKeepAsync(long id) => DoAsync(id, () => others.KeepWrittenAsync(Person, id, Ct));
 
     /// <summary>Opens its profile in the workbench, with this list.</summary>
     public async Task<IActionResult> OnPostOpenAsync(long id)
@@ -131,7 +144,6 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
         _ => null,
     };
 
-
     /// <summary>All files at first. After that those that are there.</summary>
     public bool IsWanted(string output) => !ModelState.IsValid ? Outputs.Contains(output) : Result.Written is null || Result.Files.Any(file => file.OutputKey == output);
 
@@ -150,6 +162,7 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
     {
         Delivery = await deliveries.GetAsync(Person, id, Ct);
         Result = await results.GetAsync(Person, id, Ct);
+        Questions = Delivery.State == DeliveryState.Question ? await questions.OpenAsync(id, Ct) : [];
         var found = Delivery.Found?.Columns ?? [];
         ShowsAll = all && (found.Count > FirstColumns || Result.Run is not null);
         Columns = all ? found : [.. found.Take(FirstColumns)];

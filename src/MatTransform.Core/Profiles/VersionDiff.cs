@@ -1,3 +1,5 @@
+using System.Globalization;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Engine.Mapping;
 
@@ -12,6 +14,9 @@ public enum VersionPart
     RowRules,
     ResultRules,
     Outputs,
+
+    /// <summary>Whether the next list goes out by itself.</summary>
+    NextTime,
 }
 
 /// <param name="Field">The id of the field, for <see cref="VersionPart.Field"/>.</param>
@@ -21,10 +26,25 @@ public sealed record VersionChange(VersionPart Part, string? Field = null);
 /// <param name="Changes">How many parts are new.</param>
 /// <param name="Only">The part, when it is the only one.</param>
 /// <param name="Field">The name that the field had then.</param>
-public sealed record VersionTitle(int Changes, VersionPart? Only = null, string? Field = null)
+/// <param name="Origin">Where the version comes from, when nobody has made it in the workbench.</param>
+/// <param name="Names">What stands in the sentence of <paramref name="Origin"/>.</param>
+public sealed record VersionTitle(int Changes, VersionPart? Only = null, string? Field = null, VersionOrigin? Origin = null, IReadOnlyList<string>? Names = null)
 {
     /// <summary>The first version of a profile.</summary>
     public static VersionTitle First { get; } = new(0);
+
+    /// <summary>The first version of a profile that was made from another one.</summary>
+    public static VersionTitle CopyOf(string supplier) => new(0, Origin: VersionOrigin.Copied, Names: [supplier]);
+
+    /// <param name="number">The version that holds again.</param>
+    public static VersionTitle Back(int number) => new(0, Origin: VersionOrigin.Restored, Names: [number.ToString(CultureInfo.InvariantCulture)]);
+
+    /// <summary>Columns are called something else from now on.</summary>
+    public static VersionTitle Answered(IReadOnlyList<ColumnAnswer> learned)
+    {
+        ArgumentNullException.ThrowIfNull(learned);
+        return learned is [var only] ? new(1, Origin: VersionOrigin.Answered, Names: [only.NewColumn!, only.Column]) : new(learned.Count, Origin: VersionOrigin.Answered, Names: [learned.Count.ToString(CultureInfo.InvariantCulture)]);
+    }
 
     public static VersionTitle Of(IReadOnlyList<VersionChange> changes, FieldList fields)
     {
@@ -40,9 +60,18 @@ public sealed record VersionTitle(int Changes, VersionPart? Only = null, string?
     }
 
     public string Text(string language) =>
-        this == First ? TextCatalog.Get(language, "Version.First")
+        Origin is { } origin ? TextCatalog.Get(language, $"VersionOrigin.{origin}{(origin == VersionOrigin.Answered && Names!.Count == 1 ? ".Many" : "")}", [.. Names!])
+        : Changes == 0 ? TextCatalog.Get(language, "Version.First")
         : Only is null || (Only == VersionPart.Field && string.IsNullOrEmpty(Field)) ? TextCatalog.Get(language, Changes == 1 ? "Version.Changes.One" : "Version.Changes", Changes)
         : TextCatalog.Get(language, "VersionPart." + Only, Field);
+}
+
+/// <summary>Where a version comes from that nobody has made in the workbench. The names are stored.</summary>
+public enum VersionOrigin
+{
+    Copied,
+    Restored,
+    Answered,
 }
 
 /// <summary>Compares two versions of a profile.</summary>
@@ -66,6 +95,7 @@ public static class VersionDiff
         Compare(VersionPart.ResultRules, old.ResultRules, now.ResultRules);
 
         Compare(VersionPart.Outputs, new { before.Target, Outputs = before.Outputs.Order(StringComparer.Ordinal) }, new { after.Target, Outputs = after.Outputs.Order(StringComparer.Ordinal) });
+        Compare(VersionPart.NextTime, new { before.AlwaysAsk }, new { after.AlwaysAsk });
         return changes;
 
         void Compare<T>(VersionPart part, T one, T other, string? field = null)

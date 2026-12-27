@@ -27,6 +27,9 @@ public sealed class PageTexts
         return parts.Length == 0 ? Count(read, "Deliveries.Rows") : $"{Count(read, "Deliveries.Rows")}: {parts}";
     }
 
+    /// <summary>Names in a sentence, like "Webshop und Kasse".</summary>
+    public string And(IReadOnlyList<string> names) => names is null or { Count: < 2 } ? string.Join("", names ?? []) : Get("Text.And", string.Join(", ", names.SkipLast(1)), names[^1]);
+
     /// <summary>How large a list is, like "8.211 Zeilen, 24 Spalten".</summary>
     public string Size(int? rows, int? columns) => $"{CountOf(rows ?? 0, "Deliveries.Rows")}, {CountOf(columns ?? 0, "Deliveries.Columns")}";
 

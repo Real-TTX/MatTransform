@@ -65,7 +65,7 @@ public sealed class NewVersionTests(SampleApp app) : IClassFixture<SampleApp>
     }
 
     [DbFact]
-    public async Task The_wrong_profile_can_be_taken_away_again_until_something_has_gone_out()
+    public async Task The_wrong_profile_can_be_taken_away_again_and_what_has_gone_out_stays()
     {
         var (person, target) = await BeginAsync();
         var (right, wrong) = (await app.PutOutAsync(person, target, "Falkner " + person.Id), await app.PutOutAsync(person, target, "Pellin " + person.Id));
@@ -84,10 +84,13 @@ public sealed class NewVersionTests(SampleApp app) : IClassFixture<SampleApp>
         await app.WorkAsync("files");
         var run = (await app.ResultAsync(person, delivery)).Run!;
         await app.OrdersAsync(orders => orders.PutOutAsync(person, delivery, run.Id, Keys(run)));
-        await Assert.ThrowsAsync<ConflictException>(() => ReleaseAsync(person, delivery));
+        await Assert.ThrowsAsync<ConflictException>(() => ReleaseAsync(person, delivery)); // not while it is being written
         await app.WorkAsync("files");
-        await Assert.ThrowsAsync<ConflictException>(() => ReleaseAsync(person, delivery));
-        Assert.False((await app.DeliveriesAsync(service => service.GetAsync(person, delivery))).CanRelease);
+        var written = await app.DeliveryAsync(delivery);
+        await ReleaseAsync(person, delivery);
+        free = await app.DeliveryAsync(delivery);
+        Assert.Equal((DeliveryState.Choosing, null, written.WrittenRunId, written.WrittenRunId), (free.State, free.ProfileId, free.RunId, free.WrittenRunId));
+        Assert.NotEmpty((await app.ResultAsync(person, delivery)).Files);
         await Assert.ThrowsAsync<ForbiddenException>(async () => await ReleaseAsync(await app.AddPersonAsync("Looks" + person.Id), delivery));
     }
 

@@ -43,6 +43,15 @@ public class DeliveryRun
     /// <summary>See <see cref="RunInput.Seen"/>.</summary>
     public string Seen { get; set; } = "";
 
+    /// <summary>What the profile did by itself when the files had gone out: without the answers that counted for this list only. A later list that is calculated with the same needs nobody who has seen it.</summary>
+    public string Basis { get; set; } = "";
+
+    /// <summary>How full each field is, and where its prices lie.</summary>
+    public IReadOnlyList<FieldLevel> Levels { get; set; } = [];
+
+    /// <summary>The name of the supplier then. It stays when the profile is deleted.</summary>
+    public string? Supplier { get; set; }
+
     /// <summary>Whether anything can go out.</summary>
     public bool IsBlocked => Reasons.Any(reason => reason.Blocks);
 }

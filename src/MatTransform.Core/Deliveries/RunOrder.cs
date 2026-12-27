@@ -19,9 +19,17 @@ public enum RunMode
 /// <param name="Language">In what language the file with the rows that stay out explains itself.</param>
 /// <param name="Version">The version of the profile that the person knows of. When it is another one by now the page says so.</param>
 /// <param name="Run">The result that the person has looked at.</param>
-public sealed record RunOrder(RunMode Mode, IReadOnlyList<string> Outputs, string Language, string? Seen = null, long? Account = null, int? Version = null, long? Run = null)
+/// <param name="ByItself">The files may go out without a person when nothing speaks against it, see <see cref="RunJudge.MayGo"/>. Whatever somebody has calculated by hand waits.</param>
+public sealed record RunOrder(RunMode Mode, IReadOnlyList<string> Outputs, string Language, string? Seen = null, long? Account = null, int? Version = null, long? Run = null, bool ByItself = false)
 {
+    /// <summary>Why a person has asked for it; nothing when the reasons say it anyway.</summary>
+    public CheckCode? Because { get; init; }
+
     public static RunOrder Judge(string language, int? version = null) => new(RunMode.Judge, [], language, Version: version);
+
+    /// <summary>The first calculation of a list that was recognised, or the one after an answer.</summary>
+    /// <param name="account">Who has answered; nobody when MatTransform has recognised it.</param>
+    public static RunOrder Go(string language, long? account = null) => new(RunMode.Judge, [], language, Account: account, ByItself: true);
 
     public static RunOrder Write(Person actor, IReadOnlyList<string> outputs, string seen, int version, long? run = null)
     {
