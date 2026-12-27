@@ -153,12 +153,12 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, FileS
     {
         if (files.Count == 0)
         {
-            log.AddCalculated(LogAction.Calculated, null, delivery, profile, delivery.FileName, Of(run.Good), Of(run.HeldBack));
+            log.AddCalculated(LogAction.Calculated, null, delivery, profile, delivery.FileName, Of(run.Good), Of(run.HeldBack), Of(run.Dropped));
             return;
         }
 
         var actor = await db.Accounts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == order.Account, cancel);
-        log.AddCalculated(LogAction.FilesWritten, actor, delivery, profile, delivery.FileName, Of(run.Good), Of(run.HeldBack), Of(files.Count));
+        log.AddCalculated(LogAction.FilesWritten, actor, delivery, profile, delivery.FileName, Of(run.Good), Of(run.HeldBack), Of(files.Count), Of(run.Dropped));
 
         static string Of(int number) => number.ToString(CultureInfo.InvariantCulture);
     }

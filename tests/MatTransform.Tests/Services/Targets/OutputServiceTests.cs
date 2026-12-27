@@ -1,7 +1,9 @@
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Rights;
+using MatTransform.Core.Rules;
 using MatTransform.Core.Seed;
 using MatTransform.Core.Targets;
+using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Targets;
 using MatTransform.Tests.Support;
 using Microsoft.EntityFrameworkCore;
@@ -116,7 +118,9 @@ public sealed class OutputServiceTests(SampleApp app) : IClassFixture<SampleApp>
         var view = await ViewAsync();
         Assert.Equal((27, SampleTarget.Target("de").Name), (view.Parts.Fields.Rows.Count, view.Name));
         Assert.Empty(new[] { "webshop1", "cashdesk", "archive1" }.Except(view.Outputs.Select(output => output.Key)));
-        Assert.Equal("tidytext", await app.WithDbAsync(db => db.Rules.Select(x => x.Key).SingleAsync()));
+        var rules = await app.WithDbAsync(db => db.Rules.OrderBy(x => x.Key).ToListAsync());
+        Assert.Equal(["repeated", "tidytext"], rules.Select(rule => rule.Key));
+        Assert.Equal((RuleStage.Result, (long?)app.Target, new DropRepeated("sku", Occurrence.Last)), (rules[0].Stage, rules[0].TargetId, rules[0].Content.Row));
     }
 
     private Task<TargetView> ViewAsync() => app.WithAsync(sp => sp.GetRequiredService<TargetService>().GetAsync(app.Editor, app.Target));

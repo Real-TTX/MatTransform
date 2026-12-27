@@ -1,6 +1,7 @@
 using MatTransform.Core.Bench;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
@@ -21,6 +22,39 @@ public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields
 {
     /// <summary>The prices that an article normally has, in the order of the target. Those of the tiers are not among them: most articles have none.</summary>
     public IReadOnlyList<string> Prices { get; init; } = [];
+
+    /// <summary>What the fields are called that a rule for the result needs and that are no longer there, by their id. Nothing can go out without them.</summary>
+    public IReadOnlyDictionary<string, string> GoneRuleFields { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The fields a rule can speak of, for its sentence.</summary>
+    public IReadOnlyDictionary<string, RuleField> RuleFields() => RuleTerms.Of(Fields, [.. GoneRuleFields.Select(gone => new GoneField(gone.Key, gone.Value))]);
+
+    /// <summary>The rule as it stands in the profile; nothing when it has none there.</summary>
+    public RowRule? RuleAt(RulePlace place)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        return (place.Stage == Stage.Rows ? Profile.RowRules : Profile.ResultRules).ElementAtOrDefault(place.Rule);
+    }
+
+    /// <summary>What the rule does: a saved one stands for another. Nothing when that is gone.</summary>
+    public RowRule? Meant(RowRule rule) => rule is SavedRowRule saved ? Rules.GetValueOrDefault(saved.Name)?.Row : rule;
+
+    /// <summary>The rules for rows that run, a saved one with what it stands for.</summary>
+    public IEnumerable<(RulePlace Place, RowRule Rule)> ActiveRules() =>
+        from stage in new[] { RuleStage.Rows, RuleStage.Result }
+        from one in RuleEdit.Of(Profile, stage).Index()
+        where !one.Item.Off && Meant(one.Item) is { Off: false }
+        select (new RulePlace(stage.ForEngine(), one.Index), Meant(one.Item)!);
+
+    /// <summary>A rule can do nothing where it stands, or a step for all fields speaks of another column, which it does not know. Somebody thinks it does something, so nothing goes out.</summary>
+    public bool IsIdle() => ActiveRules().Any(one => one.Rule.IsIdle(one.Place.Stage == Stage.Rows ? RuleStage.Rows : RuleStage.Result))
+        || Profile.SharedSteps.Any(shared => Steps(shared.Step, []).Any(step => step is AppendColumn or WhenEmptyColumn));
+
+    /// <summary>How often the rows have to go by until the first article is known: which of several rows is the last one is only seen at the end.</summary>
+    public int Rounds() => 1 + ActiveRules().Count(one => one.Rule is DropRepeated { Keep: Occurrence.Last });
+
+    /// <summary>Names how empty cells are filled. A filled row belongs to these rules only; nothing when no cell is filled.</summary>
+    public string? FillHash() => ActiveRules().Any(one => one.Rule is FillFromAbove) ? EngineJson.HashOf(ActiveRules().Where(one => one.Place.Stage == Stage.Rows).Select(one => one.Rule)) : null;
 
     /// <summary>The same for everything that gives the same values. Neither the name of a field counts nor the order in which the fields were mapped.</summary>
     public string InputHash() => EngineJson.HashOf(new { Profile = Profile with { Fields = [.. Profile.Fields.OrderBy(field => field.FieldId, StringComparer.Ordinal)] }, Rules, Fields = Fields.Select(field => new { field.Id, field.Type, field.Required, field.Minimum, field.Maximum }) });
@@ -80,6 +114,14 @@ public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields
         var mappings = Profile.Fields.Where(mapping => mapping.Column is not null && ids.Contains(mapping.FieldId)).Select(mapping => mapping with { Steps = [] });
         return new Transformation(table, fields, Profile with { Fields = [.. mappings], RowRules = [], ResultRules = [], SharedForAllFields = true }, Library());
     }
+
+    /// <summary>The steps that run for a field, a saved rule with what stands behind its name. Those for all fields are not among them.</summary>
+    public IEnumerable<Step> StepsOf(string field) => (Profile.Fields.LastOrDefault(mapping => mapping.FieldId == field)?.Steps ?? []).SelectMany(step => Steps(step, []));
+
+    /// <summary>The step, or what stands behind its name.</summary>
+    private IEnumerable<Step> Steps(Step step, IReadOnlyList<string> callers) => step.Off ? []
+        : step is SavedSteps saved && !callers.Contains(saved.Name) ? (Rules.GetValueOrDefault(saved.Name)?.Steps ?? []).SelectMany(inner => Steps(inner, [.. callers, saved.Name]))
+        : [step];
 
     private static bool Carries(Output output, string field) => output.AllOtherFields || output.Fields.Contains(field);
 

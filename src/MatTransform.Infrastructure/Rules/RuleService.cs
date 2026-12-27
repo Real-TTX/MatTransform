@@ -11,50 +11,72 @@ using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
 using MatTransform.Infrastructure.Profiles;
+using MatTransform.Infrastructure.Targets;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Rules;
 
-public sealed record RuleLine(long Id, string Name, RuleStage Stage, int Steps);
+/// <param name="Steps">How many there are; none for a rule for whole rows.</param>
+/// <param name="Target">The name of the target it belongs to.</param>
+/// <param name="Row">What it does with whole rows, as it is stored.</param>
+public sealed record RuleLine(long Id, string Name, RuleStage Stage, int Steps, string? Target, string? Row)
+{
+    /// <summary>The kind of a rule for whole rows.</summary>
+    public RowRule? Rule => Row is null ? null : EngineJson.Read<RowRule>(Row);
+}
 
 /// <summary>A rule for its form.</summary>
-public sealed record RuleView(long Id, string Name, RuleStage Stage, string? Description, RuleContent Content, string? TestValues, uint Version);
+/// <param name="Uses">The suppliers and rules that use it. What it works on cannot change then.</param>
+public sealed record RuleView(long Id, string Name, RuleStage Stage, string? Description, RuleContent Content, string? TestValues, uint Version, long? TargetId, IReadOnlyList<string> Uses);
 
-/// <summary>Steps that are built once and used in many profiles.</summary>
+/// <summary>Steps, or a rule for whole rows, that are built once and used in many profiles.</summary>
 public sealed class RuleService(AppDbContext db, LogWriter log)
 {
     public async Task<IReadOnlyList<RuleLine>> ListAsync(Person actor, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        return await db.Database.SqlQuery<RuleLine>($"""select "Id", "Name", "Stage", coalesce(json_array_length("Content"->'steps'), 0) as "Steps" from "SavedRule" order by "Name", "Id" """).ToListAsync(cancel);
+        return await db.Database.SqlQuery<RuleLine>($"""
+            select rule."Id", rule."Name", rule."Stage", coalesce(json_array_length(rule."Content"->'steps'), 0) as "Steps", target."Name" as "Target", rule."Content"->>'row' as "Row"
+            from "SavedRule" rule left join "Target" target on target."Id" = rule."TargetId" order by rule."Name", rule."Id"
+            """).ToListAsync(cancel);
     }
 
     public async Task<RuleView> GetAsync(Person actor, long id, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var rule = await db.Rules.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException();
-        return new RuleView(rule.Id, rule.Name, rule.Stage, rule.Description, rule.Content, rule.TestValues, rule.Version);
+        return new RuleView(rule.Id, rule.Name, rule.Stage, rule.Description, rule.Content, rule.TestValues, rule.Version, rule.TargetId, await UsedByAsync(rule, cancel));
     }
 
     /// <param name="id">Nothing for a new rule.</param>
+    /// <returns>How many profiles calculate with it from now on.</returns>
     /// <exception cref="ConflictException">Somebody else has changed the rule in the meantime.</exception>
-    public async Task SaveAsync(Person actor, long? id, RuleInput input, CancellationToken cancel = default)
+    /// <exception cref="RuleException">Something is missing, or a profile uses the rule and it is to work on something else.</exception>
+    public async Task<int> SaveAsync(Person actor, long? id, RuleInput input, CancellationToken cancel = default)
     {
         Check(actor);
         ArgumentNullException.ThrowIfNull(input);
         var name = Typed.Name(input.Name, "Rule.RuleName");
         var description = Typed.Line(input.Description, Limits.Description, nameof(input.Description));
         var tests = Typed.Exactly(input.TestValues, nameof(input.TestValues), Limits.TestValues);
-        var steps = RuleCheck.Demand(input.Content, input.Stage, actor.Language);
+        var content = RuleCheck.Demand(input.Content, input.Stage, actor.Language);
 
         await using var work = await db.Database.BeginTransactionAsync(cancel);
+        var target = await TargetAsync(actor, input, content, cancel);
         var rule = id is { } known ? await HoldAsync(actor, known, cancel) : db.Rules.Add(new SavedRule()).Entity;
+        var profiles = 0;
         if (id is not null)
         {
             db.Entry(rule).Property(x => x.Version).OriginalValue = input.Version;
+            var uses = await UsedByAsync(rule, cancel);
+            profiles = Uses.ProfilesOf(rule, await ProfileLines.AllAsync(db, cancel)).Count;
+            if (uses.Count > 0 && (rule.Stage != input.Stage || rule.TargetId != target))
+            {
+                throw new RuleException("Rule.RuleInUse", nameof(input.Stage), string.Join(", ", uses));
+            }
         }
 
-        (rule.Name, rule.NameKey, rule.Description, rule.Stage, rule.Content, rule.TestValues) = (name, NameKey.Of(name), description, input.Stage, new RuleContent(steps), tests.Length == 0 ? null : tests);
+        (rule.Name, rule.NameKey, rule.Description, rule.Stage, rule.TargetId, rule.Content, rule.TestValues) = (name, NameKey.Of(name), description, input.Stage, target, content, tests.Length == 0 ? null : tests);
         if (db.ChangeTracker.HasChanges())
         {
             log.Add(id is null ? LogAction.RuleAdded : LogAction.RuleChanged, Severity.Info, actor, name);
@@ -62,6 +84,19 @@ public sealed class RuleService(AppDbContext db, LogWriter log)
 
         await db.SaveNameAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
+        return profiles;
+    }
+
+    /// <summary>The target that a rule for the result belongs to. It is held, so that no field goes that the rule needs.</summary>
+    private async Task<long?> TargetAsync(Person actor, RuleInput input, RuleContent content, CancellationToken cancel)
+    {
+        if (input.Stage != RuleStage.Result)
+        {
+            return null;
+        }
+
+        var target = await TargetLock.HoldAsync(db, actor, input.TargetId ?? throw new RuleException("Rule.TargetMissing", nameof(input.TargetId)), cancel);
+        return content.Row!.Names().All(field => target.Fields.Find(field) is not null) ? target.Id : throw new RuleException("Rule.FieldMissing", "Of");
     }
 
     /// <returns>The name, for the note afterwards.</returns>
@@ -89,7 +124,7 @@ public sealed class RuleService(AppDbContext db, LogWriter log)
     {
         Check(actor);
         ArgumentNullException.ThrowIfNull(content);
-        var steps = content.Steps is { Count: 0 } none ? none : RuleCheck.Demand(content, stage, actor.Language);
+        var steps = content.Steps is { Count: 0 } none ? none : RuleCheck.Demand(content, stage, actor.Language).Steps!;
         return RuleProbe.Run(steps, stage, RuleProbe.Lines(Typed.Exactly(testValues, nameof(RuleInput.TestValues), Limits.TestValues)));
     }
 

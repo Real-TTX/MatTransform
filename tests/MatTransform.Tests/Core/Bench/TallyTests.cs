@@ -97,7 +97,7 @@ public sealed class TallyTests
     {
         var first = new List<int>();
         using var table = Open(rows);
-        var tally = Tallying.Run(table, Input(profile), table.Rows(), row => first.Add(row.Number));
+        var tally = Tallying.Run(table, Input(profile), table.Rows(), (row, _) => first.Add(row.Number));
         kept = first;
         return tally;
     }

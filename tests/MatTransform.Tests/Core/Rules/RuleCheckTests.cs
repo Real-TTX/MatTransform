@@ -17,7 +17,7 @@ public sealed class RuleCheckTests
         Refused("Rule.NoSteps", new RuleContent([]));
         Refused("Rule.NoSteps", new RuleContent([new TidySpaces()], new FillFromAbove("Gruppe")));
         Refused("Rule.TooManySteps", new RuleContent([.. Enumerable.Repeat(new TidySpaces(), 301)]));
-        Assert.Single(RuleCheck.Demand(new RuleContent([new TidySpaces { Off = true }]), RuleStage.Shared, "de"));
+        Assert.Single(RuleCheck.Demand(new RuleContent([new TidySpaces { Off = true }]), RuleStage.Shared, "de").Steps!);
     }
 
     [Fact]

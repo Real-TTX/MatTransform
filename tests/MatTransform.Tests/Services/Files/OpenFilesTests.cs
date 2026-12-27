@@ -132,13 +132,26 @@ public sealed class OpenFilesTests : IDisposable
         var kept = new KeptRows();
         for (var i = 1; i <= KeptRows.MostRows + 1; i++)
         {
-            kept.Add(new SourceRow(i, [Value.Of("x")]));
+            Add(new SourceRow(i, [Value.Of("x")]));
         }
 
-        kept.Add(new SourceRow(99_999, [Value.Of(new string('x', KeptRows.LongestRow + 1))]));
+        Add(new SourceRow(99_999, [Value.Of(new string('x', KeptRows.LongestRow + 1))]));
         Assert.Equal((null, 2, null), (kept.Find(1)?.Number, kept.Find(2)?.Number, kept.Find(99_999)?.Number));
-        kept.Add(new SourceRow(88_888, new Value[KeptRows.MostCells]));
+        Add(new SourceRow(88_888, new Value[KeptRows.MostCells]));
         Assert.Equal((null, 88_888), (kept.Find(KeptRows.MostRows)?.Number, kept.Find(88_888)?.Number));
+
+        void Add(SourceRow row) => kept.Add(row, row, null);
+    }
+
+    [Fact]
+    public void A_filled_row_belongs_to_the_rules_that_have_filled_it()
+    {
+        var kept = new KeptRows();
+        var (row, filled) = (new SourceRow(1, [Value.Empty]), new SourceRow(1, [Value.Of("Zangen")]));
+        kept.Add(row, row, null);
+        Assert.Equal((Value.Empty, Value.Empty, null), (kept.Find(1)!.Cells[0], kept.Find(1, null)!.Cells[0], kept.Find(1, "a")));
+        kept.Add(row, filled, "a");
+        Assert.Equal((Value.Empty, Value.Empty, "Zangen", null), (kept.Find(1)!.Cells[0], kept.Find(1, null)!.Cells[0], kept.Find(1, "a")!.Cells[0].AsText(), kept.Find(1, "b")));
     }
 
     private async Task<KnownFile> AddAsync(long id, int rows = 3, bool json = false)

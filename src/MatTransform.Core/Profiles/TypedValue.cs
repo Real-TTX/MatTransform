@@ -27,7 +27,7 @@ public static class TypedValue
     /// <summary>The step as the person reads it.</summary>
     /// <inheritdoc cref="Store" path="/param"/>
     public static Step Show(Step step, FieldType? type, string language) => Change(step, text =>
-        (type is { } known ? IsNumber(known) : MeansOther(text, language)) && Read(text, NumberStyle.German) is { } number ? EngineText.Number(language, number)! : text);
+        (type is { } known ? IsNumber(known) : MeansOther(text, language)) ? ShowNumber(text, language) : text);
 
     public static bool IsNumber(FieldType type) => type is FieldType.WholeNumber or FieldType.Number or FieldType.Money;
 
@@ -43,13 +43,21 @@ public static class TypedValue
         _ => step,
     };
 
-    private static string Number(string text, string language) =>
+    /// <summary>A number as the engine understands it. What is none stays as it is.</summary>
+    public static string Number(string text, string language) =>
         CleanText.Line(text) is { } line && Read(line, language == Languages.English ? NumberStyle.English : NumberStyle.German) is { } number ? EngineText.Number(Languages.German, number)! : text;
 
     /// <summary>Nothing for a word, and nothing for a text without anything in it.</summary>
     private static decimal? Read(string text, NumberStyle first) => NumberReader.ReadTyped(text, first) is { Problem: null, Value: { IsBlank: false } value } ? value.Number : null;
 
-    private static string Date(string text, string language) =>
+    /// <summary>A number the way the person writes it.</summary>
+    public static string ShowNumber(string text, string language) => Read(text, NumberStyle.German) is { } number ? EngineText.Number(language, number)! : text;
+
+    /// <summary>Written in the way only English people do: 12/31/2027.</summary>
+    public static bool IsDate(string text, string language) => Date(text, language) != text;
+
+    /// <summary>A day as the engine understands it. What is none stays as it is.</summary>
+    public static string Date(string text, string language) =>
         language == Languages.English && DateTime.TryParseExact(text.Trim(), EnglishDates, CultureInfo.GetCultureInfo(language), DateTimeStyles.None, out var date)
             ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             : text;

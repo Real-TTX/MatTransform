@@ -11,19 +11,41 @@ public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadO
     /// <summary>The first articles without an error.</summary>
     public IReadOnlyList<ResultRow> First { get; init; } = [];
 
+    /// <summary>What each rule for rows has done. A rule without a hit is not among them.</summary>
+    public IReadOnlyList<RuleTally> Rules { get; init; } = [];
+
+    /// <summary>Rows that a rule has left out, with the rule: all of the first look, and the first ones of every rule.</summary>
+    public IReadOnlyDictionary<int, RulePlace> Left { get; init; } = new Dictionary<int, RulePlace>();
+
     /// <summary>See <see cref="GoodRows.Signs"/>.</summary>
     public IReadOnlyDictionary<string, string> Signs { get; init; } = new Dictionary<string, string>();
 
     public TimeSpan Took { get; init; }
+
+    /// <summary>How many rows the rules of a stage have left out.</summary>
+    public int DroppedBy(Stage stage) => Rules.Where(rule => rule.Stage == stage).Sum(rule => rule.Dropped);
+
+    public RuleTally? Of(RulePlace rule) => Rules.FirstOrDefault(one => one.Stage == rule.Stage && one.Rule == rule.Rule);
 }
+
+/// <summary>What one rule for rows has done.</summary>
+/// <param name="Rule">Its place in the list of the profile.</param>
+/// <param name="Rows">The rows it has left out, changed or reported.</param>
+/// <param name="Dropped">Those that it has left out.</param>
+/// <param name="FirstRows">The numbers of the first of them.</param>
+public sealed record RuleTally(Stage Stage, int Rule, int Rows, int Dropped, IReadOnlyList<int> FirstRows);
 
 /// <summary>One cause with the values it comes from.</summary>
 /// <param name="Limit">The limit that was broken.</param>
 /// <param name="Values">Different values with their number of rows, the most frequent first. Not more than the first few kinds.</param>
 /// <param name="HasMore">There are other values too.</param>
 /// <param name="FirstRows">The numbers of the first rows.</param>
-public sealed record CountedFinding(Stage Stage, ProblemCode Code, bool Blocks, int Rows, IReadOnlyList<CountedValue> Values, bool HasMore, IReadOnlyList<int> FirstRows, string? Field = null, decimal? Limit = null)
+/// <param name="Rule">The place of the rule that has found it.</param>
+public sealed record CountedFinding(Stage Stage, ProblemCode Code, bool Blocks, int Rows, IReadOnlyList<CountedValue> Values, bool HasMore, IReadOnlyList<int> FirstRows, string? Field = null, decimal? Limit = null, int? Rule = null)
 {
+    /// <summary>Nothing when no rule has found it.</summary>
+    public RulePlace? By() => Rule is { } rule ? new RulePlace(Stage, rule) : null;
+
     /// <summary>The articles go out, but without this price. A field that has to be filled gives an error instead.</summary>
     public bool IsWithoutPrice => Code == ProblemCode.Missing && !Blocks;
 }

@@ -50,23 +50,24 @@ public sealed class WorkbenchReadingTests(SampleApp app) : IClassFixture<SampleA
     {
         var (person, id) = await BeginAsync("advice.csv", "Artikel-Nr.;Bezeichnung;Netto-EK\n" + string.Concat(Enumerable.Range(1, 9).Select(i => $"{(i == 6 ? "" : "T-" + i)};Hammer {i};{(i == 4 ? "auf Anfrage" : i + ",50 €")}\n")));
         var found = Assert.Single((await ExactAsync(person, id, "price_net")).Field!.Findings);
-        var advice = Assert.Single(found.Advice);
-        Assert.Equal((AdvicePlace.Step, new EmptyWhen("auf Anfrage")), (advice.Place, advice.Step));
+        var advice = found.Advice[0];
+        Assert.Equal((AdvicePlace.Step, new EmptyWhen("auf Anfrage"), true), (advice.Place, advice.Step, advice.Solves));
 
         await WithAsync(service => service.ChangeAsync(person, id, 1, (content, fields) => ProfileEdit.AddStep(content, "price_net", advice.Step!, out _)));
         Assert.Empty((await ExactAsync(person, id, "price_net")).Field!.Findings);
         found = Assert.Single((await ExactAsync(person, id, "sku")).Field!.Findings);
-        Assert.Equal((ProblemCode.Missing, new WhenEmpty("")), (found.Finding.Code, Assert.Single(found.Advice).Step));
+        Assert.Equal((ProblemCode.Missing, new WhenEmpty(""), false), (found.Finding.Code, found.Advice[^1].Step, found.Advice[^1].Solves));
         await WithAsync(service => service.ChangeAsync(person, id, 2, (content, fields) => ProfileEdit.AddStep(content, "sku", new WhenEmpty("fehlt") { Off = true }, out _)));
-        Assert.Empty(Assert.Single((await ExactAsync(person, id, "sku")).Field!.Findings).Advice);
+        Assert.NotNull(Assert.Single(Assert.Single((await ExactAsync(person, id, "sku")).Field!.Findings).Advice).Rule);
     }
 
     [DbFact]
-    public async Task Rows_that_are_headings_are_called_so_and_get_no_step()
+    public async Task Rows_that_are_headings_are_called_so_and_can_be_left_out()
     {
         const string list = "Artikel-Nr.;Bezeichnung;Netto-EK;Marke;EAN;Gruppe;Farbe;VPE\nZZ;Lacke;;;;;;\nT-1;Tiefgrund;1,50;Falkner;;Lacke;weiß;1\nT-2;Holzlasur;2,50;Falkner;;Lacke;braun;1\nT-3;Buntlack;3,50;Falkner;;Lacke;rot;";
         var (person, id) = await BeginAsync("between.csv", list + "1\n");
-        Assert.True(Assert.Single((await ExactAsync(person, id, "pack_size")).Field!.Findings) is { IsHeading: true, Advice.Count: 0 });
+        var found = Assert.Single((await ExactAsync(person, id, "pack_size")).Field!.Findings);
+        Assert.Equal((true, new DropWhen(new Condition("VPE", Comparison.IsEmpty))), (found.IsHeading, Assert.Single(found.Advice).Rule));
         (person, id) = await BeginAsync("among.csv", list + "\n");
         Assert.False(Assert.Single((await ExactAsync(person, id, "pack_size")).Field!.Findings).IsHeading); // an article without a value is among them
     }

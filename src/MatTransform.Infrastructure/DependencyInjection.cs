@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<TargetService>();
         services.AddScoped<OutputService>();
         services.AddScoped<RuleService>();
+        services.AddScoped<RuleTrialService>();
         services.AddScoped<SampleMaker>();
         services.AddDeliveries();
         services.AddWorkbench();

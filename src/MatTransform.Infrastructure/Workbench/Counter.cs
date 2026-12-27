@@ -101,7 +101,8 @@ public sealed class Counter(OpenFiles files, RunGate gate, TimeProvider clock, I
             job.Open(file.RowCount);
             using var place = await gate.EnterAsync(GatePlace.Person, file.IsHeavy, stop.Token);
             stop.CancelAfter(TimeSpan.FromSeconds(Limits.ReadingSeconds)); // waiting for a place does not count
-            job.End(await file.ReadAsync(table => Tallying.Run(table, job.Input, Watched(table.Rows(), job), file.Kept.Add), stop.Token));
+            var fill = job.Input.FillHash();
+            job.End(await file.ReadAsync(table => Tallying.Run(table, job.Input, Watched(table.Rows(), job), (row, filled) => file.Kept.Add(row, filled, fill)), stop.Token));
         }
         catch (Exception ex)
         {

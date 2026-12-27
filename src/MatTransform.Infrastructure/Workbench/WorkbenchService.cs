@@ -13,6 +13,7 @@ using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Files;
+using MatTransform.Infrastructure.Log;
 using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MatTransform.Infrastructure.Workbench;
 
 /// <summary>What the workbench can do. Every change is stored at once, and every answer shows the whole place anew.</summary>
-public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFiles files, Counter counter, BenchMemory memory, FixedSettings settings, TimeProvider clock)
+public sealed partial class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFiles files, Counter counter, BenchMemory memory, LogWriter log, FixedSettings settings, TimeProvider clock)
 {
     /// <summary>So long a page waits for the file or for exact numbers. Most lists are counted by then, and nobody sees a number that changes.</summary>
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);

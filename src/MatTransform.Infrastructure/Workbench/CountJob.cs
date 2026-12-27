@@ -27,8 +27,8 @@ internal sealed class CountJob(string key, KnownFile file, RunInput input)
 
     public Task<Tally> Done => _done.Task;
 
-    /// <summary>Rows that were looked at so far.</summary>
-    public int Rows => Volatile.Read(ref _rows);
+    /// <summary>Rows that were looked at so far. Some rules need the whole file to go by before the first row is done, and that is a part of the work.</summary>
+    public int Rows => Volatile.Read(ref _rows) / Input.Rounds();
 
     public Tally? Result => Done.IsCompletedSuccessfully ? Done.Result : null;
 

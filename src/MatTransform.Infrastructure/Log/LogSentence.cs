@@ -12,13 +12,20 @@ internal static class LogSentence
 {
     public static string Of(LogAction action, IReadOnlyList<string> values, string language) => action == LogAction.FileUnreadable
         ? TextCatalog.Get(language, "Log.FileUnreadable", values[0], new DeliveryReason(Enum.Parse<FileTrouble>(values[1]), [.. values.Skip(2)]).Heading(language))
-        : TextCatalog.Get(language, "Log." + action, [.. values.Select((value, place) => Word(action, place, value, language))]);
+        : TextCatalog.Get(language, "Log." + action, [.. values.Select((value, place) => Word(action, place, value, language))]) + LeftOut("Log.LeftOut", action, values, language);
 
     /// <summary>The same on the page of the delivery it is about, where nobody needs the name of the file.</summary>
     public static string InHistory(LogAction action, IReadOnlyList<string> values, string language)
     {
         var single = action is LogAction.FileRead or LogAction.Calculated or LogAction.FilesWritten && values[1] == "1" ? ".One" : "";
-        return TextCatalog.Get(language, $"History.{action}{single}", [.. values.Select((value, place) => Word(action, place, value, language))]);
+        return TextCatalog.Get(language, $"History.{action}{single}", [.. values.Select((value, place) => Word(action, place, value, language))]) + LeftOut("History.LeftOut", action, values, language);
+    }
+
+    /// <summary>The rows that a rule has left out. Lines from before there were rules say nothing about them.</summary>
+    private static string LeftOut(string key, LogAction action, IReadOnlyList<string> values, string language)
+    {
+        var place = action switch { LogAction.Calculated => 3, LogAction.FilesWritten => 4, _ => values.Count };
+        return values.Count > place && values[place] != "0" ? TextCatalog.Get(language, key, Word(action, place, values[place], language)) : "";
     }
 
     /// <summary>A role or a reason is stored by its name in the program.</summary>
@@ -27,7 +34,7 @@ internal static class LogSentence
         (LogAction.Invited or LogAction.RoleChanged, 1) => TextCatalog.Get(language, "Role." + value),
         (LogAction.MailFailed, 1) => TextCatalog.Get(language, "MailTrouble." + value),
         (LogAction.ProfileSaved, 2) => EngineJson.Read<VersionTitle>(value).Text(language),
-        (LogAction.FileRead, 1 or 2) or (LogAction.Calculated or LogAction.FilesWritten, 1 or 2 or 3) => int.Parse(value, CultureInfo.InvariantCulture).ToString("N0", CultureInfo.GetCultureInfo(language)),
+        (LogAction.FileRead, 1 or 2) or (LogAction.Calculated or LogAction.FilesWritten, 1 or 2 or 3 or 4) => int.Parse(value, CultureInfo.InvariantCulture).ToString("N0", CultureInfo.GetCultureInfo(language)),
         _ => value,
     };
 }

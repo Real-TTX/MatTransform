@@ -2,6 +2,7 @@
   "Sample.Target": { "de": "Artikel für den Webshop", "en": "Articles for the web shop" },
   "Sample.Shop": { "de": "Webshop", "en": "Web shop" },
   "Sample.CashDesk": { "de": "Kasse", "en": "Cash desk" },
+  "Sample.Rule.Repeated": { "de": "Doppelte Bestellnummern weglassen", "en": "Leave out repeated order numbers" },
   "Sample.Archive": { "de": "Archiv", "en": "Archive" },
   "Sample.Field.sku": { "de": "Bestellnummer", "en": "Order number" },
   "Sample.Field.name": { "de": "Bezeichnung", "en": "Name" },

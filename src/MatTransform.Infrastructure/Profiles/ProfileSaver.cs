@@ -68,6 +68,11 @@ public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue job
             throw new RuleException("Rule.StillCalculating");
         }
 
+        if ((await inputs.BuildAsync(draft.Content, cancel)).Input.IsIdle())
+        {
+            throw new RuleException("Rule.IdleRule"); // it would look as if it did something, for every list to come
+        }
+
         var (number, isNew) = profile is null ? (0, true) : await ChangedAsync(profile, draft, order, cancel);
         profile ??= await AddProfileAsync(draft, target, cancel);
         if (isNew)

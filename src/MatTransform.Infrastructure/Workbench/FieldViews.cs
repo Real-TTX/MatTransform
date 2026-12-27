@@ -1,7 +1,9 @@
 using MatTransform.Core.Bench;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Running;
 using MatTransform.Engine.Values;
@@ -29,7 +31,7 @@ internal static class FieldViews
 
         var place = source.Input.Fields.Index().First(one => one.Item.Id == mark.Key).Index;
         var column = mark.Column is null ? -1 : source.Look(table => table.IndexOf(mark.Column));
-        var title = TitleOf(source, mark.Key, column);
+        var title = source.Look(table => TitleOf(table, source.Input, column));
         var wrong = results.Values.Where(row => Of(row, mark.Key).Any(problem => problem.Blocks)).Select(row => row.Number).ToHashSet();
         var shown = chosen is null ? results.Values : results.Values.Where(row => IsWritten(row.Source.Cells[column], field, chosen.Id));
         var fresh = shown.OrderBy(row => wrong.Contains(row.Number) ? 0 : Of(row, mark.Key).Any() || withoutPrice.Contains(row.Number) ? 1 : 2).ThenBy(row => row.Number).Take(MostRows).Select(row => row.Number).ToList();
@@ -38,7 +40,7 @@ internal static class FieldViews
         var picked = rows.Find(row => row.Number == view.Place.Row) ?? (chosen is null && view.Place.Row is { } other ? results.GetValueOrDefault(other) : null)
             ?? rows.Find(row => wrong.Contains(row.Number) && IsFilled(row)) ?? rows.Find(IsFilled) ?? rows.FirstOrDefault(); // an empty one explains nothing
 
-        var part = new FieldPart(mark, mapping, ReasonOf(source, mark), [.. findings.Select(finding => Remedies.Of(source, mark.Key, finding))], chips, more, title is { } at ? source.Look(table => table.Columns[at].Name) : null, [.. rows.Select(Example)],
+        var part = new FieldPart(mark, mapping, ReasonOf(source, mark), [.. findings.Select(finding => Solutions.Of(source, mark.Key, finding))], chips, more, title is { } at ? source.Look(table => table.Columns[at].Name) : null, [.. rows.Select(Example)],
             picked is null ? null : PathOf(source, run, picked, mapping, field), BenchViews.Next(view.Marks, mark.Key))
         {
             Picked = picked is null ? null : Example(picked),
@@ -55,16 +57,11 @@ internal static class FieldViews
         row.Problems.Where(problem => problem.Stage == Stage.Field && problem.FieldId == field).Select(problem => problem.Problem).OrderByDescending(problem => problem.Blocks);
 
     /// <summary>The column by which somebody recognises an article: what the second required text comes from, mostly its name. For that field itself the number is better.</summary>
-    private static int? TitleOf(BenchSource source, string field, int column)
+    public static int? TitleOf(SourceTable table, RunInput input, int column = -1)
     {
-        var fields = source.Input.Fields;
-        var named = fields.Skip(1).Where(one => one is { Required: true, Type: FieldType.Text }).Take(1).Concat(fields.Take(1)).Select(one => source.ColumnOf(one.Id)).OfType<string>();
-        return source.Look(table =>
-        {
-            var texts = table.Columns.Index().Where(one => one.Item.SampleValues.Any(value => value.Kind == ValueKind.Text && value.AsText().Any(char.IsLetter))).Select(one => one.Index);
-            var place = named.Select(table.IndexOf).Concat(texts).Where(at => at >= 0 && at != column).Cast<int?>().FirstOrDefault();
-            return place;
-        });
+        var named = input.Fields.Skip(1).Where(one => one is { Required: true, Type: FieldType.Text }).Take(1).Concat(input.Fields.Take(1)).Select(one => ProfileEdit.ColumnOf(input.Profile, one.Id)).OfType<string>();
+        var texts = table.Columns.Index().Where(one => one.Item.SampleValues.Any(value => value.Kind == ValueKind.Text && value.AsText().Any(char.IsLetter))).Select(one => one.Index);
+        return named.Select(table.IndexOf).Concat(texts).Where(at => at >= 0 && at != column).Cast<int?>().FirstOrDefault();
     }
 
     private static Suggestion? ReasonOf(BenchSource source, FieldMark mark)

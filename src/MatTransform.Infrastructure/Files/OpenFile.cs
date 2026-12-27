@@ -1,4 +1,5 @@
 using MatTransform.Core;
+using MatTransform.Core.Bench;
 using MatTransform.Engine.Reading;
 
 namespace MatTransform.Infrastructure.Files;
@@ -9,7 +10,6 @@ internal sealed record KnownFile(long Delivery, string Name, FileKind Kind, long
 /// <summary>A price list that stays open for a while, so that whoever works with it does not wait for it each time.</summary>
 internal sealed class OpenFile : IDisposable
 {
-    private const int StartRows = 200;
 
     private readonly WatchedStream _stream;
     private readonly SourceTable _table;
@@ -18,7 +18,7 @@ internal sealed class OpenFile : IDisposable
     private OpenFile(WatchedStream stream, SourceTable table, bool isHeavy)
     {
         (_stream, _table, IsHeavy) = (stream, table, isHeavy);
-        Start = [.. table.Rows().Take(StartRows)];
+        Start = [.. table.Rows().Take(Tallying.FirstLook)];
     }
 
     /// <summary>Asked with every row and with every piece of the file.</summary>

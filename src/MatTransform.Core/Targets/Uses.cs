@@ -38,6 +38,17 @@ public static class Uses
 
     public static IReadOnlyList<string> ProfilesOf(SavedRule rule, IEnumerable<NamedProfile> profiles) => Named(profiles, content => ProfileCheck.RulesOf(content.Profile).Contains(rule.Key));
 
+    /// <summary>The profiles with a rule for the result that needs the field.</summary>
+    public static IReadOnlyList<string> RuledBy(Target target, string field, IEnumerable<NamedProfile> profiles) =>
+        Named(profiles, content => content.Target == target.Key && content.Profile.ResultRules.Any(rule => rule.Names().Contains(field)));
+
+    /// <summary>The saved rules that need the field.</summary>
+    public static IReadOnlyList<string> RuledBy(Target target, string field, IEnumerable<SavedRule> rules) =>
+        [.. rules.Where(rule => rule.TargetId == target.Id && rule.Content.Row?.Names().Contains(field) is true).Select(rule => rule.Name)];
+
+    /// <summary>The saved rules that speak of its fields.</summary>
+    public static IReadOnlyList<string> RulesOf(Target target, IEnumerable<SavedRule> rules) => [.. rules.Where(rule => rule.TargetId == target.Id).Select(rule => rule.Name)];
+
     /// <summary>The output without a field that is about to go.</summary>
     public static Output Without(this Output output, string field)
     {

@@ -4,6 +4,7 @@ using MatTransform.Core.Common;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
 using MatTransform.Core.Rights;
+using MatTransform.Core.Rules;
 using MatTransform.Core.Targets;
 using MatTransform.Engine.Writing;
 using MatTransform.Infrastructure.Data;
@@ -80,6 +81,11 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
             throw new RuleException("Rule.TargetInUse", null, string.Join(", ", profiles));
         }
 
+        if (Uses.RulesOf(target, await RulesAsync(cancel)) is { Count: > 0 } rules)
+        {
+            throw new RuleException("Rule.TargetInRules", null, string.Join(", ", rules));
+        }
+
         db.Targets.Remove(target);
         log.Add(LogAction.TargetDeleted, Severity.Info, actor, target.Name);
         await db.SaveChangesAsync(cancel);
@@ -131,7 +137,7 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
 
     /// <summary>The field is missing in the outputs from then on, its words go too, and what a profile has set for it counts no more.</summary>
     /// <returns>The name, for the note afterwards.</returns>
-    /// <exception cref="RuleException">An output would have no field left.</exception>
+    /// <exception cref="RuleException">An output would have no field left, or a rule needs the field.</exception>
     public async Task<string> DeleteFieldAsync(Person actor, long id, string field, string seen, CancellationToken cancel = default)
     {
         var name = "";
@@ -142,6 +148,11 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
             if (Uses.OnlyFieldOf(field, outputs) is [var only, ..])
             {
                 throw new RuleException("Rule.LastFieldOf", null, only.Name);
+            }
+
+            if (Uses.RuledBy(target, field, await RulesAsync(cancel)).Concat(Uses.RuledBy(target, field, await ProfileLines.AllAsync(db, cancel))).ToList() is { Count: > 0 } needed)
+            {
+                throw new RuleException("Rule.FieldInRules", null, string.Join(", ", needed));
             }
 
             foreach (var output in Uses.OutputsOf(field, outputs))
@@ -200,6 +211,8 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
         log.Add(action, Severity.Info, actor, target.Name);
         return Task.FromResult(after);
     }
+
+    private Task<List<SavedRule>> RulesAsync(CancellationToken cancel) => db.Rules.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel);
 
     private async Task ChangeAsync(Person actor, long id, Func<Target, TargetEdit, Task<TargetEdit>> change, CancellationToken cancel)
     {

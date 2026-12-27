@@ -18,16 +18,23 @@ internal static class BenchViews
             var filled = ProfileEdit.IsFilled(mapping);
             return new FieldMark(field, filled || !field.Field.Required ? FieldStatus.Empty : FieldStatus.Error, filled, mapping.Column, IsColumnGone: false);
         });
-        return new BenchView(draft, place, prepared.Rules, count, failure, [.. marks], []) { Gone = prepared.GoneOf(draft.Content), Output = place.Station == BenchStation.Output ? OutputViews.Closed(prepared, draft.Content.Outputs) : null };
+        return new BenchView(draft, place, prepared.Rules, count, failure, [.. marks], []) { Gone = prepared.GoneOf(draft.Content), Input = prepared.Input, Output = place.Station == BenchStation.Output ? OutputViews.Closed(prepared, draft.Content.Outputs) : null };
     }
 
     public static BenchView Open(BenchSource source, BenchPlace place, PreparedRun prepared, PersonMemory memory)
     {
         var marks = source.InOrder.Select(field => Mark(source, field)).ToList();
         var at = place.Station == BenchStation.Fields && place.Field != ProfileEdit.All ? place with { Field = (marks.Find(mark => mark.Key == place.Field) ?? First(marks))?.Key } : place;
-        var view = new BenchView(source.Draft, at, prepared.Rules, source.Count, null, marks, source.Columns()) { Gone = prepared.GoneOf(source.Draft.Content), Others = source.Look(table => OtherLists.Of(table, source.Draft.Content)) };
+        var view = new BenchView(source.Draft, at, prepared.Rules, source.Count, null, marks, source.Columns())
+        {
+            Gone = prepared.GoneOf(source.Draft.Content),
+            Others = source.Look(table => OtherLists.Of(table, source.Draft.Content)),
+            Input = prepared.Input,
+            Lacks = RuleViews.Lacks(source),
+        };
         return at switch
         {
+            { Rules: { } rules } => view with { RowRules = RuleViews.Draw(source, rules, at.Row) },
             { Station: not BenchStation.Fields } or { Field: null } => view,
             { Field: ProfileEdit.All } => view with { Shared = SharedOf(source, marks) },
             _ => FieldViews.Draw(source, view, marks.Find(mark => mark.Key == at.Field)!, memory),

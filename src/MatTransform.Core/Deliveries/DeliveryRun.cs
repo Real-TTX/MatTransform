@@ -22,6 +22,9 @@ public class DeliveryRun
     public int Dropped { get; set; }
     public IReadOnlyList<CountedFinding> Findings { get; set; } = [];
 
+    /// <summary>What each rule for rows has done.</summary>
+    public IReadOnlyList<RuleTally> Rules { get; set; } = [];
+
     /// <summary>What somebody should know before it goes out.</summary>
     public IReadOnlyList<CheckReason> Reasons { get; set; } = [];
 

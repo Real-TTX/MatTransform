@@ -1,5 +1,7 @@
 using System.Globalization;
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
+using MatTransform.Engine.Running;
 
 namespace MatTransform.Core.Bench;
 
@@ -7,7 +9,13 @@ namespace MatTransform.Core.Bench;
 public enum BenchStation
 {
     Reading,
+
+    /// <summary>The rules for the rows of the file.</summary>
+    Rows,
     Fields,
+
+    /// <summary>The rules for the finished rows.</summary>
+    Result,
 
     /// <summary>What goes out, and saving the profile.</summary>
     Output,
@@ -15,12 +23,25 @@ public enum BenchStation
 
 /// <summary>What somebody looks at in the workbench. It stands in the address, so going back and links work.</summary>
 /// <param name="Field">The key of the field, or <see cref="ProfileEdit.All"/>.</param>
-/// <param name="Row">The row whose value is explained.</param>
+/// <param name="Row">The row whose value is explained, or the one that stands on top.</param>
 /// <param name="Shape">The spelling that is looked at alone, see <see cref="Spelling.IdOf"/>.</param>
 public sealed record BenchPlace(BenchStation Station, string? Field = null, int? Row = null, string? Shape = null)
 {
     public static BenchPlace Of(string? station, string? field, int? row, string? shape) =>
-        Enum.TryParse<BenchStation>(station, ignoreCase: true, out var known) && known is BenchStation.Reading or BenchStation.Output ? new(known) : new(BenchStation.Fields, field, row, shape);
+        !Enum.TryParse<BenchStation>(station, ignoreCase: true, out var known) || !Enum.IsDefined(known) || known == BenchStation.Fields ? new(BenchStation.Fields, field, row, shape)
+        : known is BenchStation.Rows or BenchStation.Result ? new(known, Row: row)
+        : new(known);
+
+    /// <summary>The place with the rules of this stage.</summary>
+    public static BenchPlace Of(Stage stage, int? row = null) => new(stage == Stage.Rows ? BenchStation.Rows : BenchStation.Result, Row: row);
+
+    /// <summary>Which rules for rows are worked on here; nothing at the other stations.</summary>
+    public RuleStage? Rules => Station switch
+    {
+        BenchStation.Rows => RuleStage.Rows,
+        BenchStation.Result => RuleStage.Result,
+        _ => null,
+    };
 
     /// <summary>The address behind the number of the draft.</summary>
     public string Address

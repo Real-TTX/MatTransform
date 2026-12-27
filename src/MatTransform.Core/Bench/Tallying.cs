@@ -12,14 +12,29 @@ public static class Tallying
 {
     private const int FirstArticles = 8;
 
+    /// <summary>So many rows of the file are looked at before anything is counted. Of these it is remembered whether they stay.</summary>
+    public const int FirstLook = 200;
+
     /// <param name="rows">All rows of the table, or some of them for a first look.</param>
-    /// <param name="keep">Gets the rows that somebody may want to look at afterwards.</param>
-    public static Tally Run(SourceTable table, RunInput input, IEnumerable<SourceRow> rows, Action<SourceRow>? keep = null)
+    /// <param name="keep">Gets the rows that somebody may want to look at afterwards: as the file has them, and as the rules for rows have left them.</param>
+    public static Tally Run(SourceTable table, RunInput input, IEnumerable<SourceRow> rows, Action<SourceRow, SourceRow>? keep = null)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(input);
         var watch = Stopwatch.StartNew();
         var (report, values, good) = (new RunReport(), new FindingValues(), new GoodRows(input.Fields));
+        var (original, left) = ((SourceRow?)null, new Dictionary<int, RulePlace>());
+        var hits = new RuleHits(report)
+        {
+            OnLeftOut = (row, rule, isNew) =>
+            {
+                if (isNew || report.Read <= FirstLook)
+                {
+                    left[row.Number] = rule;
+                    keep?.Invoke(original!, row.Source);
+                }
+            },
+        };
         var columns = new Dictionary<int, ColumnCount>();
         var fields = new Dictionary<string, ColumnCount>(StringComparer.Ordinal);
         foreach (var mapping in input.Profile.Fields)
@@ -32,9 +47,9 @@ public static class Tallying
 
         var first = new List<ResultRow>();
         var shared = input.Profile.SharedSteps.Any(step => !step.Step.Off) ? new SharedCount(table, input) : null;
-        foreach (var row in input.On(table).Rows(rows, report))
+        foreach (var row in input.On(table).Rows(Watched(), report))
         {
-            var worth = false;
+            var worth = hits.TakeNew();
             foreach (var (place, count) in columns)
             {
                 worth |= count.Add(row.Source.Cells[place], row.Number);
@@ -61,12 +76,28 @@ public static class Tallying
             shared?.Add(row.Source);
             if (worth)
             {
-                keep?.Invoke(row.Source);
+                keep?.Invoke(original!, row.Source);
             }
         }
 
         return new Tally(report.Read, report.Good, report.HeldBack, report.Dropped, [.. values.Of(report), .. good.WithoutPrice],
-            columns.ToDictionary(one => table.Columns[one.Key].Name, one => one.Value.Result(), StringComparer.OrdinalIgnoreCase), shared?.Result() ?? new Dictionary<string, SharedTally>()) { First = first, Signs = good.Signs, Took = watch.Elapsed };
+            columns.ToDictionary(one => table.Columns[one.Key].Name, one => one.Value.Result(), StringComparer.OrdinalIgnoreCase), shared?.Result() ?? new Dictionary<string, SharedTally>())
+        {
+            First = first,
+            Rules = hits.Result(input.Profile),
+            Left = left,
+            Signs = good.Signs,
+            Took = watch.Elapsed,
+        };
+
+        IEnumerable<SourceRow> Watched()
+        {
+            foreach (var row in rows)
+            {
+                original = row;
+                yield return row;
+            }
+        }
     }
 
     /// <summary>Runs beside the rows and looks at what comes out of the shared steps alone.</summary>

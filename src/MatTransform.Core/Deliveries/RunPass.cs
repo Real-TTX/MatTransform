@@ -9,17 +9,32 @@ using MatTransform.Engine.Writing;
 namespace MatTransform.Core.Deliveries;
 
 /// <summary>Goes over all rows of a list, once for every file that comes out of it. The first time it also counts, keeps the first articles and writes down what stays out.</summary>
-/// <param name="progress">Hears the number of rows that are done in this pass.</param>
-public sealed class RunPass(SourceTable table, RunInput input, Action<int> progress)
+public sealed class RunPass
 {
-    private readonly Transformation _run = input.On(table);
+    private readonly SourceTable _table;
+    private readonly RunInput _input;
+    private readonly Action<int> _progress;
+    private readonly Transformation _run;
     private readonly FindingValues _values = new();
-    private readonly GoodRows _good = new(input.Fields);
+    private readonly GoodRows _good;
+    private readonly RuleHits _hits;
     private readonly List<ResultRow> _first = [];
     private readonly List<HeldRow> _held = [];
 
     /// <summary>The row that is being calculated, as it stands in the file: a rule may have changed the one in the result.</summary>
     private SourceRow? _original;
+
+    /// <summary>How often the rows go by for this file, and how often they have done so. What the first file has learned the others know.</summary>
+    private int _rounds;
+    private int _round;
+
+    /// <param name="progress">Hears the number of rows that are done for this file.</param>
+    public RunPass(SourceTable table, RunInput input, Action<int> progress)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        (_table, _input, _progress) = (table, input, progress);
+        (_run, _good, _hits, _rounds) = (input.On(table), new GoodRows(input.Fields), new RuleHits(Report), input.Rounds());
+    }
 
     public RunReport Report { get; } = new();
 
@@ -28,17 +43,17 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
     public IReadOnlyList<string> MissingRules => [.. _run.MissingRules];
 
     /// <summary>The columns of the file.</summary>
-    public IReadOnlyList<string> Columns => [.. table.Columns.Select(column => column.Name)];
+    public IReadOnlyList<string> Columns => [.. _table.Columns.Select(column => column.Name)];
 
-    public IReadOnlyList<TargetField> Fields => input.Fields;
+    public IReadOnlyList<TargetField> Fields => _input.Fields;
 
-    public int DamagedCharacters => table.DamagedCharacters;
+    public int DamagedCharacters => _table.DamagedCharacters;
 
     /// <summary>Signs that one of the files cannot hold.</summary>
-    public string Replaced => input.Replaced(_good.Signs);
+    public string Replaced => _input.Replaced(_good.Signs);
 
     /// <summary>The other sheets or lists of the file.</summary>
-    public OtherLists? Others(ProfileContent content) => OtherLists.Of(table, content);
+    public OtherLists? Others(ProfileContent content) => OtherLists.Of(_table, content);
 
     /// <summary>Counts all rows without writing a file that goes out.</summary>
     /// <param name="heldBack">Asked for the table of the rows that stay out as soon as there is one; nothing when nobody wants it.</param>
@@ -54,7 +69,7 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
     public WriteResult CountAndWrite(RunOutput output, Stream target, Func<HeldBackCsv> heldBack)
     {
         ArgumentNullException.ThrowIfNull(output);
-        return Checked(OutputWriter.Write(target, output.Output, input.Fields, FirstTime(heldBack)));
+        return Checked(OutputWriter.Write(target, output.Output, _input.Fields, FirstTime(heldBack)));
     }
 
     /// <summary>Writes one more file.</summary>
@@ -62,7 +77,7 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
     public WriteResult Write(RunOutput output, Stream target)
     {
         ArgumentNullException.ThrowIfNull(output);
-        return Checked(OutputWriter.Write(target, output.Output, input.Fields, _run.Rows(Originals())));
+        return Checked(OutputWriter.Write(target, output.Output, _input.Fields, _run.Rows(Originals(), areAll: true)));
     }
 
     /// <summary>Writes the numbers down.</summary>
@@ -70,18 +85,19 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
     {
         ArgumentNullException.ThrowIfNull(run);
         (run.Read, run.Good, run.HeldBack, run.Dropped) = (Report.Read, Report.Good, Report.HeldBack, Report.Dropped);
-        run.Findings = input.Relevant([.. _values.Of(Report), .. _good.WithoutPrice.Where(finding => !HasLostItsColumn(finding.Field!))]);
-        run.Sample = ResultSample.Of(input.Fields, _first);
+        run.Findings = _input.Relevant([.. _values.Of(Report), .. _good.WithoutPrice.Where(finding => !HasLostItsColumn(finding.Field!))]);
+        run.Rules = _hits.Result(_input.Profile);
+        run.Sample = ResultSample.Of(_input.Fields, _first);
         run.Held = HeldRows.Of(Columns, _held);
     }
 
     /// <summary>Then its column is what somebody has to hear of, and not that each article lacks a price.</summary>
-    private bool HasLostItsColumn(string field) => ProfileEdit.ColumnOf(input.Profile, field) is { } column && _run.MissingColumns.Contains(column, StringComparer.OrdinalIgnoreCase);
+    private bool HasLostItsColumn(string field) => ProfileEdit.ColumnOf(_input.Profile, field) is { } column && _run.MissingColumns.Contains(column, StringComparer.OrdinalIgnoreCase);
 
     private IEnumerable<ResultRow> FirstTime(Func<HeldBackCsv>? heldBack)
     {
         var stayOut = (HeldBackCsv?)null;
-        foreach (var row in _run.Rows(Originals(), Report))
+        foreach (var row in _run.Rows(Originals(), Report, areAll: true))
         {
             foreach (var problem in row.Problems)
             {
@@ -116,12 +132,14 @@ public sealed class RunPass(SourceTable table, RunInput input, Action<int> progr
     private IEnumerable<SourceRow> Originals()
     {
         var done = 0;
-        foreach (var row in table.Rows())
+        foreach (var row in _table.Rows())
         {
             _original = row;
-            progress(++done);
+            _progress(((_round * _table.RowCount) + ++done) / _rounds);
             yield return row;
         }
+
+        (_round, _rounds) = _round + 1 < _rounds ? (_round + 1, _rounds) : (0, 1);
     }
 
     /// <summary>A file with fewer articles than were counted must never go out.</summary>

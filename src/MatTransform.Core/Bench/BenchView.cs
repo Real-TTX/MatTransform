@@ -25,6 +25,15 @@ public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDict
     /// <summary>Fields of the profile that the target does not have any more.</summary>
     public IReadOnlyList<GoneField> Gone { get; init; } = [];
 
+    /// <summary>The rules of the station, where some are worked on.</summary>
+    public RulesPart? RowRules { get; init; }
+
+    /// <summary>What the file is calculated with. It knows what a rule means and what its fields are called.</summary>
+    public required RunInput Input { get; init; }
+
+    /// <summary>Rules for the rows and for the result that cannot run.</summary>
+    public IReadOnlyList<RuleLack> Lacks { get; init; } = [];
+
     /// <summary>Sheets or lists of the file that are not read; nothing when everything is.</summary>
     public OtherLists? Others { get; init; }
 
@@ -34,7 +43,7 @@ public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDict
         get
         {
             var steps = Content.Profile.Fields.SelectMany(mapping => mapping.Steps).Select(step => step switch { WhenEmptyColumn other => other.Column, AppendColumn append => append.Column, _ => null });
-            var used = Marks.Select(mark => mark.Column).Concat(steps).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var used = Marks.Select(mark => mark.Column).Concat(steps).Concat(Content.Profile.RowRules.SelectMany(rule => rule.Names())).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
             return [.. Columns.Where(column => !used.Contains(column.Name)).OrderBy(column => column.Samples.Count == 0)];
         }
     }
@@ -51,7 +60,12 @@ public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDict
     public bool IsOpen => Failure is null && Count.IsOpen;
 }
 
-public sealed record RuleName(string Name, RuleStage Stage);
+/// <param name="TargetId">The target it belongs to, for a rule of the result.</param>
+public sealed record RuleName(string Name, RuleStage Stage, long? TargetId = null)
+{
+    /// <summary>Whether a profile of this target can use it there.</summary>
+    public bool IsFor(RuleStage stage, long target) => Stage == stage && (TargetId is null || TargetId == target);
+}
 
 /// <summary>What is being worked on.</summary>
 /// <param name="Name">The supplier.</param>
@@ -144,8 +158,33 @@ public enum AdvicePlace
 /// <param name="At">The key of the step that it takes the place of; nothing for a new one.</param>
 public sealed record Advice(AdvicePlace Place, Step? Step = null, string? At = null)
 {
+    /// <summary>More steps that are needed with it.</summary>
+    public IReadOnlyList<Step> More { get; init; } = [];
+
+    /// <summary>A rule that leaves the rows of the file out, in place of a step.</summary>
+    public RowRule? Rule { get; init; }
+
+    /// <summary>It was tried with the rows, and the finding is gone with it: one click is enough. Otherwise the person still has to say something.</summary>
+    public bool Solves { get; init; }
+
+    /// <summary>What the value means then, when that is the question.</summary>
+    public Value? Meaning { get; init; }
+
     /// <summary>Names it on the page.</summary>
-    public string Id => Step is null ? Place.ToString() : EngineJson.HashOf(Step);
+    public string Id => Rule is not null ? EngineJson.HashOf(Rule) : Step is null ? Place.ToString() : EngineJson.HashOf(More.Prepend(Step));
+
+    /// <summary>The profile with it.</summary>
+    /// <exception cref="ConflictException">The step that it changes is gone.</exception>
+    public ProfileContent Apply(ProfileContent content, string field)
+    {
+        if (Rule is not null)
+        {
+            return RuleEdit.Add(content, RuleStage.Rows, Rule, out _);
+        }
+
+        var after = At is null ? ProfileEdit.AddStep(content, field, Step!, out _) : ProfileEdit.ChangeStep(content, field, At, Step!, out _);
+        return More.Aggregate(after, (so, step) => ProfileEdit.AddStep(so, field, step, out _));
+    }
 }
 
 /// <summary>A spelling with its number of rows.</summary>

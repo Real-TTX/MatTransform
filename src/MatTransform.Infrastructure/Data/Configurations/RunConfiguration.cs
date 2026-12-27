@@ -14,6 +14,7 @@ internal sealed class RunConfiguration : IEntityTypeConfiguration<DeliveryRun>
         b.ToTable("DeliveryRun");
         b.Property(x => x.AppVersion).HasMaxLength(100);
         b.Property(x => x.Findings).AsDocument();
+        b.Property(x => x.Rules).AsDocument();
         b.Property(x => x.Reasons).AsDocument();
         b.Property(x => x.Sample).AsDocument();
         b.Property(x => x.Held).AsDocument();

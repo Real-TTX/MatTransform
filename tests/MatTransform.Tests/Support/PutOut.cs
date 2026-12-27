@@ -12,6 +12,7 @@ using MatTransform.Engine.Writing;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Workbench;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MatTransform.Tests.Support;
@@ -70,11 +71,14 @@ internal static class PutOut
     }
 
     /// <summary>The station where the files go out, when all rows are counted.</summary>
-    public static async Task<BenchView> OutputAsync(this TestApp app, Person actor, long draft)
+    public static Task<BenchView> OutputAsync(this TestApp app, Person actor, long draft) => app.CountedAsync(actor, draft, new BenchPlace(BenchStation.Output));
+
+    /// <summary>A place in the workbench, when all rows are counted.</summary>
+    public static async Task<BenchView> CountedAsync(this TestApp app, Person actor, long draft, BenchPlace place)
     {
         for (var i = 0; i < 20; i++)
         {
-            var view = await app.BenchAsync(service => service.NumbersAsync(actor, draft, new BenchPlace(BenchStation.Output), isOpen: true));
+            var view = await app.BenchAsync(service => service.NumbersAsync(actor, draft, place, isOpen: true));
             if (!view.IsCounting)
             {
                 return view;
@@ -82,6 +86,13 @@ internal static class PutOut
         }
 
         throw new TimeoutException();
+    }
+
+    /// <summary>Changes the profile as it is now.</summary>
+    public static async Task ChangeAsync(this TestApp app, Person actor, long draft, Func<ProfileContent, ProfileContent> change)
+    {
+        var revision = await app.WithDbAsync(db => db.Drafts.Where(x => x.Id == draft).Select(x => x.Revision).SingleAsync());
+        await app.BenchAsync(service => service.ChangeAsync(actor, draft, revision, (content, _) => change(content)));
     }
 
     /// <summary>Saves the draft the way the page does it. The job behind it is not done yet.</summary>

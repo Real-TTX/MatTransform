@@ -28,7 +28,7 @@ internal sealed class FindingValues
     public IReadOnlyList<CountedFinding> Of(RunReport report) => [.. report.Findings.Select(finding =>
     {
         var count = _counts.GetValueOrDefault(new Key(finding.Stage, finding.FieldId, finding.Rule, finding.Code, finding.Limit));
-        return new CountedFinding(finding.Stage, finding.Code, finding.Blocks, finding.Rows, count?.Values ?? [], count?.HasMore ?? false, finding.FirstRows, finding.FieldId, finding.Limit);
+        return new CountedFinding(finding.Stage, finding.Code, finding.Blocks, finding.Rows, count?.Values ?? [], count?.HasMore ?? false, finding.FirstRows, finding.FieldId, finding.Limit, finding.Rule);
     })];
 
     private readonly record struct Key(Stage Stage, string? Field, int? Rule, ProblemCode Code, decimal? Limit);

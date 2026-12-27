@@ -7,11 +7,17 @@ namespace MatTransform.Core.Rules;
 public static class RuleCheck
 {
     /// <param name="language">The one of the person who reads the message.</param>
-    /// <exception cref="RuleException">There are no steps, or one of them does nothing here.</exception>
-    public static IReadOnlyList<Step> Demand(RuleContent content, RuleStage stage, string language)
+    /// <returns>Only what belongs to the stage.</returns>
+    /// <exception cref="RuleException">There are no steps and no rule, or one of them does nothing here.</exception>
+    public static RuleContent Demand(RuleContent content, RuleStage stage, string language)
     {
         ArgumentNullException.ThrowIfNull(content);
-        if (content.Row is not null || content.Steps is not { Count: > 0 } steps)
+        if (stage.IsForRows())
+        {
+            return new RuleContent(Row: DemandRow(content.Row, stage, language));
+        }
+
+        if (content is not { Steps: { Count: > 0 } steps, Row: null })
         {
             throw new RuleException("Rule.NoSteps", "Steps");
         }
@@ -26,8 +32,20 @@ public static class RuleCheck
             Demand(step, stage, language);
         }
 
-        Typed.Demand(content);
-        return steps;
+        var after = new RuleContent(steps);
+        Typed.Demand(after);
+        return after;
+    }
+
+    private static RowRule DemandRow(RowRule? rule, RuleStage stage, string language)
+    {
+        if (rule is null or SavedRowRule || RowCatalog.Find(rule.GetType().Name, stage) is null)
+        {
+            throw new RuleException("Rule.NoRowRule", "Row");
+        }
+
+        _ = RowRuleInput.Fill(language, rule, _ => null).Read(stage, language, _ => null); // the same checks as in the form
+        return rule with { Off = false };
     }
 
     private static void Demand(Step? step, RuleStage stage, string language)

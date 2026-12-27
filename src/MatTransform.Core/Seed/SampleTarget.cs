@@ -9,7 +9,7 @@ using MatTransform.Engine.Writing;
 namespace MatTransform.Core.Seed;
 
 /// <summary>
-/// What a new installation begins with: a target with its fields, its dictionary and three files, and a rule. The keys are written down here, so that what is brought along from another
+/// What a new installation begins with: a target with its fields, its dictionary and three files, and two rules. The keys are written down here, so that what is brought along from another
 /// installation finds its fields.
 /// </summary>
 public static class SampleTarget
@@ -84,7 +84,18 @@ public static class SampleTarget
         ];
     }
 
-    public static SavedRule Rule(string language)
+    public static IReadOnlyList<SavedRule> Rules(string language, Target target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var repeated = Text(language, "Sample.Rule.Repeated");
+        return
+        [
+            TidyText(language),
+            new SavedRule { Key = "repeated", Name = repeated, NameKey = NameKey.Of(repeated), Stage = RuleStage.Result, TargetId = target.Id, Content = new RuleContent(Row: new DropRepeated(SkuKey, Occurrence.Last)) },
+        ];
+    }
+
+    private static SavedRule TidyText(string language)
     {
         var name = Text(language, "Step.TidySpaces");
         return new SavedRule

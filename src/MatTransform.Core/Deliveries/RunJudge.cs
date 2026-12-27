@@ -22,6 +22,12 @@ public enum CheckCode
     Unreadable,
     ColumnsMissing,
     RulesMissing,
+
+    /// <summary>A rule for the result speaks of fields that the target does not have any more.</summary>
+    RuleFieldsGone,
+
+    /// <summary>A rule or a step can do nothing where it stands.</summary>
+    RuleIdle,
     NoOutput,
 
     /// <summary>An output cannot be written, see <see cref="OutputProblem"/>.</summary>
@@ -49,7 +55,8 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
     private const int MostSigns = 12;
 
     /// <summary>Nothing can go out before it is solved.</summary>
-    public bool Blocks => Code is CheckCode.ListMissing or CheckCode.HeaderMissing or CheckCode.Unreadable or CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.NoOutput or CheckCode.OutputBroken or CheckCode.NoRowGood;
+    public bool Blocks => Code is CheckCode.ListMissing or CheckCode.HeaderMissing or CheckCode.Unreadable or CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.RuleFieldsGone or CheckCode.RuleIdle
+        or CheckCode.NoOutput or CheckCode.OutputBroken or CheckCode.NoRowGood;
 
     /// <summary>Somebody should know it before the files go out. It stops nothing.</summary>
     public bool IsHint => Code is CheckCode.FieldsGone or CheckCode.OtherLists or CheckCode.DamagedCharacters or CheckCode.ReplacedCharacters;
@@ -85,7 +92,7 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
     {
         CheckCode.Unreadable => new DeliveryReason(Enum.Parse<FileTrouble>(Values[0]), [.. Values.Skip(1)]).Heading(language) + ".",
         CheckCode.OutputBroken => TextCatalog.Get(language, "Check.OutputBroken", Values[0], TextCatalog.Get(language, "OutputProblem." + Values[1], Values[2])),
-        CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.FieldsGone => TextCatalog.Get(language, $"Check.{Code}{(Values.Count == 1 ? ".One" : "")}", string.Join(", ", Values)),
+        CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.RuleFieldsGone or CheckCode.FieldsGone => TextCatalog.Get(language, $"Check.{Code}{(Values.Count == 1 ? ".One" : "")}", string.Join(", ", Values)),
         CheckCode.OtherLists or CheckCode.KnownLists => TextCatalog.Get(language, "Check." + Code, Values[0], Names(language, [.. Values.Skip(1)])),
         CheckCode.ReplacedCharacters => TextCatalog.Get(language, "Check.ReplacedCharacters", string.Join(" ", Values[0].EnumerateRunes().Take(MostSigns))),
         _ => TextCatalog.Get(language, "Check." + Code, [.. Values]),
@@ -110,6 +117,12 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
 /// <param name="IsFirst">Nothing has gone out with this profile yet.</param>
 public sealed record Examined(int Good, IReadOnlyList<string> MissingColumns, IReadOnlyList<string> MissingRules, IReadOnlyList<string> GoneFields, int DamagedCharacters, int Outputs, IReadOnlyList<BrokenOutput> Broken, bool AlwaysAsk, bool IsFirst)
 {
+    /// <summary>The names of fields that a rule needs and that are gone.</summary>
+    public IReadOnlyList<string> GoneRuleFields { get; init; } = [];
+
+    /// <summary>A rule or a step can do nothing where it stands.</summary>
+    public bool IsIdle { get; init; }
+
     /// <summary>What else is in the file; nothing when everything is read.</summary>
     public OtherLists? Lists { get; init; }
 
@@ -177,6 +190,16 @@ public static class RunJudge
         if (run.MissingRules.Count > 0)
         {
             yield return new CheckReason(CheckCode.RulesMissing, run.MissingRules);
+        }
+
+        if (run.GoneRuleFields.Count > 0)
+        {
+            yield return new CheckReason(CheckCode.RuleFieldsGone, run.GoneRuleFields);
+        }
+
+        if (run.IsIdle)
+        {
+            yield return new CheckReason(CheckCode.RuleIdle);
         }
 
         if (run.Outputs == 0)

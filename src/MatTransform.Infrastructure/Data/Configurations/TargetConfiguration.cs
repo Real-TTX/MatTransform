@@ -50,5 +50,6 @@ internal sealed class SavedRuleConfiguration : IEntityTypeConfiguration<SavedRul
         b.Property(x => x.Version).IsRowVersion();
         b.HasIndex(x => x.Key).IsUnique();
         b.HasIndex(x => x.NameKey).IsUnique();
+        b.HasOne<Target>().WithMany().HasForeignKey(x => x.TargetId).OnDelete(DeleteBehavior.Restrict);
     }
 }

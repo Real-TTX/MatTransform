@@ -37,10 +37,11 @@ public sealed record HeldRow(int Number, IReadOnlyList<HeldReason> Reasons, IRea
 
 /// <summary>Why a row stays out.</summary>
 /// <param name="Field">The id of the field; nothing when the row itself is wrong.</param>
-public sealed record HeldReason(string? Field, Problem Problem)
+/// <param name="Rule">The rule that has found it.</param>
+public sealed record HeldReason(string? Field, Problem Problem, RulePlace? Rule = null)
 {
     /// <summary>Only what holds the row back. A hint beside it is no reason.</summary>
-    internal static IEnumerable<HeldReason> Of(ResultRow row) => row.Problems.Where(problem => problem.Problem.Blocks).Select(problem => new HeldReason(problem.FieldId, problem.Problem)).Distinct();
+    internal static IEnumerable<HeldReason> Of(ResultRow row) => row.Problems.Where(problem => problem.Problem.Blocks).Select(problem => new HeldReason(problem.FieldId, problem.Problem, problem.Rule is { } rule ? new RulePlace(problem.Stage, rule) : null)).Distinct();
 
     public string Text(string language, IReadOnlyDictionary<string, string> fields)
     {

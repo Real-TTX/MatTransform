@@ -32,7 +32,7 @@ public sealed class OutputTrialTests
             var outputs = SampleTarget.Outputs(language, target);
             Assert.Equal([8, 7, 27], outputs.Select(output => output.Content.Fields.Count));
             Assert.All(outputs, output => Assert.NotEmpty(Try(output.Content, language).Text));
-            Assert.DoesNotContain('[', SampleTarget.Rule(language).Name + target.Name + string.Concat(target.Fields.Rows.Select(row => row.Field.Name + row.Description)));
+            Assert.DoesNotContain('[', string.Concat(SampleTarget.Rules(language, target).Select(rule => rule.Name)) + target.Name + string.Concat(target.Fields.Rows.Select(row => row.Field.Name + row.Description)));
         }
     }
 

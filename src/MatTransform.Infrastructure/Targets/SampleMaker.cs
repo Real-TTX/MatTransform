@@ -38,7 +38,7 @@ public sealed class SampleMaker(AppDbContext db, LogWriter log)
             db.Outputs.Add(output);
         }
 
-        db.Rules.Add(SampleTarget.Rule(language));
+        db.Rules.AddRange(SampleTarget.Rules(language, target));
         setting.Seeded = true;
         log.Add(LogAction.SampleMade, Severity.Info, null, target.Name);
         await db.SaveChangesAsync(cancel);

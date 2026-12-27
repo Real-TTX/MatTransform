@@ -432,6 +432,10 @@ namespace MatTransform.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("json");
 
+                    b.Property<string>("Rules")
+                        .IsRequired()
+                        .HasColumnType("json");
+
                     b.Property<string>("Sample")
                         .IsRequired()
                         .HasColumnType("json");
@@ -874,6 +878,9 @@ namespace MatTransform.Infrastructure.Migrations
                     b.Property<int>("Stage")
                         .HasColumnType("integer");
 
+                    b.Property<long?>("TargetId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("TestValues")
                         .HasColumnType("text");
 
@@ -896,6 +903,8 @@ namespace MatTransform.Infrastructure.Migrations
 
                     b.HasIndex("NameKey")
                         .IsUnique();
+
+                    b.HasIndex("TargetId");
 
                     b.ToTable("SavedRule", "public");
                 });
@@ -1229,6 +1238,14 @@ namespace MatTransform.Infrastructure.Migrations
                         .HasForeignKey("TargetId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Rules.SavedRule", b =>
+                {
+                    b.HasOne("MatTransform.Core.Targets.Target", null)
+                        .WithMany()
+                        .HasForeignKey("TargetId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("MatTransform.Core.Targets.TargetOutput", b =>

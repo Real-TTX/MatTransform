@@ -34,7 +34,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
             using var place = await gate.EnterAsync(GatePlace.Jobs, rented.File.IsHeavy, cancel);
             var (file, passes) = (1, Math.Max(1, chosen.Count));
             var pass = await rented.File.ReadAsync(table => new RunPass(table, input, done => progress.Set(delivery.Id, new RunState(chosen.Count > 0 ? RunMode.Write : RunMode.Judge, file, passes, done, rented.File.RowCount))), cancel);
-            var examined = new Examined(0, pass.MissingColumns, pass.MissingRules, prepared.GoneNames(version.Content), pass.DamagedCharacters, input.Outputs.Count, input.Broken(), version.Content.AlwaysAsk, isFirst) { Lists = pass.Others(version.Content) };
+            var examined = prepared.Examine(version.Content, pass.MissingColumns, pass.MissingRules, pass.DamagedCharacters, isFirst) with { Lists = pass.Others(version.Content) };
             var now = settings.Now(clock);
             var names = OutputNames.Of(input.Outputs, delivery.FileName, profile.Name, now);
             var heldBack = new OutputFile { Kind = OutputFileKind.HeldBack, FileName = OutputNames.Free(HeldBackCsv.NameFor(profile.Name, order.Language, now), [.. names.Values]) };

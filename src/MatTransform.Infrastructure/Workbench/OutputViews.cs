@@ -15,8 +15,9 @@ internal static class OutputViews
         var examined = source.Look(table =>
         {
             var run = input.On(table);
-            return new Examined(source.Known.Good, [.. run.MissingColumns], [.. run.MissingRules], prepared.GoneNames(content), table.DamagedCharacters, input.Outputs.Count, input.Broken(), AlwaysAsk: false, IsFirst: false)
+            return prepared.Examine(content with { AlwaysAsk = false }, run.MissingColumns, run.MissingRules, table.DamagedCharacters, isFirst: false) with
             {
+                Good = source.Known.Good,
                 Lists = OtherLists.Of(table, content),
                 Replaced = input.Replaced(source.Known.Signs),
             };

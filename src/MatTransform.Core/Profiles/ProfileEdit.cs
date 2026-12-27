@@ -91,6 +91,10 @@ public static class ProfileEdit
             : Put(content, Of(content, field) with { Steps = [.. StepsOf(content, field).Where((_, place) => place != at)] });
     }
 
+    /// <summary>The steps of the field stand in the collection now, and one step uses them from there.</summary>
+    /// <param name="rule">The key of the saved rule.</param>
+    public static ProfileContent Keep(ProfileContent content, string field, string rule) => Put(content, Of(content, field) with { Steps = [new SavedSteps(rule)] });
+
     /// <param name="keys">The steps in their new order.</param>
     /// <exception cref="ConflictException">These are not the steps there are.</exception>
     public static ProfileContent SortSteps(ProfileContent content, string field, IReadOnlyList<string> keys)
@@ -161,7 +165,7 @@ public static class ProfileEdit
         return content with { Profile = content.Profile with { Fields = [.. content.Profile.Fields.Where(mapping => mapping.FieldId != field)] }, Touched = [.. content.Touched.Where(id => id != field)] };
     }
 
-    /// <summary>The mappings go over to another target where a field has the same technical name; the other fields begin with what is proposed for them.</summary>
+    /// <summary>The mappings and the rules for the result go over to another target where a field has the same technical name; the other fields begin with what is proposed for them.</summary>
     public static ProfileContent Move(ProfileContent content, IReadOnlyList<TargetField> from, string target, IReadOnlyList<TargetField> to, IReadOnlyList<string> outputs, IReadOnlyList<FieldMapping> proposed)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -182,7 +186,7 @@ public static class ProfileEdit
         {
             Target = target,
             Outputs = outputs,
-            Profile = content.Profile with { Fields = [.. kept, .. rest], ResultRules = [] },
+            Profile = content.Profile with { Fields = [.. kept, .. rest], ResultRules = RuleEdit.Carry(content.Profile.ResultRules, from, to) },
             Touched = [.. to.Where(field => old.ContainsKey(field.TechnicalName) && touched.Contains(field.TechnicalName)).Select(field => field.Id)],
         };
     }

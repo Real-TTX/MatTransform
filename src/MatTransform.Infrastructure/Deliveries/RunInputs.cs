@@ -3,8 +3,10 @@ using MatTransform.Core.Bench;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
 using MatTransform.Core.Targets;
 using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Running;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +20,14 @@ internal sealed record PreparedRun(RunInput Input, Target Target, IReadOnlyDicti
 {
     /// <summary>The same by their names, for a sentence.</summary>
     public IReadOnlyList<string> GoneNames(ProfileContent content) => [.. GoneOf(content).Select(gone => gone.Name.Length > 0 ? gone.Name : gone.Id)];
+
+    /// <summary>What speaks against a profile before its rows are looked at.</summary>
+    public Examined Examine(ProfileContent content, IReadOnlyCollection<string> missingColumns, IReadOnlyCollection<string> missingRules, int damagedCharacters, bool isFirst) =>
+        new(0, [.. missingColumns], [.. missingRules], GoneNames(content), damagedCharacters, Input.Outputs.Count, Input.Broken(), content.AlwaysAsk, isFirst)
+        {
+            GoneRuleFields = [.. Input.GoneRuleFields.Select(gone => gone.Value.Length > 0 ? gone.Value : gone.Key)],
+            IsIdle = Input.IsIdle(),
+        };
 
     /// <summary>Fields that the profile fills and the target does not have any more. One without a name was deleted before anybody remembered names.</summary>
     public IReadOnlyList<GoneField> GoneOf(ProfileContent content) =>
@@ -34,7 +44,7 @@ public sealed class RunInputs(AppDbContext db, FixedSettings settings)
         var target = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Key == content.Target, cancel) ?? throw new NotFoundException();
         var all = await db.Outputs.AsNoTracking().Where(x => x.TargetId == target.Id).OrderBy(x => x.Place).ThenBy(x => x.Id).ToListAsync(cancel);
         var outputs = all.Where(output => content.Outputs.Contains(output.Key)).ToList();
-        var names = await db.Rules.Select(x => new { x.Key, x.Name, x.Stage }).ToDictionaryAsync(x => x.Key, x => new RuleName(x.Name, x.Stage), cancel);
+        var names = await db.Rules.Select(x => new { x.Key, x.Name, x.Stage, x.TargetId }).ToDictionaryAsync(x => x.Key, x => new RuleName(x.Name, x.Stage, x.TargetId), cancel);
         var used = ProfileCheck.RulesOf(content.Profile);
         var rules = used.Count == 0 ? [] : await db.Rules.AsNoTracking().Where(x => used.Contains(x.Key)).Select(x => new { x.Key, x.Content }).ToListAsync(cancel);
 
@@ -46,6 +56,10 @@ public sealed class RunInputs(AppDbContext db, FixedSettings settings)
         {
             Prices = [.. target.Fields.Rows.Where(row => row.Field.Type == FieldType.Money && row.Group != FieldGroup.Tiers).Select(row => row.Field.Id)],
         };
-        return new PreparedRun(input, target, names, all);
+        return new PreparedRun(input with { GoneRuleFields = GoneOf(input, target.Fields) }, target, names, all);
     }
+
+    /// <summary>The fields that a rule for the result speaks of and that the target does not have any more.</summary>
+    private static IReadOnlyDictionary<string, string> GoneOf(RunInput input, FieldList fields) => input.ActiveRules().Where(one => one.Place.Stage == Stage.Result).SelectMany(one => one.Rule.Names()).Distinct()
+        .Where(id => fields.Find(id) is null).ToDictionary(id => id, id => fields.Gone.FirstOrDefault(gone => gone.Id == id)?.Name ?? "", StringComparer.Ordinal);
 }
