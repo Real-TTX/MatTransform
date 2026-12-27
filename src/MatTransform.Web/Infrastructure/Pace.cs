@@ -9,6 +9,12 @@ public readonly record struct Pace(long Started)
 
     public static Pace Start() => new(Stopwatch.GetTimestamp());
 
-    public Task EndAsync(CancellationToken cancel = default) =>
-        Length - Stopwatch.GetElapsedTime(Started) is { Ticks: > 0 } rest ? Task.Delay(rest, cancel) : Task.CompletedTask;
+    /// <summary>Waits for the rest. A timer can ring some milliseconds early, so it looks at the clock again.</summary>
+    public async Task EndAsync(CancellationToken cancel = default)
+    {
+        while (Length - Stopwatch.GetElapsedTime(Started) is { Ticks: > 0 } rest)
+        {
+            await Task.Delay(rest, cancel);
+        }
+    }
 }
