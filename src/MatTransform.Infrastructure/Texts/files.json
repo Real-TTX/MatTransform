@@ -146,9 +146,11 @@
   "VersionPart.RowRules": { "de": "Regeln für Zeilen geändert", "en": "Rules for rows changed" },
   "VersionPart.ResultRules": { "de": "Regeln für das Ergebnis geändert", "en": "Rules for the result changed" },
   "VersionPart.Outputs": { "de": "Ausgaben geändert", "en": "Outputs changed" },
-  "VersionPart.NextTime": { "de": "Nächste Liste geändert", "en": "Next list changed" },
+  "VersionPart.NextTime": { "de": "Geht jetzt von selbst raus", "en": "Now goes out by itself" },
+  "VersionPart.NextTime.Asks": { "de": "Fragt jetzt immer erst", "en": "Now always asks first" },
   "VersionOrigin.Copied": { "de": "Kopie von {0}", "en": "Copy of {0}" },
   "VersionOrigin.Restored": { "de": "Fassung {0} zurückgeholt", "en": "Version {0} restored" },
+  "VersionOrigin.Renamed": { "de": "{0}: „{1}“ statt „{2}“", "en": "{0}: “{1}” instead of “{2}”" },
   "VersionOrigin.Answered": { "de": "„{0}“ statt „{1}“", "en": "“{0}” instead of “{1}”" },
   "VersionOrigin.Answered.Many": { "de": "{0} Spalten heißen anders", "en": "{0} columns have other names" }
 }

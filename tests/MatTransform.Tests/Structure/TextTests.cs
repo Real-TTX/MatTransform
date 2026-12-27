@@ -45,7 +45,7 @@ public sealed partial class TextTests
 
     /// <summary>What stands in the history of a delivery.</summary>
     private static readonly string[] OfDeliveries = [nameof(LogAction.FileImported), nameof(LogAction.FileRead), nameof(LogAction.FileUnreadable), nameof(LogAction.FileFailed), nameof(LogAction.FileRetried), nameof(LogAction.ProfileBegun),
-        nameof(LogAction.ProfileChosen), nameof(LogAction.ProfileReleased), nameof(LogAction.ProfileSaved), nameof(LogAction.Calculated), nameof(LogAction.CalculationFailed), nameof(LogAction.FilesWritten),
+        nameof(LogAction.ProfileChosen), nameof(LogAction.ProfileReleased), nameof(LogAction.ProfileGone), nameof(LogAction.ProfileSaved), nameof(LogAction.Calculated), nameof(LogAction.CalculationFailed), nameof(LogAction.FilesWritten),
         nameof(LogAction.ProfileRecognised), nameof(LogAction.ColumnMissing), nameof(LogAction.QuestionAnswered), nameof(LogAction.OutputKept), nameof(LogAction.CalculatedAgain)];
 
     /// <summary>What a star can stand for where a key is put together from pieces.</summary>
@@ -73,7 +73,7 @@ public sealed partial class TextTests
         ["Log.*"] = Enum.GetNames<LogAction>,
         ["FileTrouble.*"] = Enum.GetNames<FileTrouble>,
         ["FileTrouble.*.Do"] = Enum.GetNames<FileTrouble>,
-        ["History.*"] = () => [.. OfDeliveries, .. new[] { nameof(LogAction.FileRead), nameof(LogAction.Calculated), nameof(LogAction.FilesWritten) }.Select(name => name + ".One")],
+        ["History.*"] = () => [.. OfDeliveries, .. new[] { nameof(LogAction.FileRead), nameof(LogAction.Calculated), nameof(LogAction.FilesWritten) }.Select(name => name + ".One"), "WrittenAlone", "WrittenAlone.One"],
         ["Check.*"] = () => [.. Enum.GetNames<CheckCode>().Except([nameof(CheckCode.Unreadable)]), .. new[] { nameof(CheckCode.ColumnsMissing), nameof(CheckCode.RulesMissing), nameof(CheckCode.RuleFieldsGone), nameof(CheckCode.FieldsGone) }.Select(name => name + ".One")],
         ["RuleLack.*"] = Enum.GetNames<RuleFault>,
         ["RowRules.Lack.*"] = Enum.GetNames<RuleFault>,
@@ -90,7 +90,7 @@ public sealed partial class TextTests
         ["Solve.Fault.*.One"] = Enum.GetNames<SolutionFault>,
         ["AnswerKind.*"] = Enum.GetNames<AnswerKind>,
         ["Profiles.Part.*"] = () => Enum.GetNames<VersionPart>().Except([nameof(VersionPart.Field)]),
-        ["VersionPart.*"] = Enum.GetNames<VersionPart>,
+        ["VersionPart.*"] = () => [.. Enum.GetNames<VersionPart>(), nameof(VersionPart.NextTime) + ".Asks"],
         ["VersionOrigin.*"] = () => [.. Enum.GetNames<VersionOrigin>(), nameof(VersionOrigin.Answered) + ".Many"],
         ["State.*"] = Enum.GetNames<DeliveryState>,
         ["Deliveries.Show.*"] = Enum.GetNames<DeliveryFilter>,

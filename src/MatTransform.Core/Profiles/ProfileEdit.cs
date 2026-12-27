@@ -145,7 +145,7 @@ public static class ProfileEdit
         return content with { Profile = content.Profile with { Fields = [.. kept, .. proposed.Where(mapping => mapping.Column is not null && !ids.Contains(mapping.FieldId) && !used.Contains(mapping.Column))] } };
     }
 
-    /// <summary>The supplier has another name now, and so has the field that was filled in with it.</summary>
+    /// <summary>The supplier has another name now, and so has every field that is filled with the old one.</summary>
     public static ProfileContent Rename(ProfileContent content, string old, string name)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -153,9 +153,16 @@ public static class ProfileEdit
         {
             Profile = content.Profile with
             {
-                Fields = [.. content.Profile.Fields.Select(mapping => !content.Touched.Contains(mapping.FieldId) && mapping is { Column: null, Steps: [FixedValue value] } && value.Text == old ? mapping with { Steps = [new FixedValue(name)] } : mapping)],
+                Fields = [.. content.Profile.Fields.Select(mapping => IsNamed(mapping, old) ? mapping with { Steps = [.. mapping.Steps.Select(step => step is FixedValue value && value.Text == old ? value with { Text = name } : step)] } : mapping)],
             },
         };
+    }
+
+    /// <summary>The field holds this name of the supplier, the same in every row.</summary>
+    public static bool IsNamed(FieldMapping mapping, string name)
+    {
+        ArgumentNullException.ThrowIfNull(mapping);
+        return mapping.Steps.Any(step => step is FixedValue value && value.Text == name);
     }
 
     /// <summary>Drops what belonged to a field that the target does not have any more.</summary>

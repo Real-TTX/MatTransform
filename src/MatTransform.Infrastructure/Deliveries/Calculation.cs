@@ -47,7 +47,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
                 columns = FoundList.Of(table).Columns;
                 return new RunPass(table, input, done => Show(file, done, rented.File.RowCount), last.Run?.Articles);
             }, cancel);
-            var examined = prepared.Examine(version.Content, pass.MissingColumns, pass.MissingRules, pass.DamagedCharacters, last.IsFirst) with { Lists = pass.Others(version.Content), IsAlone = last.Run is not { Levels.Count: > 0 }, IsBeforeUpdate = last.Run is not null };
+            var examined = prepared.Examine(version.Content, pass.MissingColumns, pass.MissingRules, pass.DamagedCharacters, last.IsFirst) with { Lists = pass.Others(version.Content), IsAlone = last.Run is not { Levels.Count: > 0 } && delivery.WrittenRunId is null, IsBeforeUpdate = last.Run is not null };
             if (pass.MissingColumns.Count > 0) // every row would lack it, and no number would tell anything
             {
                 run.Reasons = WithWay(RunJudge.Of(examined));
@@ -150,9 +150,8 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
         IReadOnlyList<CheckReason> WithWay(IReadOnlyList<CheckReason> reasons)
         {
             var isAsked = order.Mode == RunMode.Judge && (!order.ByItself || delivery.WrittenRunId is not null);
-            return news is not null ? [news, .. reasons]
-                : isAsked && reasons.All(reason => reason.IsHint || reason.Code == CheckCode.KnownLists) ? [.. reasons, new CheckReason(order.Because ?? CheckCode.Recalculated)]
-                : reasons;
+            var way = news ?? (isAsked && reasons.All(reason => reason.IsHint || reason.Code == CheckCode.KnownLists) ? new CheckReason(order.Because ?? CheckCode.Recalculated) : null);
+            return way is null ? reasons : [.. reasons.Append(way).OrderBy(reason => reason.Rank)];
         }
     }
 

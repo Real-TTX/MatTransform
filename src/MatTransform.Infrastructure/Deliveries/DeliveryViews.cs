@@ -36,12 +36,21 @@ public sealed record DeliveryLine(long Id, string FileName, DateTime At, Deliver
 
     /// <summary>What is asked about its columns.</summary>
     public IReadOnlyList<ColumnQuestion> Questions { get; init; } = [];
+
+    /// <summary>It has gone out although nobody has looked at it.</summary>
+    public bool ByItself { get; init; }
 }
+
+/// <summary>What became of files that somebody has imported together.</summary>
+/// <param name="ByItself">How many have gone out already although nobody has looked at them.</param>
+public sealed record ArrivedFiles(int Count, int ByItself);
 
 /// <summary>Files that have gone out.</summary>
 /// <param name="Name">The supplier, or the name of the file.</param>
+/// <param name="FileName">The list they were made from; nothing when that is the name already.</param>
 /// <param name="Outputs">What the files are called.</param>
-public sealed record WrittenLine(long Id, string Name, DateTime At, int Good, IReadOnlyList<string> Outputs);
+/// <param name="ByItself">Nobody has looked at them.</param>
+public sealed record WrittenLine(long Id, string Name, string? FileName, DateTime At, int Good, IReadOnlyList<string> Outputs, bool ByItself);
 
 /// <summary>How far a new profile is.</summary>
 /// <param name="Filled">How many fields of the target have a column or a value.</param>
@@ -70,6 +79,12 @@ public sealed record DeliveryView(long Id, string FileName, long Size, DeliveryS
 
     /// <summary>An answer has led to this result and can still be another one.</summary>
     public bool CanAnswerAgain { get; init; }
+
+    /// <summary>The list that this one was compared with; nothing when there is none.</summary>
+    public EarlierDelivery? Last { get; init; }
+
+    /// <summary>The version that its answers have made of the profile when it went out.</summary>
+    public int? Learned { get; init; }
 
     /// <summary>What another calculation would change; nothing when it would give the same.</summary>
     public ChangedSince? Changed { get; init; }

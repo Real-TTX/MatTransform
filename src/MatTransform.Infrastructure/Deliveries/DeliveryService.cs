@@ -102,12 +102,12 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
     public async Task<IReadOnlyList<WrittenLine>> WrittenAsync(Person actor, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var runs = await db.Deliveries.Join(db.Runs, x => x.WrittenRunId, run => run.Id, (x, run) => new { x.Id, x.FileName, x.Supplier, Of = run.Supplier, Run = run.Id, run.VersionId, run.EndedAt, run.Good })
+        var runs = await db.Deliveries.Join(db.Runs, x => x.WrittenRunId, run => run.Id, (x, run) => new { x.Id, x.FileName, x.Supplier, Of = run.Supplier, Run = run.Id, run.VersionId, run.EndedAt, run.Good, run.ByItself })
             .OrderByDescending(x => x.EndedAt).ThenByDescending(x => x.Run).Take(Limits.WrittenShown)
-            .Select(x => new { x.Id, x.Run, Name = db.Profiles.Where(profile => db.Versions.Any(version => version.Id == x.VersionId && version.ProfileId == profile.Id)).Select(profile => profile.Name).FirstOrDefault() ?? x.Of ?? x.Supplier ?? x.FileName, x.EndedAt, x.Good }).ToListAsync(cancel);
+            .Select(x => new { x.Id, x.Run, Name = db.Profiles.Where(profile => db.Versions.Any(version => version.Id == x.VersionId && version.ProfileId == profile.Id)).Select(profile => profile.Name).FirstOrDefault() ?? x.Of ?? x.Supplier, x.FileName, x.EndedAt, x.Good, x.ByItself }).ToListAsync(cancel);
         var ids = runs.Select(run => run.Run).ToList();
         var files = (await db.Files.Where(x => ids.Contains(x.RunId) && x.Kind == OutputFileKind.Output).OrderBy(x => x.Id).Select(x => new { x.RunId, x.Name }).ToListAsync(cancel)).ToLookup(file => file.RunId, file => file.Name);
-        return [.. runs.Select(run => new WrittenLine(run.Id, run.Name, run.EndedAt, run.Good, [.. files[run.Run]]))];
+        return [.. runs.Select(run => new WrittenLine(run.Id, run.Name ?? run.FileName, run.Name is null ? null : run.FileName, run.EndedAt, run.Good, [.. files[run.Run]], run.ByItself))];
     }
 
     /// <summary>The lists of a supplier that wait for somebody, the newest first.</summary>
@@ -116,6 +116,14 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
     {
         var open = db.Deliveries.Where(x => x.ProfileId == profile && DeliveryStates.Open.Contains(x.State));
         return (await Lines(open).Take(Limits.WrittenShown).ToListAsync(cancel), await open.CountAsync(cancel));
+    }
+
+    /// <summary>What became of these files so far.</summary>
+    public async Task<ArrivedFiles> ArrivedAsync(Person actor, IReadOnlyList<long> ids, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var there = await db.Deliveries.Where(x => ids.Contains(x.Id)).Select(x => db.Runs.Any(run => run.Id == x.WrittenRunId && run.ByItself)).ToListAsync(cancel);
+        return new ArrivedFiles(there.Count, there.Count(byItself => byItself));
     }
 
     public Task<int> CountAsync(Person actor, CancellationToken cancel = default)
@@ -149,6 +157,8 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
             CanKeep = OtherProfile.CanKeep(one.State, one.WrittenRunId is not null, one.RunId == one.WrittenRunId),
             CanAnswerAgain = one.State != DeliveryState.Question && one.ProfileId is not null && QuestionService.IsPossible(one.State, one.Answers.Count > 0),
             Changed = await orders.ChangedSinceAsync(one, cancel),
+            Last = one is { State: DeliveryState.Check, ProfileId: { } supplier } && await LastOutput.IdAsync(db, supplier, id, cancel) is { } last ? await db.Deliveries.Where(x => x.WrittenRunId == last).Select(x => new EarlierDelivery(x.Id, x.CreateDate)).SingleOrDefaultAsync(cancel) : null,
+            Learned = one.State == DeliveryState.Done && one.RunId == one.WrittenRunId ? await db.Versions.Where(x => x.ProfileId == one.ProfileId && x.DeliveryId == id).MaxAsync(x => (int?)x.Number, cancel) : null,
         };
     }
 
@@ -237,7 +247,10 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
 
     private IQueryable<DeliveryLine> Lines(IQueryable<Delivery> deliveries) =>
         deliveries.OrderByDescending(x => x.Id).Select(x => new DeliveryLine(x.Id, x.FileName, x.CreateDate, x.State, x.Rows, x.ColumnCount,
-            db.Profiles.Where(profile => profile.Id == x.ProfileId).Select(profile => profile.Name).FirstOrDefault() ?? x.Supplier ?? db.Drafts.Where(draft => draft.ProfileId == null && draft.DeliveryId == x.Id).Select(draft => draft.Name).FirstOrDefault(), null));
+            db.Profiles.Where(profile => profile.Id == x.ProfileId).Select(profile => profile.Name).FirstOrDefault() ?? x.Supplier ?? db.Drafts.Where(draft => draft.ProfileId == null && draft.DeliveryId == x.Id).Select(draft => draft.Name).FirstOrDefault(), null)
+        {
+            ByItself = x.State == DeliveryState.Done && db.Runs.Any(run => run.Id == x.WrittenRunId && run.ByItself),
+        });
 
     private async Task<ReceivedFile?> ReceiveAsync(SentFile file, CancellationToken cancel)
     {

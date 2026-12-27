@@ -24,13 +24,13 @@ public sealed record WordList(IReadOnlyList<WordRow> Rows)
 
     public IEnumerable<WordRow> Of(string field) => Rows.Where(row => row.Word?.FieldId == field);
 
-    /// <summary>The dictionary with a word on top that a list has taught.</summary>
+    /// <summary>The dictionary with a word that a list has taught. It comes last: what is called "UVP" at one supplier takes nothing away from the field UVP of the next one.</summary>
     /// <returns>Nothing when it cannot be a word: it is known already, made up for a column without a name, too long, or a star in it would make a pattern of it.</returns>
     public WordList? Learn(string column, string field, string supplier)
     {
         ArgumentNullException.ThrowIfNull(column);
         var word = column.Trim();
         return word.Length is 0 or > Limits.Word || word.Contains('*', StringComparison.Ordinal) || MadeUpName.Of(word) is not null || Rows.Count >= Limits.WordsOfATarget || Rows.Any(row => row.Word is { } other && NameKey.Same(other.Word, word))
-            ? null : new WordList([new WordRow(Keys.New(), new WordEntry(word, field), supplier), .. Rows]);
+            ? null : new WordList([.. Rows, new WordRow(Keys.New(), new WordEntry(word, field), supplier)]);
     }
 }

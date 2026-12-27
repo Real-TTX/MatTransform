@@ -33,8 +33,8 @@ public sealed class NewVersionTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Equal((2, 5, false), (good.VersionNumber, good.Good, good.IsBlocked));
         var run = (await app.ResultAsync(person, waits)).Run!;
         Assert.Equal((2, true), (run.VersionNumber, run.IsBlocked));
-        Assert.Equal([CheckCode.NewVersion, CheckCode.ColumnsMissing], run.Reasons.Select(reason => reason.Code).Take(2));
-        Assert.Equal("Das Profil hat jetzt Fassung 2.", run.Reasons[0].Text("de"));
+        Assert.Equal((CheckCode.ColumnsMissing, CheckCode.NewVersion), (run.Reasons[0].Code, run.Reasons[^1].Code)); // what is grave comes first
+        Assert.Equal("Das Profil hat jetzt Fassung 2.", run.Reasons[^1].Text("de"));
     }
 
     [DbFact]
@@ -54,7 +54,7 @@ public sealed class NewVersionTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Equal(DeliveryState.Done, (await app.DeliveryAsync(delivery)).State);
         Assert.Equal(before.Files.Select(file => file.Id), after.Files.Select(file => file.Id));
         Assert.Equal((before.Written!.Id, before.Written.Id), (after.Written!.Id, after.Shown!.Id));
-        Assert.Equal([CheckCode.NewVersion, CheckCode.ColumnsMissing], after.Stopped.Select(reason => reason.Code).Take(2));
+        Assert.Equal((CheckCode.ColumnsMissing, CheckCode.NewVersion), (after.Stopped[0].Code, after.Stopped[^1].Code));
 
         await PointToAsync(person, other, "price"); // the old column is right again, so it can go out after all
         after = await app.ResultAsync(person, delivery);

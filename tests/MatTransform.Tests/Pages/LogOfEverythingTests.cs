@@ -132,9 +132,11 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await app.WorkAsync("files");
         var list = (await ada.UploadAsync("/import", ("Lindvogel neu.csv", Encoding.UTF8.GetBytes(PutOut.List)))).Location!.Split('?')[0];
         await app.WorkAsync("files");
-        await HandleAsync(ada, list, "Release");
-        await ada.FillAsync(list.Replace("/deliveries", "/import", StringComparison.Ordinal), ("Profile", await app.WithDbAsync(db => db.Profiles.Select(x => x.Id.ToString()).SingleAsync())));
-        await app.WorkAsync("files");
+        var profile = await app.WithDbAsync(db => db.Profiles.Select(x => x.Id.ToString()).SingleAsync());
+        await PressAsync(ada, "/profiles/" + profile, "Copy");
+        var copy = await app.WithDbAsync(db => db.Profiles.Where(x => x.Id.ToString() != profile).Select(x => x.Id.ToString()).SingleAsync());
+        await ChooseAsync(ada, list, copy);
+        await ChooseAsync(ada, list, profile);
         var result = await ada.GetAsync(saved.Location!);
         await HandleAsync(ada, saved.Location!, "PutOut", ("Run", result.Values("Run")[0]), ("Outputs", result.Values("Outputs")[0]));
         await app.WorkAsync("files");
@@ -143,16 +145,22 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await HandleAsync(ada, list, "Retry");
         await app.WithDbAsync(db => db.Jobs.ExecuteUpdateAsync(set => set.SetProperty(x => x.Lost, 2))); // the program has died twice over it
         await app.WorkAsync("files");
-        await HandleAsync(ada, list, "Release");
+        await ChooseAsync(ada, list, copy);
+        await PressAsync(ada, "/profiles/" + copy, "Delete");
+        await ChooseAsync(ada, list, profile);
         await KnownAsync(ada, list, id);
+    }
+
+    private async Task ChooseAsync(Browser ada, string list, string profile)
+    {
+        await ada.FillAsync(list.Replace("/deliveries", "/import", StringComparison.Ordinal), ("Profile", profile));
+        await app.WorkAsync("files");
     }
 
     /// <summary>The next lists of a supplier, and what becomes of the profile.</summary>
     private async Task KnownAsync(Browser ada, string before, long id)
     {
         var profile = "/profiles/" + await app.WithDbAsync(db => db.Profiles.Select(x => x.Id).SingleAsync());
-        await ada.FillAsync(before.Replace("/deliveries", "/import", StringComparison.Ordinal), ("Profile", profile.Split('/')[^1]));
-        await app.WorkAsync("files");
         var again = await ada.GetAsync(before);
         await HandleAsync(ada, before, "PutOut", ("Run", again.Values("Run")[0]), ("Outputs", again.Values("Outputs")[0]));
         await app.WorkAsync("files");

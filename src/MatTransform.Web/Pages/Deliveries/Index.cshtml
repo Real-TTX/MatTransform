@@ -5,6 +5,10 @@
   ViewData["Sub"] = T["Deliveries.Sub"];
   ViewData["Again"] = Model.Again;
 }
+@if (Model.Arrived is { Count: > 0 } arrived)
+{
+  <div class="mat-alert mat-alert--info" id="arrived">@UiHtml.Icon("check-circle")<div class="mat-alert__body" data-news>@(arrived.ByItself == 0 ? T["Import.Done", arrived.Count] : T[arrived.ByItself == 1 ? "Import.Alone.One" : "Import.Alone", arrived.Count, arrived.ByItself])</div></div>
+}
 @if (Model.Total == 0)
 {
   <div class="mat-empty mat-empty--first">
@@ -42,7 +46,7 @@ else
               <td data-label="@T["Deliveries.Supplier"]" class="@(line.Supplier is null ? "mat-hide-sm" : "")">@(line.Supplier ?? "–")</td>
               <td data-label="@T["Deliveries.At"]">@T.At(line.At)</td>
               <td data-label="@T["Deliveries.RowsHead"]" class="mat-num @(line.Rows is null ? "mat-hide-sm" : "mat-table__keep-label")">@(line.Rows is { } rows ? UiHtml.Number(rows) : "–")</td>
-              <td data-label="@T["Deliveries.State"]"><partial name="_State" model="look" /></td>
+              <td data-label="@T["Deliveries.State"]"><partial name="_State" model="look" />@if (line.ByItself) { <small class="tf-alone">@T["Deliveries.ByItself"]</small> }</td>
             </tr>
           }
         </tbody>

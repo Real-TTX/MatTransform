@@ -36,7 +36,14 @@ public sealed record VersionWords(FieldList Fields, IReadOnlyDictionary<string, 
 /// <param name="HasList">There is a list to open the workbench with.</param>
 /// <param name="Seen">What the form with the name has to carry along.</param>
 public sealed record ProfileView(long Id, string Name, string? Description, int Version, ProfileContent Content, VersionWords Words, IReadOnlyList<VersionLine> Newest, int Versions,
-    IReadOnlyList<DeliveryLine> Open, int OpenCount, OwnChanges? Changes, bool HasList, string Seen);
+    IReadOnlyList<DeliveryLine> Open, int OpenCount, OwnChanges? Changes, bool HasList, string Seen)
+{
+    /// <summary>The fields that hold the name of the supplier. They change with it.</summary>
+    public IReadOnlyList<string> Named { get; init; } = [];
+
+    /// <summary>Every list waits, because nothing tells its articles apart.</summary>
+    public bool CannotCompare { get; init; }
+}
 
 /// <summary>One version beside another one.</summary>
 /// <param name="Current">The number of the version that holds.</param>
@@ -44,6 +51,13 @@ public sealed record ProfileView(long Id, string Name, string? Description, int 
 public sealed record VersionPair(long Profile, string Name, VersionSide Before, VersionSide After, int Current, IReadOnlyList<int> Numbers)
 {
     public IReadOnlyList<VersionChange> Changes => VersionDiff.Between(Before.Content, After.Content);
+}
+
+/// <summary>What somebody has changed and not saved yet, beside the version that holds.</summary>
+/// <param name="Name">The supplier.</param>
+public sealed record DraftPair(long Draft, string Name, VersionSide Saved, ProfileContent Mine, VersionWords Words)
+{
+    public IReadOnlyList<VersionChange> Changes => VersionDiff.Between(Saved.Content, Mine);
 }
 
 /// <param name="IsUsable">Its target is still there.</param>

@@ -154,7 +154,10 @@ async function together(browser, page, bench, delivery) {
   check(await told(guest, 'Profil gespeichert (Fassung 2).'), 'somebody else opens the same profile, changes it and saves');
   await Promise.all([page.waitForNavigation(), page.click('#save')]);
   check((await text(page)).includes('Hanna Beispiel hat inzwischen Fassung 2 gespeichert') && await page.locator('#save').count() === 0, 'whoever saves after that hears of it, and nothing is overwritten');
-  await tour(browser, [['workbench-overtaken', at(page)]], await page.context().storageState());
+  await press(page, '#compare');
+  const beside = await page.locator('main').innerText();
+  check(beside.includes('Fassung 2 (Hanna Beispiel)') && beside.includes('Deine Änderungen') && beside.includes('2 Unterschiede') && await page.locator('#restore').count() === 0, 'both sides stand beside each other, and nothing there undoes the other one');
+  await tour(browser, [['workbench-overtaken', bench + '/fields/name'], ['workbench-compare', at(page)]], await page.context().storageState());
   await speak(page, 'de');
   await page.goto(`${HOME}${bench}/fields/name`);
   await calm(page);
@@ -163,14 +166,31 @@ async function together(browser, page, bench, delivery) {
   await guest.context().close();
 }
 
-/** The wrong supplier was chosen, and that can be taken back as long as nothing has gone out. */
-async function wrong(page, choose) {
+/** The same supplier for another shop: a copy of its profile. */
+async function twin(page, delivery) {
+  await page.goto(HOME + delivery);
+  await press(page, '.mat-page__sub a');
+  await press(page, '#copy');
+  await page.fill('[name=Name]', 'Falkner Zwei');
+  await press(page, 'form.mat-form .mat-btn--primary');
+  return at(page);
+}
+
+/** The wrong supplier was chosen. Another one is only taken when somebody has chosen it. */
+async function wrong(page, choose, copy) {
+  const delivery = choose.replace('import', 'deliveries');
   await page.goto(HOME + choose);
-  check((await text(page)).includes('21 von 21 Spalten passen.') && await page.locator('.mat-picker__trigger').first().innerText().then(words => words.includes('Falkner')), 'the profile whose columns fit is chosen already');
+  check((await text(page)).includes('21 von 21 Spalten passen.') && await page.locator('.mat-picker__trigger').first().innerText().then(words => words.includes('Falkner Zwei')), 'the other profile whose columns fit is chosen already');
+  await page.goto(HOME + delivery);
+  check(!(await page.locator('.mat-page__sub').innerText()).includes('Falkner Zwei') && !(await text(page)).includes('Profil wählen\n'), 'looking for another one changes nothing');
+  await press(page, '#release');
   await press(page, '[action$="handler=Profile"] button[type=submit]');
   await done(page);
-  await press(page, '#release');
-  check(at(page) === choose && (await text(page)).includes('Vorhandenes Profil'), 'a wrong profile can be taken away again, and the list waits for the right one');
+  check((await page.locator('.mat-page__sub').innerText()).includes('Falkner Zwei') && (await page.locator('.mat-timeline').innerText()).includes('Anderes Profil gesucht'), 'as soon as it is chosen the list belongs to it, and the history blames nobody');
+  await page.goto(HOME + copy);
+  await confirm(page, '#delete', '„Falkner Zwei“ löschen?');
+  await page.goto(HOME + delivery);
+  check((await page.locator('.mat-timeline').innerText()).includes('Profil Falkner Zwei wurde gelöscht'), 'a list whose profile is deleted says so');
 }
 
 /** A workbook with several sheets: the page says which one is read until somebody has said that it is the right one. */
@@ -230,6 +250,8 @@ async function output(browser, page) {
   await anew(page);
   const again = await change(browser, page, delivery);
   const few = await send(page, half());
+  const copy = await twin(page, few);
+  await page.goto(HOME + few);
   await press(page, '#release');
   const open = at(page);
   check(open === few.replace('deliveries', 'import'), 'a list that was recognised wrongly can get another profile');
@@ -241,7 +263,7 @@ async function output(browser, page) {
   check((await text(page)).includes('Zu prüfen') && (await text(page)).includes('Profil, Fassung 3') && await page.locator('.tf-files a').count() === 4, 'only saving exports nothing: the result is new, and the files of before are still there');
   await tour(browser, [['delivery-check', delivery]], await page.context().storageState());
   await speak(page, 'de');
-  await wrong(page, open);
+  await wrong(page, open, copy);
   await without(browser, page, delivery);
   await sheets(browser, page);
 }

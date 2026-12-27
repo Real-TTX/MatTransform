@@ -45,7 +45,7 @@ public static class RunCompare
         if (same.Found > 0)
         {
             reasons.AddRange(fields.Where(field => field.Type == FieldType.Money).SelectMany(field => PriceCompare.Of(last, run, same, field)));
-            reasons.AddRange(isOther ? [] : Values(last, same, fields, supplier));
+            reasons.AddRange(isOther ? [] : Values(last, run, same, fields, supplier));
         }
 
         reasons.AddRange(fields.Select(field => Missing(last, run, field)).OfType<CheckReason>());
@@ -66,15 +66,20 @@ public static class RunCompare
 
     internal static string Of(long number) => number.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>The profile still fills the field the same way. When it does not, other names come from the profile, and nobody has to ask whether it is the right supplier.</summary>
+    private static bool IsFilledAlike(DeliveryRun last, DeliveryRun run, string field) => MappingOf(last, field) == MappingOf(run, field);
+
+    private static string MappingOf(DeliveryRun run, string field) => EngineJson.HashOf(run.Input.Profile.Fields.Where(mapping => mapping.FieldId == field));
+
     /// <summary>
     /// What has become of everything that is no price. A column that is mixed up with another one changes in every article. A stock does too, and somebody has let it go: from then on that is what
     /// the field is like.
     /// </summary>
-    private static IEnumerable<CheckReason> Values(DeliveryRun last, SameArticles same, IReadOnlyList<TargetField> fields, string supplier)
+    private static IEnumerable<CheckReason> Values(DeliveryRun last, DeliveryRun run, SameArticles same, IReadOnlyList<TargetField> fields, string supplier)
     {
         var changed = fields.Where(field => field.Type != FieldType.Money).Select(field => (Field: field, Now: same.Changes(field.Id)))
             .Where(one => one.Now.Changed > Few && one.Now.Changed * 2 >= one.Now.Compared && !(LevelOf(last, one.Field.Id)?.Changed * 2 >= Share(one.Now))).ToList();
-        if (same.Names() is { Other: > 0 } names && names.Other * 2 >= names.Compared && last.Articles.Telling.Any(id => changed.Exists(one => one.Field.Id == id)))
+        if (same.Names() is { Other: > 0 } names && names.Other * 2 >= names.Compared && last.Articles.Telling.Any(id => changed.Exists(one => one.Field.Id == id) && IsFilledAlike(last, run, id)))
         {
             yield return new CheckReason(CheckCode.OtherNames, Of(names.Other), Of(names.Compared), supplier);
             changed.RemoveAll(one => last.Articles.Telling.Contains(one.Field.Id));

@@ -31,8 +31,13 @@ public sealed class IndexModel(DeliveryService deliveries) : PersonPage
     /// <summary>As long as something is going on this page looks how it goes on.</summary>
     public string? Again { get; private set; }
 
-    public async Task OnGetAsync()
+    /// <summary>What became of the files that somebody has just imported.</summary>
+    public ArrivedFiles? Arrived { get; private set; }
+
+    /// <param name="new">The numbers of these files.</param>
+    public async Task OnGetAsync(List<long>? @new)
     {
+        Arrived = @new is { Count: > 0 and <= Limits.Uploads } ? await deliveries.ArrivedAsync(Person, @new, Ct) : null;
         Show = Enum.TryParse<DeliveryFilter>(Request.Query["show"], ignoreCase: true, out var show) && Enum.IsDefined(show) ? show : DeliveryFilter.All;
         var search = ListQuery.Text(Request, "q");
         Lines = await deliveries.ListAsync(Person, Show, search, ListQuery.Page(Request), Ct);

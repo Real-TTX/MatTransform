@@ -91,12 +91,13 @@ public sealed class ProfileEditTests
     }
 
     [Fact]
-    public void Another_name_reaches_the_supplier_field_unless_somebody_has_filled_it_in()
+    public void Another_name_reaches_every_field_that_holds_the_old_one()
     {
         var content = Empty with { Profile = new Profile { Fields = [new("supplier", null) { Steps = [new FixedValue("Pellin")] }] } };
         Assert.Equal([new FixedValue("Tannhof")], ProfileEdit.StepsOf(ProfileEdit.Rename(content, "Pellin", "Tannhof"), "supplier"));
         var own = ProfileEdit.AddStep(content, "supplier", new FixedValue("Pellin"), out _);
-        Assert.Equal([new FixedValue("Pellin")], ProfileEdit.StepsOf(ProfileEdit.Rename(own, "Pellin", "Tannhof"), "supplier"));
+        Assert.Equal([new FixedValue("Tannhof")], ProfileEdit.StepsOf(ProfileEdit.Rename(own, "Pellin", "Tannhof"), "supplier"));
+        Assert.Equal([new FixedValue("Pellin")], ProfileEdit.StepsOf(ProfileEdit.Rename(content, "Falkner", "Tannhof"), "supplier")); // that is something else
     }
 
     [Fact]
@@ -150,5 +151,15 @@ public sealed class ProfileEditTests
     [InlineData("Artikelliste Tannhof 2027.csv", "Tannhof")]
     [InlineData("Preisliste.csv", "")]
     [InlineData("2027-01.csv", "")]
+    [InlineData("tannhof_januar.csv", "Tannhof")]
+    [InlineData("Tannhof Januar 2027.xlsx", "Tannhof")]
+    [InlineData("januar_tannhof.csv", "Tannhof")]
+    [InlineData("2027-01 Tannhof Preise.csv", "Tannhof")]
+    [InlineData("tannhof_märz.csv", "Tannhof")]
+    [InlineData("Lindvogel Dec 2026.csv", "Lindvogel")]
+    [InlineData("may_tannhof.csv", "May Tannhof")]
+    [InlineData("August Falkner.csv", "August Falkner")]
+    [InlineData("falkner_farben_mai.csv", "Falkner Farben")]
+    [InlineData("pellin2027.csv", "Pellin")]
     public void The_supplier_is_proposed_after_the_file(string file, string supplier) => Assert.Equal(supplier, SupplierName.Of(file));
 }

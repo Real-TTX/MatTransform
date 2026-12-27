@@ -71,6 +71,43 @@ public sealed class SavingTests(SampleApp app) : IClassFixture<SampleApp>
         Assert.Equal([1, 2, 3], (await VersionsAsync(saved.Profile)).Select(version => version.Number)); // the one of the other is still there
     }
 
+    /// <summary>The person sees the own changes beside what the other one has saved, and not what that one has changed.</summary>
+    [DbFact]
+    public async Task What_the_other_one_has_saved_stands_beside_the_own_changes()
+    {
+        var (person, draft) = await BeginAsync("Pellin");
+        var saved = await app.SaveAsync(person, draft);
+        await app.WorkAsync("files");
+        var other = await app.AddPersonAsync("Berta" + person.Id, AppRole.Editor);
+        var (mine, theirs) = (await app.ReopenAsync(person, saved.Delivery!.Value), (await app.OpenAsync(other, saved.Delivery.Value)).Id);
+        await app.ChangeAsync(other, theirs, content => content with { AlwaysAsk = true });
+        await app.SaveAsync(other, theirs, putOut: false);
+        await app.WorkAsync("files");
+        var pair = await app.WithAsync(sp => sp.GetRequiredService<VersionService>().CompareDraftAsync(person, mine));
+        Assert.Equal((2, other.Name, mine), (pair.Saved.Line.Number, pair.Saved.Line.AuthorName, pair.Draft));
+        Assert.Equal([new VersionChange(VersionPart.Field, "name"), new VersionChange(VersionPart.NextTime)], pair.Changes);
+        await Assert.ThrowsAsync<NotFoundException>(() => app.WithAsync(sp => sp.GetRequiredService<VersionService>().CompareDraftAsync(other, mine)));
+    }
+
+    [DbFact]
+    public async Task Two_who_have_changed_the_same_are_not_in_each_others_way()
+    {
+        var (person, draft) = await BeginAsync("Lindvogel");
+        var saved = await app.SaveAsync(person, draft);
+        await app.WorkAsync("files");
+        var other = await app.AddPersonAsync("Berta" + person.Id, AppRole.Editor);
+        var (mine, theirs) = (await app.ReopenAsync(person, saved.Delivery!.Value, new PutInFront("Neu: ")), await app.ReopenAsync(other, saved.Delivery.Value, new PutInFront("Neu: ")));
+        await app.SaveAsync(other, theirs, putOut: false);
+        await app.WorkAsync("files");
+        var view = await app.OutputAsync(person, mine);
+        Assert.Equal((true, false, 0, other.Name), (view.Draft.Saved!.IsSame, view.Draft.Saved.IsOvertaken, view.Draft.Saved.Changes, view.Draft.Saved.By));
+
+        await app.ChangeAsync(person, mine, content => content with { AlwaysAsk = true }); // from here on it is a change of what the other one has saved
+        view = await app.OutputAsync(person, mine);
+        Assert.Equal((false, false, 1), (view.Draft.Saved!.IsSame, view.Draft.Saved.IsOvertaken, view.Draft.Saved.Changes));
+        Assert.Equal(3, (await app.SaveAsync(person, mine, putOut: false)).Number);
+    }
+
     [DbFact]
     public async Task Two_people_who_save_at_the_same_moment_make_two_versions_or_one_is_told()
     {

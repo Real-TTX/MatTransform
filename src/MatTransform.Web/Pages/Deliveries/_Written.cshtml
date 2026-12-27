@@ -7,7 +7,7 @@
 <section class="mat-card tf-lines">
   <div class="mat-card__head">
     <h2 class="mat-card__title" data-news>@T.Count(written.Good, "Out.Done")</h2>
-    <p class="mat-card__sub">@T.At(written.EndedAt)</p>
+    <p class="mat-card__sub">@T.At(written.EndedAt)@if (written.ByItself) { <span id="alone" data-news> · @T["Out.ByItself"]</span> }</p>
   </div>
   <ul class="mat-itemlist tf-files">
     @foreach (var file in Model.Result.Files)

@@ -224,7 +224,10 @@ public sealed partial class WorkbenchService(AppDbContext db, DraftStore drafts,
 
         if (place.Station == BenchStation.Output)
         {
-            return view with { Output = OutputViews.Draw(source, loaded.Run, settings.Now(clock)) };
+            return view with
+            {
+                Output = OutputViews.Draw(source, loaded.Run, settings.Now(clock)) with { CannotCompare = loaded.Draft.Saved is { } saved && await LastOutput.CannotCompareAsync(db, saved.Profile, cancel) },
+            };
         }
 
         if (place.Station != BenchStation.Reading)

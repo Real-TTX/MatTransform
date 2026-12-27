@@ -36,6 +36,13 @@ public sealed class ResultService(AppDbContext db, FileStore store, RunProgress 
         var files = await db.Files.AsNoTracking().Where(x => x.RunId == one.RunId || x.RunId == one.WrittenRunId).OrderBy(x => x.Id).ToListAsync(cancel);
         var written = runs.Find(run => run.Id == one.WrittenRunId);
         var run = runs.Find(run => run.Id == one.RunId);
+        foreach (var known in runs.Where(known => known.Reasons.Any(reason => reason.Delivery is not null))) // nobody is led to a list that is gone
+        {
+            var ids = known.Reasons.Select(reason => reason.Delivery).OfType<long>().ToList();
+            var there = await db.Deliveries.Where(x => ids.Contains(x.Id)).Select(x => (long?)x.Id).ToListAsync(cancel);
+            known.Reasons = [.. known.Reasons.Select(reason => reason.Delivery is null || there.Contains(reason.Delivery) ? reason : reason.WithoutDelivery())];
+        }
+
         var shown = DeliveryResult.ShownOf(run, written);
         var places = written?.Input.Outputs.Index().ToDictionary(output => output.Item.Key, output => output.Index) ?? [];
         return new DeliveryResult(

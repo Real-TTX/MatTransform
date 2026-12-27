@@ -20,7 +20,8 @@ public enum VersionPart
 }
 
 /// <param name="Field">The id of the field, for <see cref="VersionPart.Field"/>.</param>
-public sealed record VersionChange(VersionPart Part, string? Field = null);
+/// <param name="Asks">The next list waits for a person now, or does not any more, for <see cref="VersionPart.NextTime"/>.</param>
+public sealed record VersionChange(VersionPart Part, string? Field = null, bool Asks = false);
 
 /// <summary>What is new in a version, in a few words that everybody reads in their own language.</summary>
 /// <param name="Changes">How many parts are new.</param>
@@ -28,7 +29,8 @@ public sealed record VersionChange(VersionPart Part, string? Field = null);
 /// <param name="Field">The name that the field had then.</param>
 /// <param name="Origin">Where the version comes from, when nobody has made it in the workbench.</param>
 /// <param name="Names">What stands in the sentence of <paramref name="Origin"/>.</param>
-public sealed record VersionTitle(int Changes, VersionPart? Only = null, string? Field = null, VersionOrigin? Origin = null, IReadOnlyList<string>? Names = null)
+/// <param name="Asks">See <see cref="VersionChange.Asks"/>.</param>
+public sealed record VersionTitle(int Changes, VersionPart? Only = null, string? Field = null, VersionOrigin? Origin = null, IReadOnlyList<string>? Names = null, bool Asks = false)
 {
     /// <summary>The first version of a profile.</summary>
     public static VersionTitle First { get; } = new(0);
@@ -38,6 +40,9 @@ public sealed record VersionTitle(int Changes, VersionPart? Only = null, string?
 
     /// <param name="number">The version that holds again.</param>
     public static VersionTitle Back(int number) => new(0, Origin: VersionOrigin.Restored, Names: [number.ToString(CultureInfo.InvariantCulture)]);
+
+    /// <summary>The supplier is called something else, and so are the fields that say who it is.</summary>
+    public static VersionTitle Renamed(IReadOnlyList<string> fields, string name, string old) => new(1, Origin: VersionOrigin.Renamed, Names: [string.Join(", ", fields), name, old]);
 
     /// <summary>Columns are called something else from now on.</summary>
     public static VersionTitle Answered(IReadOnlyList<ColumnAnswer> learned)
@@ -56,14 +61,14 @@ public sealed record VersionTitle(int Changes, VersionPart? Only = null, string?
         }
 
         var name = only.Field is null ? null : fields.Find(only.Field)?.Field.Name ?? fields.Gone.FirstOrDefault(gone => gone.Id == only.Field)?.Name;
-        return new VersionTitle(1, only.Part, name);
+        return new VersionTitle(1, only.Part, name, Asks: only.Asks);
     }
 
     public string Text(string language) =>
         Origin is { } origin ? TextCatalog.Get(language, $"VersionOrigin.{origin}{(origin == VersionOrigin.Answered && Names!.Count == 1 ? ".Many" : "")}", [.. Names!])
         : Changes == 0 ? TextCatalog.Get(language, "Version.First")
         : Only is null || (Only == VersionPart.Field && string.IsNullOrEmpty(Field)) ? TextCatalog.Get(language, Changes == 1 ? "Version.Changes.One" : "Version.Changes", Changes)
-        : TextCatalog.Get(language, "VersionPart." + Only, Field);
+        : TextCatalog.Get(language, $"VersionPart.{Only}{(Asks ? ".Asks" : "")}", Field);
 }
 
 /// <summary>Where a version comes from that nobody has made in the workbench. The names are stored.</summary>
@@ -72,6 +77,7 @@ public enum VersionOrigin
     Copied,
     Restored,
     Answered,
+    Renamed,
 }
 
 /// <summary>Compares two versions of a profile.</summary>
@@ -95,7 +101,11 @@ public static class VersionDiff
         Compare(VersionPart.ResultRules, old.ResultRules, now.ResultRules);
 
         Compare(VersionPart.Outputs, new { before.Target, Outputs = before.Outputs.Order(StringComparer.Ordinal) }, new { after.Target, Outputs = after.Outputs.Order(StringComparer.Ordinal) });
-        Compare(VersionPart.NextTime, new { before.AlwaysAsk }, new { after.AlwaysAsk });
+        if (before.AlwaysAsk != after.AlwaysAsk)
+        {
+            changes.Add(new VersionChange(VersionPart.NextTime, Asks: after.AlwaysAsk));
+        }
+
         return changes;
 
         void Compare<T>(VersionPart part, T one, T other, string? field = null)

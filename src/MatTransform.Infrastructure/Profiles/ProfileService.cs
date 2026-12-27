@@ -70,10 +70,14 @@ public sealed class ProfileService(AppDbContext db, DeliveryService deliveries, 
         var changes = draft is null ? 0 : VersionDiff.Between(began?.Content ?? version.Content, draft.Content).Count;
         return new ProfileView(id, profile.Name, profile.Description, version.Number, version.Content, await versions.WordsAsync(version.Content, cancel), await versions.NewestAsync(id, 0, Newest, cancel),
             await db.Versions.CountAsync(x => x.ProfileId == id, cancel), open, waiting, changes == 0 ? null : new OwnChanges(draft!.Id, draft.Revision, changes),
-            await db.Deliveries.AnyAsync(x => x.ProfileId == id && DeliveryStates.Calculable.Contains(x.State), cancel), profile.SeenDetails());
+            await db.Deliveries.AnyAsync(x => x.ProfileId == id && DeliveryStates.Calculable.Contains(x.State), cancel), profile.SeenDetails())
+        {
+            Named = await NamedAsync(version.Content, await NamesAsync(id, profile.Name, cancel), cancel),
+            CannotCompare = !version.Content.AlwaysAsk && await LastOutput.CannotCompareAsync(db, id, cancel),
+        };
     }
 
-    /// <summary>Changes the name and the description. What the profile does stays the same, so that makes no version.</summary>
+    /// <summary>Changes the name and the description. Fields that hold the old name get the new one, and that is a new version, because other files come out.</summary>
     /// <param name="seen">What the form has carried along.</param>
     /// <exception cref="ConflictException">Somebody else has changed them.</exception>
     /// <exception cref="RuleException">The name is missing or taken.</exception>
@@ -88,7 +92,7 @@ public sealed class ProfileService(AppDbContext db, DeliveryService deliveries, 
             throw new ConflictException();
         }
 
-        var supplier = await ProfileLines.SupplierAsync(db, name, null, cancel, id);
+        var (supplier, old) = (await ProfileLines.SupplierAsync(db, name, null, cancel, id), profile.Name);
         (profile.Name, profile.NameKey, profile.Description) = (supplier, NameKey.Of(supplier), text);
         if (db.ChangeTracker.HasChanges())
         {
@@ -96,8 +100,56 @@ public sealed class ProfileService(AppDbContext db, DeliveryService deliveries, 
         }
 
         await db.SaveSupplierAsync(cancel);
-        await db.Drafts.Where(x => x.ProfileId == id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Name, supplier).SetProperty(x => x.NameKey, profile.NameKey), cancel); // the workbench shows it
+        if (supplier != old)
+        {
+            await RenameAsync(actor, profile, old, cancel);
+        }
+
+        await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
+    }
+
+    private async Task RenameAsync(Person actor, SupplierProfile profile, string old, CancellationToken cancel)
+    {
+        var current = await db.Versions.AsNoTracking().SingleAsync(x => x.Id == profile.CurrentVersionId, cancel);
+        var names = await NamesAsync(profile.Id, old, cancel);
+        if (await NamedAsync(current.Content, names, cancel) is { Count: > 0 } fields)
+        {
+            var held = names.First(name => current.Content.Profile.Fields.Any(mapping => ProfileEdit.IsNamed(mapping, name)));
+            await writer.AddAsync(actor, profile, Renamed(current.Content), VersionTitle.Renamed(fields, profile.Name, held), current.Number + 1, null, cancel);
+        }
+
+        var target = await db.Targets.FromSql($"""select * from "Target" where "Id" = {profile.TargetId} for update""").SingleAsync(cancel);
+        if (target.Words.Rows.Any(row => row.LearnedFrom == old))
+        {
+            target.Words = new WordList([.. target.Words.Rows.Select(row => row.LearnedFrom == old ? row with { LearnedFrom = profile.Name } : row)]);
+        }
+
+        // what somebody is changing at the moment is not in the way of the new version
+        foreach (var draft in await db.Drafts.FromSql($"""select * from "ProfileDraft" where "ProfileId" = {profile.Id} order by "Id" for update""").ToListAsync(cancel))
+        {
+            var content = Renamed(draft.Content);
+            (draft.Name, draft.NameKey, draft.BaseVersionId) = (profile.Name, profile.NameKey, draft.BaseVersionId == current.Id ? profile.CurrentVersionId : draft.BaseVersionId);
+            if (VersionDiff.Between(draft.Content, content).Count > 0)
+            {
+                draft.Content = content;
+                draft.Revision++;
+            }
+        }
+
+        ProfileContent Renamed(ProfileContent content) => names.Aggregate(content, (so, name) => ProfileEdit.Rename(so, name, profile.Name));
+    }
+
+    /// <summary>What the supplier is called in the files: its name, and in a copy still the one that it was made from.</summary>
+    private async Task<IReadOnlyList<string>> NamesAsync(long profile, string name, CancellationToken cancel) =>
+        await db.Versions.Where(x => x.ProfileId == profile && x.Number == 1).Select(x => x.Title).SingleOrDefaultAsync(cancel) is { Origin: VersionOrigin.Copied, Names: [var from] } && from != name ? [name, from] : [name];
+
+    /// <returns>The names of the fields that hold one of these names.</returns>
+    private async Task<IReadOnlyList<string>> NamedAsync(ProfileContent content, IReadOnlyList<string> names, CancellationToken cancel)
+    {
+        var ids = content.Profile.Fields.Where(mapping => names.Any(name => ProfileEdit.IsNamed(mapping, name))).Select(mapping => mapping.FieldId).ToList();
+        var fields = ids.Count == 0 ? null : (await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Key == content.Target, cancel))?.Fields;
+        return [.. ids.Select(id => fields?.Find(id)?.Field.Name).OfType<string>()];
     }
 
     /// <summary>

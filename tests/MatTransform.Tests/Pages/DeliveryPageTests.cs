@@ -39,13 +39,15 @@ public sealed class DeliveryPageTests(TestApp app) : IClassFixture<TestApp>
     public async Task Several_files_lead_to_the_list()
     {
         using var browser = await CheckerAsync("Several");
-        Assert.Equal("/deliveries", (await browser.UploadAsync("/", ("Pellin.xml", Lists.Xml()), ("Lindvogel.json", Lists.Json()))).Location);
-        var list = await browser.GetAsync("/deliveries");
-        Assert.Contains("data-toast=\"2 Dateien importiert.\"", list.Html, StringComparison.Ordinal);
+        var here = (await browser.UploadAsync("/", ("Pellin.xml", Lists.Xml()), ("Lindvogel.json", Lists.Json()))).Location!;
+        Assert.StartsWith("/deliveries?new=", here, StringComparison.Ordinal);
+        var list = await browser.GetAsync(here);
+        Assert.Contains("2 Dateien importiert.", list.Text, StringComparison.Ordinal);
         Assert.Contains("Wird gelesen", list.Text, StringComparison.Ordinal);
         Assert.Contains("data-again", list.Html, StringComparison.Ordinal);
         await app.WorkAsync("files");
-        Assert.DoesNotContain("data-again", (await browser.GetAsync("/deliveries")).Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-again", (await browser.GetAsync(here)).Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("importiert.", (await browser.GetAsync("/deliveries")).Text, StringComparison.Ordinal);
     }
 
     [DbFact]

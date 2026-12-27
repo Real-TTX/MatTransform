@@ -6,10 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace MatTransform.Web.Pages.Profiles;
 
-/// <param name="Before">What the older version does there.</param>
-/// <param name="After">What the newer one does.</param>
-public sealed record ComparedPart(string Name, string Before, string After);
-
 /// <summary>What is different between two versions, and the way back to an old one.</summary>
 [SignedIn]
 public sealed class VersionModel(VersionService versions) : PersonPage
@@ -19,7 +15,7 @@ public sealed class VersionModel(VersionService versions) : PersonPage
     /// <summary>The version that somebody looks at.</summary>
     public int Number { get; private set; }
 
-    public IReadOnlyList<ComparedPart> Parts { get; private set; } = [];
+    public ComparedTable Table => new(NameOf(Pair.Before), NameOf(Pair.After), ComparedPart.Of(Pair.Changes, new VersionText(Pair.Before.Content, Pair.Before.Words), Pair.Before.Words, new VersionText(Pair.After.Content, Pair.After.Words), Pair.After.Words), SubOf(Pair.Before), SubOf(Pair.After));
 
     public string Here => $"/profiles/{Pair.Profile}";
 
@@ -52,7 +48,9 @@ public sealed class VersionModel(VersionService versions) : PersonPage
     {
         Pair = await versions.CompareAsync(Person, id, number, with, Ct);
         Number = number;
-        var (before, after) = (new VersionText(Pair.Before.Content, Pair.Before.Words), new VersionText(Pair.After.Content, Pair.After.Words));
-        Parts = [.. Pair.Changes.Select(change => new ComparedPart(VersionText.NameOf(change, Pair.After.Words, Pair.Before.Words), before.Of(change), after.Of(change)))];
     }
+
+    private static string NameOf(VersionSide side) => T("Profiles.Number", side.Line.Number);
+
+    private static string SubOf(VersionSide side) => $"{PageTexts.TimeOf(side.Line.At)}, {side.Line.AuthorName}";
 }

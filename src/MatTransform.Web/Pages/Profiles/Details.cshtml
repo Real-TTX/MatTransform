@@ -11,7 +11,7 @@
   <partial name="_FormNotes" model="Model" />
   <div class="mat-card">
     <div class="mat-card__body mat-form__grid">
-      <mat-field name="Name" label="@T["Choose.Supplier"]" value="@Model.Name" required msg-required="@T["Rule.SupplierMissing"]" maxlength="@Limits.Name" autocomplete="off" autofocus="@(Model.FocusOn("Name") == "Name")" full />
+      <mat-field name="Name" label="@T["Choose.Supplier"]" value="@Model.Name" hint="@(profile.Named.Count == 0 ? null : T["Profiles.Named", T.And(profile.Named), profile.Version + 1])" required msg-required="@T["Rule.SupplierMissing"]" maxlength="@Limits.Name" autocomplete="off" autofocus="@(Model.FocusOn("Name") == "Name")" full />
       <mat-field name="Description" kind="textarea" label="@T["Targets.Description"]" value="@Model.Description" maxlength="@Limits.Description" full />
       <div class="mat-field mat-field--full"><span class="mat-label">@T["Choose.Target"]</span><span>@(profile.Words.Target ?? T["Profiles.TargetGone"])</span><span class="mat-hint">@T["Profiles.Target.Where"]</span></div>
     </div>

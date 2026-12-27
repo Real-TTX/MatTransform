@@ -295,6 +295,10 @@ form #taken { justify-self: start; margin-top: var(--mat-space-2); }
 .mat-alert--danger { --tf-tint: var(--mat-danger-bg); }
 .mat-alert:is(.mat-alert--info, .mat-alert--success, .mat-alert--warning, .mat-alert--danger) { background: linear-gradient(var(--tf-tint), var(--tf-tint)), var(--mat-surface); }
 
+/* ---- a toast covers neither the heading of a phone nor the last button of a form ---- */
+@media (max-width: 600px) { .mat-toasts { top: calc(var(--mat-space-2) + var(--mat-safe-top)); } }
+@media (min-width: 1200px) { .mat-toasts { right: auto; left: 50%; } }
+
 /* long names: rather break a word than cut it off */
 .mat-page__title, .mat-check__text, .mat-alert, .mat-dialog, .mat-toast, .tf-people td, .tf-once { overflow-wrap: anywhere; }
 @media (max-width: 720px) { .mat-table td { overflow-wrap: anywhere; } } /* in other tables only where they stand as cards */

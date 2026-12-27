@@ -77,6 +77,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/targets/{id:long}/outputs/{output}"] = [Away, No, No, Ok, Ok],
         ["/targets/{id:long}/words"] = [Away, Ok, Ok, Ok, Ok],
         ["/targets/{id:long}/words/{word}"] = [Away, No, No, Ok, Ok],
+        ["/workbench/{draft:long}/compare"] = [Away, No, No, 404, 404], // the first draft is one for a new supplier
         ["/workbench/{draft:long}/{station=fields}/{field?}"] = [Away, No, No, Ok, Ok],
     };
 

@@ -87,7 +87,8 @@ public sealed record BenchDraft(long Id, int Revision, string Name, ProfileConte
 /// <param name="Current">The number of the version that holds now.</param>
 /// <param name="By">Who has saved that one.</param>
 /// <param name="Changes">How many parts are different from the one it began with.</param>
-public sealed record BenchSaved(long Profile, int Began, int Current, string By, int Changes)
+/// <param name="IsSame">Somebody else has saved the very same changes, so there is nothing left to save.</param>
+public sealed record BenchSaved(long Profile, int Began, int Current, string By, int Changes, bool IsSame = false)
 {
     /// <summary>Somebody else has saved in the meantime, and saving now would undo it.</summary>
     public bool IsOvertaken => Current != Began && Changes > 0;

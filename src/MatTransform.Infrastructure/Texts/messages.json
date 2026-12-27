@@ -62,7 +62,7 @@
   "Rule.FieldInRules": { "de": "Eine Regel braucht das Feld: {0}. Nimm es dort zuerst heraus.", "en": "A rule needs the field: {0}. Remove it there first." },
   "Rule.SupplierMissing": { "de": "Der Lieferant fehlt noch.", "en": "The supplier is still missing." },
   "Rule.ProfileCalculating": { "de": "Hier wird gerade gerechnet. Versuch es gleich noch einmal.", "en": "This is being calculated right now. Try again in a moment." },
-  "Rule.ProfileFile": { "de": "Dafür braucht es eine Datei. Importiere eine von diesem Lieferanten.", "en": "This needs a file. Import one from this supplier." },
+  "Rule.ProfileFile": { "de": "Zum Ändern brauchst du eine Datei von diesem Lieferanten.", "en": "To change it you need a file from this supplier." },
   "Rule.VersionTarget": { "de": "Das Ziel dieser Fassung gibt es nicht mehr.", "en": "The target of this version no longer exists." },
   "Rule.AnswerMissing": { "de": "{0}: Wähle eine Spalte.", "en": "{0}: Choose a column." },
   "Rule.AnswerNeeded": { "de": "{0}: Ohne diese Spalte geht es nicht.", "en": "{0}: It does not work without this column." },

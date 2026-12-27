@@ -339,10 +339,11 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
     }
 
     [DbFact]
-    public async Task Whoever_may_only_deliver_chooses_the_profile_and_can_take_it_back()
+    public async Task Whoever_may_only_deliver_chooses_the_profile_and_can_choose_another_one()
     {
         var (person, target) = await BeginAsync();
         var profile = (await app.PutOutAsync(person, target, "Pellin Licht " + person.Id)).Profile;
+        var right = (await app.PutOutAsync(person, target, "Pellin Farben " + person.Id)).Profile;
         await app.ForgetAsync(); // otherwise the file is recognised
         using var browser = await app.BrowserAsync(await app.AddPersonAsync("Checks" + person.Id, AppRole.Checker));
         var sent = (await browser.UploadAsync("/import", ("Pellin Licht.csv", Encoding.UTF8.GetBytes(PutOut.List)))).Location!;
@@ -355,8 +356,12 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
         await app.WorkAsync("files");
         var page = await browser.GetAsync(here);
         Assert.Contains("Anderes Profil wählen", page.Text, StringComparison.Ordinal);
-        Assert.Equal(choose, (await browser.SendToAsync(here + "?handler=Release", page)).Location);
-        Assert.Equal(DeliveryState.Choosing, (await app.DeliveryAsync(Number(here))).State);
+        Assert.Contains($"href=\"{choose}\"", page.Html, StringComparison.Ordinal);
+        Assert.Contains("Pellin Farben", (await browser.GetAsync(choose)).Text, StringComparison.Ordinal);
+        Assert.Equal((DeliveryState.Check, profile), (await app.DeliveryAsync(Number(here)) is var before ? before.State : default, before.ProfileId)); // looking changes nothing
+        await browser.FillAsync(choose, ("Profile", Text(right)));
+        await app.WorkAsync("files");
+        Assert.Equal(right, (await app.DeliveryAsync(Number(here))).ProfileId);
     }
 
     /// <summary>Between looking and putting out somebody has deleted one of the files that were to be made.</summary>

@@ -37,20 +37,32 @@ internal static class Lists
         return stream.ToArray();
     }
 
+    /// <summary>A workbook with these sheets.</summary>
+    public static byte[] Workbook(params (string Name, IEnumerable<object[]> Rows)[] sheets)
+    {
+        using var stream = new MemoryStream();
+        WriteXlsx(stream, sheets);
+        return stream.ToArray();
+    }
+
+    public static void WriteXlsx(Stream target, IEnumerable<object[]> rows, string sheet = "Preise") => WriteXlsx(target, [(sheet, rows)]);
+
     /// <summary>A workbook the way Excel writes it: every text once in a list of its own, the cells only name its place.</summary>
-    public static void WriteXlsx(Stream target, IEnumerable<object[]> rows, string sheet = "Preise")
+    private static void WriteXlsx(Stream target, (string Name, IEnumerable<object[]> Rows)[] sheets)
     {
         using var zip = new ZipArchive(target, ZipArchiveMode.Create, leaveOpen: true);
         Part(zip, "[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>""");
         Part(zip, "_rels/.rels", $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{Office}/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
-        Part(zip, "xl/workbook.xml", $"""<workbook xmlns="{Main}" xmlns:r="{Office}"><sheets><sheet name="{sheet}" sheetId="1" r:id="s1"/></sheets></workbook>""");
-        Part(zip, "xl/_rels/workbook.xml.rels", $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="s1" Type="{Office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="t1" Type="{Office}/sharedStrings" Target="sharedStrings.xml"/></Relationships>""");
+        Part(zip, "xl/workbook.xml", $"""<workbook xmlns="{Main}" xmlns:r="{Office}"><sheets>{string.Concat(sheets.Select((sheet, i) => $"<sheet name=\"{sheet.Name}\" sheetId=\"{i + 1}\" r:id=\"s{i + 1}\"/>"))}</sheets></workbook>""");
+        Part(zip, "xl/_rels/workbook.xml.rels", $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{string.Concat(sheets.Select((_, i) => $"<Relationship Id=\"s{i + 1}\" Type=\"{Office}/worksheet\" Target=\"worksheets/sheet{i + 1}.xml\"/>"))}<Relationship Id="t1" Type="{Office}/sharedStrings" Target="sharedStrings.xml"/></Relationships>""");
 
-        var (texts, number) = (new Dictionary<string, int>(StringComparer.Ordinal), 0);
-        using (var writer = Open(zip, "xl/worksheets/sheet1.xml"))
+        var texts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (place, sheet) in sheets.Index())
         {
+            var number = 0;
+            using var writer = Open(zip, $"xl/worksheets/sheet{place + 1}.xml");
             writer.Write($"""<worksheet xmlns="{Main}"><sheetData>""");
-            foreach (var row in rows)
+            foreach (var row in sheet.Rows)
             {
                 writer.Write(string.Create(CultureInfo.InvariantCulture, $"""<row r="{++number}">"""));
                 for (var i = 0; i < row.Length; i++)

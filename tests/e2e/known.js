@@ -27,7 +27,7 @@ async function first(page) {
   await press(page, 'form:has([name=Name]) button[type=submit]');
   await calm(page);
   await go(page, '#station-4');
-  check(await page.locator('#ask-false').isChecked(), 'the last station says what happens next time: a list without a hint goes out at once');
+  check(await page.locator('#ask-false').isChecked(), 'the last station says what happens next time: a list like the last one goes out by itself');
   await Promise.all([page.waitForURL(/\/deliveries\/\d+$/), page.click('#next')]);
   await page.waitForFunction(() => !document.querySelector('main .mat-pill--info'));
   check(await pill(page) === 'Ausgegeben', 'the first list goes out at a click');
@@ -37,12 +37,15 @@ async function first(page) {
 }
 
 /** Nobody has to do anything for the second one. */
-async function second(page) {
+async function second(browser, page) {
   await send(page, list('februar'));
   check(await pill(page) === 'Ausgegeben' && await page.locator('.tf-files a').count() > 0, 'the second list of the supplier goes out without a click');
-  check((await page.locator('.mat-timeline').innerText()).includes('Als Pellin Farben erkannt'), 'and its history says how');
+  check((await page.locator('.mat-timeline').innerText()).includes('Als Pellin Farben erkannt') && (await page.locator('.mat-timeline').innerText()).includes('von selbst ausgegeben'), 'and its history says how');
+  check((await page.locator('#alone').innerText()).includes('Von selbst ausgegeben, wie letztes Mal.'), 'the page says that nobody has pressed a button');
+  await tour(browser, [['delivery-alone', at(page)], ['deliveries-alone', '/deliveries'], ['home-alone', '/']], await page.context().storageState());
+  await speak(page, 'de');
   await page.goto(HOME + '/');
-  check(/Pellin Farben\s+40 Artikel/.test(await page.locator('#written').innerText()), 'the start page says what has gone out');
+  check(/Pellin Farben\s+pellin_farben_februar\.csv · 40 Artikel[^\n]*von selbst/.test(await page.locator('#written').innerText()), 'the start page says what has gone out, from which file, and that nobody did it');
 }
 
 /** A column with a new name. */
@@ -113,6 +116,21 @@ async function profiles(browser, page, profile) {
   await page.waitForTimeout(1500);
 }
 
+/** The supplier is called something else, and so is what the files say. */
+async function rename(browser, page, profile) {
+  await page.goto(HOME + profile + '/details');
+  check((await text(page)).includes('Ein neuer Name steht auch in Lieferant'), 'before a supplier is renamed the page says what changes with it');
+  await tour(browser, [['profile-rename', at(page)]], await page.context().storageState());
+  await speak(page, 'de');
+  await page.goto(HOME + profile + '/details');
+  await page.fill('[name=Name]', 'Pellin Farbwelt');
+  await press(page, 'form.mat-form .mat-btn--primary');
+  check((await page.locator('#versions').innerText()).includes('Lieferant: „Pellin Farbwelt“ statt „Pellin Farben“'), 'and the new name is in the next version');
+  await page.goto(HOME + profile + '/details');
+  await page.fill('[name=Name]', 'Pellin Farben');
+  await press(page, 'form.mat-form .mat-btn--primary');
+}
+
 async function copies(page, profile) {
   await page.goto(HOME + profile);
   await press(page, '#copy');
@@ -120,7 +138,7 @@ async function copies(page, profile) {
   await page.fill('[name=Name]', 'Pellin Lacke');
   await page.fill('[name=Description]', 'Kommt jeden Monat');
   await press(page, 'form.mat-form .mat-btn--primary');
-  check((await text(page)).includes('Kopie von Pellin Farben') && (await text(page)).includes('Dafür braucht es eine Datei'), 'the copy says where it comes from, and that it needs a list');
+  check((await text(page)).includes('Kopie von Pellin Farben') && (await text(page)).includes('Zum Ändern brauchst du eine Datei von diesem Lieferanten.'), 'the copy says where it comes from, and that it needs a list');
   await confirm(page, '#delete', '„Pellin Lacke“ löschen?');
   check(at(page) === '/profiles' && !(await text(page)).includes('Pellin Lacke'), 'and can be deleted');
 }
@@ -158,11 +176,12 @@ async function remove(browser, page, profile, waiting) {
 async function known(browser, page) {
   await speak(page, 'de');
   const profile = await first(page);
-  await second(page);
+  await second(browser, page);
   await question(browser, page, profile);
   const [few] = await strange(browser, page);
   await profiles(browser, page, profile);
   await checker(browser, page);
+  await rename(browser, page, profile);
   await copies(page, profile);
   await remove(browser, page, profile, few);
 }

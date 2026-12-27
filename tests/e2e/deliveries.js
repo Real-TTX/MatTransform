@@ -88,7 +88,7 @@ async function refused(page) {
 async function several(page) {
   await page.goto(HOME + '/import');
   await choose(page, [file('falkner-farben.csv'), file('pellin-leuchten.json')]);
-  check(at(page) === '/deliveries' && await told(page, '2 Dateien importiert.'), 'several files arrive at once');
+  check(at(page) === '/deliveries' && (await page.locator('#arrived').innerText()).includes('2 Dateien importiert.'), 'several files arrive at once');
   await read(page);
   check(await page.locator('tbody tr').count() === 4 && await page.locator('.mat-nav__badge').innerText().then(words => words.startsWith('3')), 'the list goes on by itself, and the menu counts what waits');
   await page.fill('[name=q]', 'pellin');

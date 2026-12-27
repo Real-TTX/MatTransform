@@ -42,7 +42,9 @@ public sealed class PageTexts
     public string Date(DateTime time) => UiDates.DayHeading(time);
 
     /// <summary>With the time, like "Heute, 08:12".</summary>
-    public string At(DateTime time) => $"{UiDates.DayHeading(time)}, {UiDates.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture)}";
+    public string At(DateTime time) => TimeOf(time);
+
+    public static string TimeOf(DateTime time) => $"{UiDates.DayHeading(time)}, {UiDates.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture)}";
 
     /// <summary>The same inside of a sentence, like "heute, 08:12" or "am 2. Jan. 2027, 08:12".</summary>
     public string When(DateTime time)

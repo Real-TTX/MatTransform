@@ -30,7 +30,7 @@ public sealed class MeanwhileTests(TestApp app) : IClassFixture<TestApp>
         var after = await BetweenAsync(known, null, () => app.SaveAsync(known.Person, draft, putOut: false));
         Assert.Equal((DeliveryState.Check, null), (after.State, after.WrittenRunId));
         var run = await known.RunAsync(after.Id);
-        Assert.Equal((2, CheckCode.NewVersion), (run.VersionNumber, run.Reasons[0].Code));
+        Assert.Equal((2, CheckCode.NewVersion), (run.VersionNumber, run.Reasons[^1].Code));
     }
 
     /// <summary>The target and the saved rules are no part of a version, and they change what goes out all the same.</summary>

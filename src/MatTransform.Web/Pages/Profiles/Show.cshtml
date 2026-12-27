@@ -94,7 +94,16 @@
       <ul class="mat-itemlist">
         @foreach (var line in profile.Newest)
         {
-          <li class="mat-item"><a class="mat-item__main" href="@Model.Here/versions/@line.Number"><partial name="_Version" model="line" /></a></li>
+          <li class="mat-item">
+            @if (profile.Versions > 1)
+            {
+              <a class="mat-item__main" href="@Model.Here/versions/@line.Number"><partial name="_Version" model="line" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></a>
+            }
+            else
+            {
+              <div class="mat-item__main"><partial name="_Version" model="line" /></div>
+            }
+          </li>
         }
       </ul>
       @if (profile.Versions > 1)

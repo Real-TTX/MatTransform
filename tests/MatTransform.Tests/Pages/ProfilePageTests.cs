@@ -27,7 +27,7 @@ public sealed class ProfilePageTests(TestApp app) : IClassFixture<TestApp>
 
         var here = $"/profiles/{known.Profile}";
         var page = await browser.GetAsync(here);
-        foreach (var said in new[] { "Fassung 1", "Offene Lieferung", "wenige.csv", "Name und Ziel", "4 von 8 Feldern gefüllt", "Ohne Hinweis sofort ausgeben", "Alle Zeilen bleiben" })
+        foreach (var said in new[] { "Fassung 1", "Offene Lieferung", "wenige.csv", "Name und Ziel", "4 von 8 Feldern gefüllt", "Von selbst ausgeben, wenn alles wie letztes Mal ist", "Alle Zeilen bleiben" })
         {
             Assert.Contains(said, page.Text, StringComparison.Ordinal);
         }
@@ -92,7 +92,7 @@ public sealed class ProfilePageTests(TestApp app) : IClassFixture<TestApp>
         var copy = (await browser.FillAsync(details, ("Name", "Tannhof " + known.Tag), ("Description", "Zweiter Katalog"))).Location!;
         page = await browser.GetAsync(copy);
         Assert.Contains("Zweiter Katalog", page.Text, StringComparison.Ordinal);
-        Assert.Contains("Dafür braucht es eine Datei", page.Text, StringComparison.Ordinal); // there is no list to open the workbench with
+        Assert.Contains("Zum Ändern brauchst du eine Datei von diesem Lieferanten.", page.Text, StringComparison.Ordinal); // there is no list to open the workbench with
         Assert.Empty(page.Values("Place"));
         Assert.Equal("/profiles", (await browser.SendToAsync(copy + "?handler=Delete", page)).Location);
         Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(copy)).Status);

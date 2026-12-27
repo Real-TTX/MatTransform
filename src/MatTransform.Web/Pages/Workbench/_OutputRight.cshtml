@@ -44,6 +44,10 @@
       {
         <label class="mat-check"><input type="radio" id="ask-@ask" name="AlwaysAsk" value="@ask" checked="@(ask == (view.Content.AlwaysAsk ? "true" : "false"))" /><span class="mat-check__text">@text</span></label>
       }
+      @if (part.CannotCompare && !view.Content.AlwaysAsk)
+      {
+        <p class="mat-hint" id="never">@T["Bench.NextTime.Never"]</p>
+      }
     </div>
   </fieldset>
 </form>

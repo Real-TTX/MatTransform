@@ -71,7 +71,7 @@ public sealed class VersionTests(TestApp app) : IClassFixture<TestApp>
         var known = await ThreeAsync();
         var pair = await known.VersionsAsync(service => service.CompareAsync(known.Person, known.Profile, 1, null));
         Assert.Equal((1, 3, 3), (pair.Before.Line.Number, pair.After.Line.Number, pair.Current)); // beside the one that holds
-        Assert.Equal([new VersionChange(VersionPart.Field, "name"), new VersionChange(VersionPart.NextTime)], pair.Changes);
+        Assert.Equal([new VersionChange(VersionPart.Field, "name"), new VersionChange(VersionPart.NextTime, Asks: true)], pair.Changes);
         pair = await known.VersionsAsync(service => service.CompareAsync(known.Person, known.Profile, 3, null));
         Assert.Equal((2, 3), (pair.Before.Line.Number, pair.After.Line.Number)); // the one that holds beside the one before it
         await Assert.ThrowsAsync<NotFoundException>(() => known.VersionsAsync(service => service.CompareAsync(known.Person, known.Profile, 1, 7)));

@@ -2,7 +2,7 @@
 @model ShowModel
 @{
   var one = Model.Delivery;
-  var number = one.State == DeliveryState.Question ? 0 : Model.Result.Shown?.VersionNumber ?? 0; // while a question is open nothing is calculated yet
+  var number = one.State == DeliveryState.Question ? 0 : Math.Max(one.Learned ?? 0, Model.Result.Shown?.VersionNumber ?? 0); // while a question is open nothing is calculated yet
   ViewData["Title"] = one.FileName;
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries") };
   ViewData["Pill"] = DeliveryLook.Of(one.State);
@@ -94,9 +94,14 @@ else if (waits.Count > 0)
   <div class="mat-alert @(isOdd ? "mat-alert--warning" : "mat-alert--info")" id="reasons" data-news>
     @UiHtml.Icon(isOdd ? "alert" : "info")
     <div class="mat-alert__body tf-reasons">
+      <strong class="mat-alert__title">@T[Model.Result.Written is null ? "Delivery.NotYet" : "Delivery.NotYet.Again"]</strong>
       @foreach (var reason in waits)
       {
-        <p>@reason.Text(PageTexts.Language)</p>
+        <p>@if (reason.Delivery is { } earlier) { <a href="/deliveries/@earlier">@reason.Text(PageTexts.Language)</a> } else { @reason.Text(PageTexts.Language) }</p>
+      }
+      @if (isOdd && one.Last is { } last)
+      {
+        <p><a id="last" href="/deliveries/@last.Id">@T["Delivery.Last", T.From(last.At)]</a></p>
       }
     </div>
   </div>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Profiles;
@@ -48,8 +49,7 @@ public sealed class IndexModel(DeliveryService deliveries, ProfileService profil
             return Redirect($"/deliveries/{only}?go=1");
         }
 
-        Flash(T("Import.Done", arrival.Added.Count));
-        return Redirect("/deliveries");
+        return Redirect("/deliveries" + QueryString.Create(arrival.Added.Select(id => KeyValuePair.Create<string, string?>("new", id.ToString(CultureInfo.InvariantCulture)))));
     }
 
     /// <summary>Somebody may have deleted the profile; then the files are like all others.</summary>

@@ -11,6 +11,9 @@ namespace MatTransform.Core.Bench;
 /// <param name="Seen">What the numbers belong to, see <see cref="RunInput.Seen"/>.</param>
 public sealed record OutputPart(IReadOnlyList<CountedFinding> Findings, IReadOnlyList<CheckReason> Reasons, IReadOnlyList<OutputChoice> Outputs, OutputPreview? First, string Seen)
 {
+    /// <summary>In the last list that went out nothing told the articles apart, so no list can be compared and none ever goes out by itself.</summary>
+    public bool CannotCompare { get; init; }
+
     /// <summary>Why nothing can go out.</summary>
     public CheckReason? Block => Reasons.FirstOrDefault(reason => reason.Blocks);
 }

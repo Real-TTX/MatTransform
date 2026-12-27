@@ -110,7 +110,7 @@ public sealed class ShowModel(ProfileService profiles, ProfileRemover remover, D
             new("filter", T("Stage.Rows"), content.Profile.RowRules.Count == 0 ? T("Profiles.AllRows") : text.Rules(Stage.Rows), [], "rows"),
             new("columns", T("Bench.Fields"), T("Profiles.Filled", filled.Count, words.Fields.Rows.Count), named.Count > 0 && filled.Count > named.Count ? [.. named, T("Profiles.More", filled.Count - named.Count)] : named, "fields"),
             new("sliders", T("Stage.Result"), text.Rules(Stage.Result), [], "result"),
-            new("check-circle", T("Profiles.Step.Check"), text.NextTime, [], "output"),
+            new("check-circle", T("Profiles.Step.Check"), profile.CannotCompare ? T("Bench.NextTime.Never") : text.NextTime, [], "output"),
             new("export", T("Bench.Output"), content.Outputs.Count == 0 ? T("Profiles.NoOutput") : string.Join(", ", content.Outputs.Select(key => words.Outputs.GetValueOrDefault(key) ?? T("Profiles.OutputGone"))), [], "output", content.Outputs.All(key => !words.Outputs.ContainsKey(key))),
         ];
     }

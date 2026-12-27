@@ -141,7 +141,7 @@ public sealed class PutOutTests(SampleApp app) : IClassFixture<SampleApp>
         });
         await app.WorkAsync("files");
         var result = await app.ResultAsync(person, delivery);
-        Assert.Equal((DeliveryState.Check, CheckCode.Changed, null), ((await app.DeliveryAsync(delivery)).State, result.Run!.Reasons[0].Code, result.Written));
+        Assert.Equal((DeliveryState.Check, CheckCode.Changed, null), ((await app.DeliveryAsync(delivery)).State, result.Run!.Reasons[^1].Code, result.Written));
         await PutAsync(person, delivery, result.Run);
         Assert.Equal(DeliveryState.Done, (await app.DeliveryAsync(delivery)).State);
     }

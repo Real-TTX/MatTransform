@@ -45,6 +45,17 @@ public sealed class VersionService(AppDbContext db, VersionWriter versions)
         async Task<VersionSide> SideAsync(ProfileVersion version) => new(new VersionLine(version.Number, version.Title, version.AuthorName, version.CreateDate), version.Content, await WordsAsync(version.Content, cancel));
     }
 
+    /// <summary>The version that holds beside what somebody has changed in the workbench and not saved yet.</summary>
+    /// <exception cref="NotFoundException">There is no such draft, it is somebody else's, or it is one for a new supplier.</exception>
+    public async Task<DraftPair> CompareDraftAsync(Person actor, long id, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        actor.Demand(Right.EditProfiles);
+        var draft = await db.Drafts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.AccountId == actor.Id && x.ProfileId != null, cancel) ?? throw new NotFoundException();
+        var current = await db.Versions.AsNoTracking().SingleAsync(x => db.Profiles.Any(profile => profile.Id == draft.ProfileId && profile.CurrentVersionId == x.Id), cancel);
+        return new DraftPair(id, draft.Name, new VersionSide(new VersionLine(current.Number, current.Title, current.AuthorName, current.CreateDate), current.Content, await WordsAsync(current.Content, cancel)), draft.Content, await WordsAsync(draft.Content, cancel));
+    }
+
     /// <summary>What the parts of a version are called now.</summary>
     internal async Task<VersionWords> WordsAsync(ProfileContent content, CancellationToken cancel)
     {

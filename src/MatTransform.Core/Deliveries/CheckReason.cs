@@ -232,7 +232,10 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
 
     /// <summary>The delivery that the sentence speaks of; nothing when it speaks of none.</summary>
     [JsonIgnore]
-    public long? Delivery => Code == CheckCode.EarlierFile ? Number(1) : null;
+    public long? Delivery => Code == CheckCode.EarlierFile && Values[1].Length > 0 ? Number(1) : null;
+
+    /// <summary>The same sentence when that delivery is gone.</summary>
+    public CheckReason WithoutDelivery() => this with { Values = [Values[0], "", .. Values.Skip(2)] };
 
     /// <param name="day">When the same file went out, and what day it is, both where the installation is.</param>
     public static CheckReason Earlier(DateOnly day, long delivery, DateOnly today) => new(CheckCode.EarlierFile, Written(day), delivery.ToString(CultureInfo.InvariantCulture), Written(today));

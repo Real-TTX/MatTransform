@@ -64,6 +64,7 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs, ChangeMemory m
         }
 
         var before = draft.Content;
+        await CatchUpAsync(draft, cancel);
         await change(draft);
         draft.Content = ProfileCheck.Normalise(draft.Content);
         if (db.ChangeTracker.HasChanges())
@@ -109,6 +110,19 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs, ChangeMemory m
 
         var versions = await db.Versions.AsNoTracking().Where(x => x.Id == draft.BaseVersionId || db.Profiles.Any(profile => profile.Id == draft.ProfileId && profile.CurrentVersionId == x.Id)).OrderBy(x => x.Number).ToListAsync(cancel);
         var (began, current) = (versions[0], versions[^1]);
-        return new BenchSaved(draft.ProfileId.Value, began.Number, current.Number, current.AuthorName, VersionDiff.Between(began.Content, draft.Content).Count);
+        var changes = VersionDiff.Between(began.Content, draft.Content).Count;
+        return changes > 0 && began != current && VersionDiff.Between(current.Content, draft.Content).Count == 0
+            ? new BenchSaved(draft.ProfileId.Value, current.Number, current.Number, current.AuthorName, 0, IsSame: true)
+            : new BenchSaved(draft.ProfileId.Value, began.Number, current.Number, current.AuthorName, changes);
+    }
+
+    /// <summary>What somebody else has saved is what stands in the draft: from here on it goes on from that version, and nothing is in the way any more.</summary>
+    private async Task CatchUpAsync(ProfileDraft draft, CancellationToken cancel)
+    {
+        if (draft.ProfileId is not null && await db.Versions.AsNoTracking().SingleAsync(x => db.Profiles.Any(profile => profile.Id == draft.ProfileId && profile.CurrentVersionId == x.Id), cancel) is var current
+            && draft.BaseVersionId != current.Id && VersionDiff.Between(current.Content, draft.Content).Count == 0)
+        {
+            draft.BaseVersionId = current.Id;
+        }
     }
 }
