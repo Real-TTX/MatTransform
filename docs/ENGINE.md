@@ -124,7 +124,11 @@ number or the day is enough. Only a time whose zone is ignored counts as it stan
 a text in the cell, "contains" and "starts with", have no such hint.
 
 One row per number: among the finished rows a row with an error does not count, so it cannot push out the good one with the same number. Among the rows of the file nobody knows yet which
-row is good, so there every row counts that has a number. `#N/A` is none.
+row is good, so there every row counts that has a number. `#N/A` is none. A number is taken as it is written: `AB1` and `ab1` are two articles, because some suppliers tell two of them
+apart by nothing else. A condition does not look at capital letters.
+
+The order counts. A rule that leaves rows out takes them away from every rule behind it, so when it stands behind `dropRepeated` it can take the one row of a number that has won, and
+the article is gone although another row of it was there. In front of it the next row of that number moves up. `RuleCount.Lost` says how many articles a rule has taken like that.
 
 Nothing is filled from a line with too many cells, because nobody knows what stands in the column there. A field that needs one of the empty cells below it is `UnknownAbove`, and the row
 is held back, up to the next filled cell.
