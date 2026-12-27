@@ -10,19 +10,11 @@ namespace MatTransform.Core.Deliveries;
 /// <param name="List">The sheet, or the path of the list in JSON and XML: what <see cref="ReadOptions.List"/> takes. With it the next file of the same kind is read at the same place. A CSV has none.</param>
 public sealed record FoundList(bool IsOnly, IReadOnlyList<FoundColumn> Columns, string? List = null)
 {
-    private const int SampleLength = 60;
-
     public static FoundList Of(SourceTable table)
     {
         ArgumentNullException.ThrowIfNull(table);
-        var columns = table.Columns.Take(Limits.Columns).Select(column => new FoundColumn(column.Name, column.Filled, [.. column.SampleValues.Select(sample => Sample(sample, table.Kind))]));
+        var columns = table.Columns.Take(Limits.Columns).Select(column => new FoundColumn(column.Name, column.Filled, [.. column.SampleValues.Select(sample => FoundSample.Of(sample, table.Kind))]));
         return new FoundList(table.Lists.Count < 2, [.. columns], table.List);
-    }
-
-    private static FoundSample Sample(Value value, FileKind kind)
-    {
-        var text = value.AsText();
-        return new FoundSample(CleanText.Cut(kind == FileKind.Json && value.Kind == ValueKind.Text ? NestedJson.Line(text) : text, SampleLength), value.Kind);
     }
 }
 
@@ -33,4 +25,13 @@ public sealed record FoundColumn(string Name, int Filled, IReadOnlyList<FoundSam
 
 /// <param name="Text">A number with a point, a date with the year in front: every language writes them in its own way when they are shown.</param>
 /// <param name="Kind">What the file says it is. In a CSV everything is a text.</param>
-public sealed record FoundSample(string Text, ValueKind Kind = ValueKind.Text);
+public sealed record FoundSample(string Text, ValueKind Kind = ValueKind.Text)
+{
+    private const int Longest = 60;
+
+    public static FoundSample Of(Value value, FileKind kind)
+    {
+        var text = value.AsText();
+        return new FoundSample(CleanText.Cut(kind == FileKind.Json && value.Kind == ValueKind.Text ? NestedJson.Line(text) : text, Longest), value.Kind);
+    }
+}

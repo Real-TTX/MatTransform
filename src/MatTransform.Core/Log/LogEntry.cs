@@ -84,4 +84,5 @@ public enum LogAction
     FileFailed,
     FileRetried,
     DeliveryDeleted,
+    ProfileBegun,
 }

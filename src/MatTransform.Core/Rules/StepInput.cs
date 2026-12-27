@@ -31,6 +31,12 @@ public sealed record StepInput
     public NumberStyle Numbers { get; init; }
     public DateStyle Dates { get; init; }
 
+    /// <summary>The name of another column.</summary>
+    public string? Column { get; init; }
+
+    /// <summary>The key of a saved rule.</summary>
+    public string? Rule { get; init; }
+
     /// <summary>The word list: what stands there, and in the same place of <see cref="To"/> what it becomes.</summary>
     public IReadOnlyList<string?> From { get; init; } = [];
     public IReadOnlyList<string?> To { get; init; } = [];
@@ -55,6 +61,10 @@ public sealed record StepInput
             ReadDate x => form with { Dates = x.Style },
             EmptyWhen x => form with { Text = x.Text },
             WhenEmpty x => form with { Text = x.Text },
+            AppendColumn x => form with { Column = x.Column, With = x.Separator },
+            WhenEmptyColumn x => form with { Column = x.Column },
+            FixedValue x => form with { Text = x.Text },
+            SavedSteps x => form with { Rule = x.Name },
             _ => form,
         };
     }
@@ -83,11 +93,19 @@ public sealed record StepInput
         nameof(EmptyWhen) => new EmptyWhen(Needed(Text?.Trim(), nameof(Text), "Rule.ValueMissing")),
         nameof(EmptyWhenGtinWrong) => new EmptyWhenGtinWrong(),
         nameof(WhenEmpty) => new WhenEmpty(Needed(Text?.Trim(), nameof(Text), "Rule.ValueMissing")),
+        nameof(AppendColumn) => new AppendColumn(Chosen(Column, nameof(Column), "Rule.ColumnMissing"), Typed.Exactly(With, nameof(With))),
+        nameof(WhenEmptyColumn) => new WhenEmptyColumn(Chosen(Column, nameof(Column), "Rule.ColumnMissing")),
+        nameof(FixedValue) => new FixedValue(Needed(Text?.Trim(), nameof(Text), "Rule.ValueMissing")),
+        nameof(SavedSteps) => new SavedSteps(Chosen(Rule, nameof(Rule), "Rule.WhichRule")),
         _ => throw new NotFoundException(),
     };
 
     /// <summary>A blank is a text too: somebody may want to remove it.</summary>
     private static string Needed(string? typed, string field, string missing) => Typed.Exactly(typed, field) is { Length: > 0 } text ? text : throw new RuleException(missing, field) { OnlyMissing = true };
+
+    private static string Chosen(string? key, string field, string missing) => string.IsNullOrEmpty(key) ? throw new RuleException(missing, field) { OnlyMissing = true } : Demand(key, field);
+
+    private static string Demand(string name, string field) => name.Length <= Limits.ColumnName ? name : throw new RuleException("Rule.TooLong", field, Limits.ColumnName);
 
     private static int Whole(string? typed, string field, int from, int to, string language) => Typed.Number(typed, field, language) switch
     {

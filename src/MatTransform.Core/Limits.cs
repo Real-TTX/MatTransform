@@ -26,6 +26,8 @@ public static class Limits
     public const int WordsOfATarget = 2_000;
     public const int OutputsOfATarget = 50;
     public const int StepsOfARule = 300;
+    public const int StepsOfAProfile = 300;
+    public const int RulesOfAProfile = 100;
 
     /// <summary>Pairs in the word list of one step.</summary>
     public const int WordPairs = 5_000;

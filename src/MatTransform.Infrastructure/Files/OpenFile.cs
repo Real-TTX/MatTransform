@@ -15,9 +15,9 @@ internal sealed class OpenFile : IDisposable
     private readonly SourceTable _table;
     private readonly SemaphoreSlim _reading = new(1);
 
-    private OpenFile(WatchedStream stream, SourceTable table)
+    private OpenFile(WatchedStream stream, SourceTable table, bool isHeavy)
     {
-        (_stream, _table) = (stream, table);
+        (_stream, _table, IsHeavy) = (stream, table, isHeavy);
         Start = [.. table.Rows().Take(StartRows)];
     }
 
@@ -27,6 +27,11 @@ internal sealed class OpenFile : IDisposable
         set => (_stream.Stop, _table.Stop) = (value, value);
     }
 
+    public int RowCount => _table.RowCount;
+
+    /// <summary>Nothing else may be read beside it, see <see cref="FileCheck"/>.</summary>
+    public bool IsHeavy { get; }
+
     /// <summary>The first rows below the header.</summary>
     public IReadOnlyList<SourceRow> Start { get; }
 
@@ -35,14 +40,14 @@ internal sealed class OpenFile : IDisposable
 
     /// <summary>Opens the file and takes the stream over, also when it does not work.</summary>
     /// <exception cref="ReadException">The file cannot be read this way.</exception>
-    public static OpenFile Open(Stream stream, string name, ReadOptions options, CancellationToken stop)
+    public static OpenFile Open(Stream stream, string name, ReadOptions options, bool isHeavy, CancellationToken stop)
     {
         var watched = new WatchedStream(stream) { Stop = stop };
         SourceTable? table = null;
         try
         {
             table = SourceTable.Open(watched, name, options, Limits.Cells, stop);
-            return new OpenFile(watched, table) { Stop = CancellationToken.None };
+            return new OpenFile(watched, table, isHeavy) { Stop = CancellationToken.None };
         }
         catch
         {
@@ -68,6 +73,10 @@ internal sealed class OpenFile : IDisposable
             _reading.Release();
         }
     }
+
+    /// <summary>Works with rows that are here already. That goes at once, also while somebody reads the file.</summary>
+    /// <param name="look">Must not read rows of the table.</param>
+    public T Look<T>(Func<SourceTable, T> look) => look(_table);
 
     public void Dispose()
     {

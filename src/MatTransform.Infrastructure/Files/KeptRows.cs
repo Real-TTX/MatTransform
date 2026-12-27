@@ -6,7 +6,7 @@ namespace MatTransform.Infrastructure.Files;
 /// <summary>Single rows of an open file, to look at them again without reading it. When it gets too much, the ones that came first go.</summary>
 internal sealed class KeptRows
 {
-    internal const int MostRows = 1_500;
+    internal const int MostRows = 5_000;
     internal const int MostCells = 200_000;
 
     /// <summary>Pictures as text: a row above that is not kept.</summary>

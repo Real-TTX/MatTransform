@@ -3,6 +3,7 @@ using MatTransform.Core.Accounts;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Jobs;
 using MatTransform.Core.Log;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Core.Settings;
 using MatTransform.Core.Targets;
@@ -26,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TargetOutput> Outputs => Set<TargetOutput>();
     public DbSet<SavedRule> Rules => Set<SavedRule>();
     public DbSet<Delivery> Deliveries => Set<Delivery>();
+    public DbSet<ProfileDraft> Drafts => Set<ProfileDraft>();
 
     /// <summary>Saves, and says so when somebody else has changed the same record in the meantime.</summary>
     /// <exception cref="ConflictException">The version of the form is no longer the one in the database.</exception>

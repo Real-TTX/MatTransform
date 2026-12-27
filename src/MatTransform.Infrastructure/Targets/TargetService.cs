@@ -68,11 +68,17 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
 
     /// <summary>Fields, words and outputs go with it.</summary>
     /// <returns>The name, for the note afterwards.</returns>
+    /// <exception cref="RuleException">A profile uses it.</exception>
     public async Task<string> DeleteAsync(Person actor, long id, CancellationToken cancel = default)
     {
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var target = await TargetLock.HoldAsync(db, actor, id, cancel);
+        if (Uses.DraftsOf(target, await db.Drafts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)) is { Count: > 0 } drafts)
+        {
+            throw new RuleException("Rule.TargetInUse", null, string.Join(", ", drafts.Select(draft => draft.Name)));
+        }
+
         db.Targets.Remove(target);
         log.Add(LogAction.TargetDeleted, Severity.Info, actor, target.Name);
         await db.SaveChangesAsync(cancel);

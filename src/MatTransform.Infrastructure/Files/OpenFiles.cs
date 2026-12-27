@@ -114,7 +114,7 @@ public sealed class OpenFiles : IDisposable
                 CloseUnused();
             }
 
-            return OpenFile.Open(stream, file.Name, options, limit.Token);
+            return OpenFile.Open(stream, file.Name, options, heavy, limit.Token);
         }
         catch
         {

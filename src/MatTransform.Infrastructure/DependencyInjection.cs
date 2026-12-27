@@ -11,6 +11,7 @@ using MatTransform.Infrastructure.People;
 using MatTransform.Infrastructure.Rules;
 using MatTransform.Infrastructure.Settings;
 using MatTransform.Infrastructure.Targets;
+using MatTransform.Infrastructure.Workbench;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<RuleService>();
         services.AddScoped<SampleMaker>();
         services.AddDeliveries();
+        services.AddWorkbench();
         services.AddAccounts();
         services.AddMail();
         services.AddJobs();
@@ -72,8 +74,18 @@ public static class DependencyInjection
         services.AddSingleton<RunGate>();
         services.AddSingleton<OpenFiles>();
         services.AddScoped<DeliveryService>();
+        services.AddScoped<ProfileStart>();
         services.AddScoped<DeliveryKeeper>();
         services.AddScoped<IJobHandler, ReadHandler>();
+    }
+
+    private static void AddWorkbench(this IServiceCollection services)
+    {
+        services.AddSingleton<Counter>();
+        services.AddSingleton<BenchMemory>();
+        services.AddScoped<RunInputs>();
+        services.AddScoped<DraftStore>();
+        services.AddScoped<WorkbenchService>();
     }
 
     private static void AddJobs(this IServiceCollection services)

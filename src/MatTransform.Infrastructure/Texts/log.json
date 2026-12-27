@@ -50,6 +50,7 @@
   "Log.FileFailed": { "de": "Das Lesen ist fehlgeschlagen: {0}", "en": "Reading failed: {0}" },
   "Log.FileRetried": { "de": "Datei wird noch einmal gelesen: {0}", "en": "Reading the file {0} once more" },
   "Log.DeliveryDeleted": { "de": "Lieferung gelöscht: {0}", "en": "Deleted the delivery {0}" },
+  "Log.ProfileBegun": { "de": "Neues Profil angefangen: {0}", "en": "Began a new profile: {0}" },
   "LogLevel.Info": { "de": "Info", "en": "Info" },
   "LogLevel.Warning": { "de": "Warnung", "en": "Warning" },
   "LogLevel.Error": { "de": "Fehler", "en": "Error" },

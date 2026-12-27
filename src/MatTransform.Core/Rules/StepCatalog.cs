@@ -10,6 +10,7 @@ public enum StepGroup
     Numbers,
     Date,
     Empty,
+    More,
 }
 
 /// <summary>A step that can be added.</summary>
@@ -17,7 +18,8 @@ public enum StepGroup
 /// <param name="Step">How it begins.</param>
 /// <param name="ForAll">It may run for all text fields at once.</param>
 /// <param name="Ready">There is nothing to set, so it is added at once.</param>
-public sealed record StepOffer(string Key, StepGroup Group, Step Step, bool ForAll = false, bool Ready = false)
+/// <param name="InFile">It speaks of a file: another column, the same value in every row, a rule of the collection. A saved rule knows none, so it only exists in a profile.</param>
+public sealed record StepOffer(string Key, StepGroup Group, Step Step, bool ForAll = false, bool Ready = false, bool InFile = false)
 {
     public string Name(string language) => TextCatalog.Get(language, "Step." + Key);
 
@@ -25,9 +27,7 @@ public sealed record StepOffer(string Key, StepGroup Group, Step Step, bool ForA
     public string Text(string language) => TextCatalog.Get(language, $"Step.{Key}.Text");
 }
 
-/// <summary>
-/// The steps of a rule. What needs a row of the file is missing here, because a rule does not know one: other columns, the same value everywhere, another rule.
-/// </summary>
+/// <summary>The steps that can be added, and where a new one belongs.</summary>
 public static class StepCatalog
 {
     private static readonly StepOffer[] Offers =
@@ -39,6 +39,7 @@ public static class StepCatalog
         new(nameof(ReplaceText), StepGroup.Text, new ReplaceText("-", " "), ForAll: true),
         new(nameof(ChangeCase), StepGroup.Text, new ChangeCase(LetterCase.Upper), ForAll: true),
         new(nameof(PutInFront), StepGroup.Text, new PutInFront("")),
+        new(nameof(AppendColumn), StepGroup.Text, new AppendColumn("", ", "), InFile: true),
         new(nameof(Translate), StepGroup.Text, new Translate([]), ForAll: true),
         new("ReadNumber.German", StepGroup.Numbers, new ReadNumber(NumberStyle.German), Ready: true),
         new("ReadNumber.English", StepGroup.Numbers, new ReadNumber(NumberStyle.English), Ready: true),
@@ -49,16 +50,20 @@ public static class StepCatalog
         new(nameof(ReadDate), StepGroup.Date, new ReadDate(DateStyle.DayFirst)),
         new(nameof(EmptyWhen), StepGroup.Empty, new EmptyWhen(""), ForAll: true),
         new(nameof(WhenEmpty), StepGroup.Empty, new WhenEmpty("")),
+        new(nameof(WhenEmptyColumn), StepGroup.Empty, new WhenEmptyColumn(""), InFile: true),
+        new(nameof(FixedValue), StepGroup.Empty, new FixedValue(""), InFile: true),
         new(nameof(ReadYesNo), StepGroup.Empty, new ReadYesNo(), Ready: true),
         new(nameof(EmptyWhenGtinWrong), StepGroup.Empty, new EmptyWhenGtinWrong(), Ready: true),
+        new(nameof(SavedSteps), StepGroup.More, new SavedSteps(""), ForAll: true, InFile: true),
     ];
 
-    public static IReadOnlyList<StepOffer> For(RuleStage stage) => [.. Offers.Where(offer => stage == RuleStage.Field || offer.ForAll)];
+    /// <param name="inFile">For a profile. A saved rule gets only the others.</param>
+    public static IReadOnlyList<StepOffer> For(RuleStage stage, bool inFile = false) => [.. Offers.Where(offer => (stage == RuleStage.Field || offer.ForAll) && (inFile || !offer.InFile))];
 
-    public static StepOffer? Find(string? key) => Array.Find(Offers, offer => offer.Key == key);
+    public static StepOffer? Find(string? key, bool inFile = false) => Array.Find(Offers, offer => offer.Key == key && (inFile || !offer.InFile));
 
     /// <summary>The offer that a step was made from.</summary>
-    /// <exception cref="NotFoundException">Rules do not offer it.</exception>
+    /// <exception cref="NotFoundException">Nobody offers it.</exception>
     public static StepOffer Of(Step step)
     {
         ArgumentNullException.ThrowIfNull(step);
@@ -66,10 +71,10 @@ public static class StepCatalog
         return Array.Find(Offers, offer => offer.Ready && offer.Step == on) ?? Array.Find(Offers, offer => offer.Step.GetType() == step.GetType()) ?? throw new NotFoundException();
     }
 
-    public static bool Allows(RuleStage stage, Step step)
+    public static bool Allows(RuleStage stage, Step step, bool inFile = false)
     {
         ArgumentNullException.ThrowIfNull(step);
-        return Array.Exists(Offers, offer => offer.Step.GetType() == step.GetType() && (stage == RuleStage.Field || offer.ForAll));
+        return For(stage, inFile).Any(offer => offer.Step.GetType() == step.GetType());
     }
 
     /// <summary>

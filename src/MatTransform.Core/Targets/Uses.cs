@@ -1,4 +1,5 @@
 using MatTransform.Core.Documents;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Writing;
@@ -26,6 +27,13 @@ public static class Uses
 
     public static IReadOnlyList<SavedRule> RulesOf(string rule, IEnumerable<SavedRule> rules) =>
         [.. rules.Where(other => other.Key != rule && Names(other.Content, rule))];
+
+    /// <summary>The profiles that use the target.</summary>
+    public static IReadOnlyList<ProfileDraft> DraftsOf(Target target, IEnumerable<ProfileDraft> drafts) => [.. drafts.Where(draft => draft.Content.Target == target.Key)];
+
+    public static IReadOnlyList<ProfileDraft> DraftsOf(TargetOutput output, IEnumerable<ProfileDraft> drafts) => [.. drafts.Where(draft => draft.Content.Outputs.Contains(output.Key))];
+
+    public static IReadOnlyList<ProfileDraft> DraftsOf(SavedRule rule, IEnumerable<ProfileDraft> drafts) => [.. drafts.Where(draft => ProfileCheck.RulesOf(draft.Content.Profile).Contains(rule.Key))];
 
     /// <summary>The output without a field that is about to go.</summary>
     public static Output Without(this Output output, string field)

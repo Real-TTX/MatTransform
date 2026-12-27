@@ -38,5 +38,6 @@
   "History.FileRead.One": { "de": "1 Zeile gelesen", "en": "Read 1 row" },
   "History.FileUnreadable": { "de": "Nicht lesbar", "en": "Not readable" },
   "History.FileFailed": { "de": "Lesen fehlgeschlagen", "en": "Reading failed" },
-  "History.FileRetried": { "de": "Noch einmal gelesen", "en": "Read once more" }
+  "History.FileRetried": { "de": "Noch einmal gelesen", "en": "Read once more" },
+  "History.ProfileBegun": { "de": "Neues Profil angefangen", "en": "Began a new profile" }
 }

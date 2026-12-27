@@ -1,0 +1,38 @@
+using MatTransform.Engine.Running;
+using MatTransform.Engine.Values;
+
+namespace MatTransform.Core.Bench;
+
+/// <summary>What one pass over all rows has found out. It answers every question of the workbench until the profile changes.</summary>
+/// <param name="Columns">How the values of each mapped column are written, by the name of the column.</param>
+/// <param name="Shared">What the shared steps change, by the field.</param>
+public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadOnlyList<CountedFinding> Findings, IReadOnlyDictionary<string, ColumnTally> Columns, IReadOnlyDictionary<string, SharedTally> Shared)
+{
+    public TimeSpan Took { get; init; }
+
+    public IEnumerable<CountedFinding> Of(string field) => Findings.Where(finding => finding.Stage == Stage.Field && finding.Field == field);
+}
+
+/// <summary>One cause with the values it comes from.</summary>
+/// <param name="Limit">The limit that was broken.</param>
+/// <param name="Values">Different values with their number of rows, the most frequent first. Not more than the first few kinds.</param>
+/// <param name="HasMore">There are other values too.</param>
+/// <param name="FirstRows">The numbers of the first rows.</param>
+public sealed record CountedFinding(Stage Stage, string? Field, ProblemCode Code, decimal? Limit, bool Blocks, int Rows, IReadOnlyList<(string Text, int Rows)> Values, bool HasMore, IReadOnlyList<int> FirstRows);
+
+/// <summary>The spellings of a column.</summary>
+/// <param name="Values">The values themselves, when there are only a few.</param>
+/// <param name="Shapes">The spellings, the most frequent first.</param>
+/// <param name="Others">How many spellings are not in the list.</param>
+public sealed record ColumnTally(IReadOnlyList<SpellingCount>? Values, IReadOnlyList<SpellingCount> Shapes, int Others);
+
+/// <param name="Spelling">See <see cref="Bench.Spelling"/>.</param>
+/// <param name="First">The first value that is written like this.</param>
+/// <param name="FirstRows">The numbers of the first rows.</param>
+/// <param name="BadFor">The fields that have an error with a value like this.</param>
+public sealed record SpellingCount(string Spelling, int Rows, Value First, IReadOnlyList<int> FirstRows, IReadOnlySet<string> BadFor);
+
+/// <summary>What the shared steps do to a field.</summary>
+/// <param name="Rows">In how many rows they change the value.</param>
+/// <param name="Before">The first value that they change.</param>
+public sealed record SharedTally(int Rows, Value Before, Outcome After);

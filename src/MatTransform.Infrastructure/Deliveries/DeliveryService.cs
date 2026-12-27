@@ -9,12 +9,13 @@ using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Files;
 using MatTransform.Infrastructure.Jobs;
 using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Workbench;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Deliveries;
 
 /// <summary>The files that arrive. They are read by a job, see <see cref="ReadHandler"/>.</summary>
-public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter log, FileStore store, OpenFiles open, TimeProvider clock)
+public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter log, FileStore store, OpenFiles open, Counter counter, TimeProvider clock)
 {
     private const int HistoryLines = 100;
 
@@ -77,6 +78,15 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         return new PageOf<DeliveryLine>(await Lines(lines).Skip((page - 1) * Limits.DeliveriesAPage).Take(Limits.DeliveriesAPage).ToListAsync(cancel), page, Limits.DeliveriesAPage, total);
     }
 
+    /// <summary>What waits for a person, the newest first, with what has been done already.</summary>
+    public async Task<PageOf<DeliveryLine>> WaitingAsync(Person actor, CancellationToken cancel = default)
+    {
+        var page = await ListAsync(actor, DeliveryFilter.Open, null, 1, cancel);
+        var shown = page.Rows.Take(Limits.WaitingShown).ToList();
+        var drafts = await DraftLines.OfAsync(db, [.. shown.Where(line => line.State == DeliveryState.Drafting).Select(line => line.Id)], cancel);
+        return page with { Rows = [.. shown.Select(line => line with { Draft = drafts.GetValueOrDefault(line.Id) })] };
+    }
+
     public Task<int> CountAsync(Person actor, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -97,8 +107,9 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         var one = await db.Deliveries.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException();
         var before = await db.Deliveries.Where(x => x.Sha256 == one.Sha256 && x.Id < id).OrderByDescending(x => x.Id).Select(x => new EarlierDelivery(x.Id, x.CreateDate)).FirstOrDefaultAsync(cancel);
         var lines = await db.Log.AsNoTracking().Where(x => x.DeliveryId == id).OrderByDescending(x => x.Id).Take(HistoryLines).ToListAsync(cancel);
+        var draft = one.State == DeliveryState.Drafting ? (await DraftLines.OfAsync(db, [id], cancel)).GetValueOrDefault(id) : null;
         return new DeliveryView(one.Id, one.FileName, one.Size, one.State, one.Reason, one.Kind, one.Rows, one.ColumnCount, one.Found, one.CreateDate, one.PersonName, before,
-            [.. lines.Select(line => new HistoryLine(line.CreateDate, line.Level, LogSentence.InHistory(line.Action, line.Values, actor.Language), line.ActorName))]);
+            [.. lines.Select(line => new HistoryLine(line.CreateDate, line.Level, LogSentence.InHistory(line.Action, line.Values, actor.Language), line.ActorName))], draft);
     }
 
     /// <summary>Reads a file once more after something went wrong.</summary>
@@ -120,6 +131,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         await work.CommitAsync(CancellationToken.None);
     }
 
+    /// <summary>A profile that was begun with it goes too, so whoever deletes it has to be allowed to change profiles.</summary>
     /// <returns>The name of the file, for the note afterwards.</returns>
     /// <exception cref="RuleException">The file is being read.</exception>
     public async Task<string> DeleteAsync(Person actor, long id, CancellationToken cancel = default)
@@ -130,6 +142,13 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         if (delivery.State == DeliveryState.Reading)
         {
             throw new RuleException("Rule.StillReading");
+        }
+
+        if (await db.Drafts.SingleOrDefaultAsync(x => x.DeliveryId == id, cancel) is { } draft)
+        {
+            await StillAllowed.DemandAsync(db, actor, Right.EditProfiles, cancel);
+            counter.Forget(draft.Id);
+            db.Drafts.Remove(draft);
         }
 
         open.Forget(id);
@@ -158,7 +177,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
     }
 
     private static IQueryable<DeliveryLine> Lines(IQueryable<Delivery> deliveries) =>
-        deliveries.OrderByDescending(x => x.Id).Select(x => new DeliveryLine(x.Id, x.FileName, x.CreateDate, x.State, x.Rows, x.ColumnCount));
+        deliveries.OrderByDescending(x => x.Id).Select(x => new DeliveryLine(x.Id, x.FileName, x.CreateDate, x.State, x.Rows, x.ColumnCount, null));
 
     private async Task<ReceivedFile?> ReceiveAsync(SentFile file, CancellationToken cancel)
     {

@@ -57,6 +57,7 @@ public sealed class OutputService(AppDbContext db, LogWriter log, TimeProvider c
     }
 
     /// <returns>The name, for the note afterwards.</returns>
+    /// <exception cref="RuleException">A profile makes this file.</exception>
     public async Task<string> DeleteAsync(Person actor, long targetId, long id, string seen, CancellationToken cancel = default)
     {
         var name = "";
@@ -64,6 +65,11 @@ public sealed class OutputService(AppDbContext db, LogWriter log, TimeProvider c
         {
             var output = await FindAsync(targetId, id, seen, cancel);
             name = output.Name;
+            if (Uses.DraftsOf(output, await db.Drafts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)) is { Count: > 0 } drafts)
+            {
+                throw new RuleException("Rule.OutputInUse", null, string.Join(", ", drafts.Select(draft => draft.Name)));
+            }
+
             db.Outputs.Remove(output);
             log.Add(LogAction.OutputDeleted, Severity.Info, actor, target.Name, name);
         }, cancel);

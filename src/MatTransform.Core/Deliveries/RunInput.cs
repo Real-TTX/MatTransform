@@ -1,0 +1,44 @@
+using MatTransform.Core.Documents;
+using MatTransform.Core.Profiles;
+using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Reading;
+using MatTransform.Engine.Rules;
+using MatTransform.Engine.Running;
+using MatTransform.Engine.Writing;
+
+namespace MatTransform.Core.Deliveries;
+
+/// <summary>A file that comes out, with what it is called.</summary>
+public sealed record RunOutput(string Key, string Name, Output Output);
+
+/// <summary>Everything that turns a file into articles, taken together at one moment. With it a result can be explained later, whatever has become of the target and its rules.</summary>
+/// <param name="Profile">With the time zone of the installation and without fields that are gone.</param>
+/// <param name="Rules">The saved rules that the profile names, by their key.</param>
+/// <param name="GoneFields">Fields that had a mapping and are no longer there.</param>
+public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields, IReadOnlyDictionary<string, RuleContent> Rules, IReadOnlyDictionary<string, string> RuleNames, IReadOnlyList<RunOutput> Outputs,
+    IReadOnlyList<string> GoneFields)
+{
+    /// <summary>The same for everything that gives the same values. The name of a field does not count.</summary>
+    public string InputHash() => EngineJson.HashOf(new { Profile, Rules, Fields = Fields.Select(field => new { field.Id, field.Type, field.Required, field.Minimum, field.Maximum }) });
+
+    /// <summary>The same for everything that gives files that look the same.</summary>
+    public string OutputHash() => EngineJson.HashOf(new { Outputs, Fields = Fields.Select(field => new { field.Id, field.TechnicalName }) });
+
+    /// <summary>The run over a table. Several may work on one table, as long as only one of them reads the file.</summary>
+    public Transformation On(SourceTable table) => new(table, Fields, Profile, Library());
+
+    /// <summary>The shared steps alone, to see what they change: the fields hold what comes out of them and nothing is read as a number.</summary>
+    public Transformation SharedOn(SourceTable table)
+    {
+        var fields = Fields.Where(field => Profile.SharedForAllFields || field.Type is FieldType.Text or FieldType.Gtin).Select(field => new TargetField(field.Id, field.Name, field.TechnicalName, FieldType.Text)).ToList();
+        var ids = fields.Select(field => field.Id).ToHashSet(StringComparer.Ordinal);
+        var mappings = Profile.Fields.Where(mapping => mapping.Column is not null && ids.Contains(mapping.FieldId)).Select(mapping => mapping with { Steps = [] });
+        return new Transformation(table, fields, Profile with { Fields = [.. mappings], RowRules = [], ResultRules = [], SharedForAllFields = true }, Library());
+    }
+
+    private RuleLibrary Library() => new()
+    {
+        Steps = Rules.Where(rule => rule.Value.Steps is not null).ToDictionary(rule => rule.Key, rule => rule.Value.Steps!, StringComparer.Ordinal),
+        Rows = Rules.Where(rule => rule.Value.Row is not null).ToDictionary(rule => rule.Key, rule => rule.Value.Row!, StringComparer.Ordinal),
+    };
+}

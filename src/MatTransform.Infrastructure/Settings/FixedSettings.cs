@@ -12,7 +12,8 @@ public sealed class FixedSettingException(string variable, string expected) : Ex
 /// <param name="PublicUrl">The address for links in mails.</param>
 /// <param name="MailFolder">For development: every mail becomes a file in this folder, and nothing is sent.</param>
 /// <param name="DataFolder">Where the app keeps its files.</param>
-public sealed record FixedSettings(string? PublicUrl, MailServer? Mail, string? MailFolder, string DataFolder)
+/// <param name="TimeZone">The clock of the pages, and what a time with a zone of its own in a file is turned into.</param>
+public sealed record FixedSettings(string? PublicUrl, MailServer? Mail, string? MailFolder, string DataFolder, string TimeZone = "Europe/Berlin")
 {
     /// <summary>The port of the mail relay of the Mat apps.</summary>
     private const int RelayPort = 2025;
@@ -22,7 +23,7 @@ public sealed record FixedSettings(string? PublicUrl, MailServer? Mail, string? 
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var folder = Text(configuration["Mail:Folder"]);
-        return new FixedSettings(ReadUrl(Text(configuration["MAT_PUBLIC_URL"])), ReadMail(configuration, folder), folder, Path.GetFullPath(configuration["DataDirectory"] ?? "data"));
+        return new FixedSettings(ReadUrl(Text(configuration["MAT_PUBLIC_URL"])), ReadMail(configuration, folder), folder, Path.GetFullPath(configuration["DataDirectory"] ?? "data"), Text(configuration["TimeZone"]) ?? "Europe/Berlin");
     }
 
     private static string? ReadUrl(string? text) =>

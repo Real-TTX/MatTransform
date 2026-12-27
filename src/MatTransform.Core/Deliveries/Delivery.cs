@@ -49,10 +49,13 @@ public enum DeliveryState
 
     /// <summary>Something went wrong that has nothing to do with the file.</summary>
     Failed = 3,
+
+    /// <summary>Somebody is making a profile for a new supplier with it.</summary>
+    Drafting = 4,
 }
 
 public static class DeliveryStates
 {
     /// <summary>The states in which a delivery waits for a person.</summary>
-    public static readonly DeliveryState[] Waiting = [DeliveryState.Choosing, DeliveryState.Failed];
+    public static readonly DeliveryState[] Waiting = [DeliveryState.Choosing, DeliveryState.Failed, DeliveryState.Drafting];
 }

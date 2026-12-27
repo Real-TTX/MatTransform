@@ -1,0 +1,121 @@
+using MatTransform.Core.Deliveries;
+using MatTransform.Core.Documents;
+using MatTransform.Core.Profiles;
+using MatTransform.Core.Rules;
+using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Reading;
+using MatTransform.Engine.Rules;
+using MatTransform.Engine.Values;
+
+namespace MatTransform.Core.Bench;
+
+/// <summary>Everything the page of the workbench shows for one place, in values and codes. The page makes the sentences.</summary>
+/// <param name="FileName">Nothing when the delivery is gone.</param>
+/// <param name="Rules">All saved rules by their key, for the steps that use one.</param>
+/// <param name="Columns">Nothing while the file is still being opened.</param>
+/// <param name="Failure">Why the file cannot be read the way it is set.</param>
+public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDictionary<string, RuleName> Rules, BenchCount Count, DeliveryReason? Failure, IReadOnlyList<FieldMark> Marks, IReadOnlyList<BenchColumn> Columns,
+    ReadingPart? Reading = null, FieldPart? Field = null, SharedPart? Shared = null)
+{
+    public ProfileContent Content => Draft.Content;
+
+    /// <summary>How many fields have a column or a value of their own.</summary>
+    public int Filled => Marks.Count(mark => mark.IsFilled);
+
+    public int Wrong => Marks.Count(mark => mark.Status == FieldStatus.Error);
+
+    /// <summary>The numbers for the profile as it is now are still to come.</summary>
+    public bool IsCounting => Failure is null && !Count.IsExact;
+
+    /// <summary>The file is open, and there is something to look at.</summary>
+    public bool IsOpen => Failure is null && Count.IsOpen;
+}
+
+public sealed record RuleName(string Name, RuleStage Stage);
+
+/// <summary>What is being worked on.</summary>
+/// <param name="Name">The supplier.</param>
+/// <param name="Target">The name of the target.</param>
+public sealed record BenchDraft(long Id, int Revision, string Name, ProfileContent Content, string Target, long? Delivery, string? FileName);
+
+/// <summary>How far the counting is.</summary>
+/// <param name="Key">Names what is counted. Another profile has another one.</param>
+/// <param name="IsOpen">The file could be opened.</param>
+/// <param name="IsExact">The numbers belong to the profile as it is now. Otherwise they are those of the last one, or there are none.</param>
+/// <param name="Done">Rows that were looked at so far.</param>
+/// <param name="Rows">All rows of the file.</param>
+public sealed record BenchCount(string Key, bool IsOpen, bool IsExact, int Done, int? Rows, Tally? Tally);
+
+public enum FieldStatus
+{
+    /// <summary>Nothing fills the field, and nothing has to.</summary>
+    Empty,
+    Good,
+    Hint,
+    Error,
+}
+
+/// <summary>A field in the list.</summary>
+/// <param name="Column">The column it comes from.</param>
+/// <param name="IsColumnGone">The file has no such column.</param>
+public sealed record FieldMark(FieldRow Row, FieldStatus Status, bool IsFilled, string? Column, bool IsColumnGone)
+{
+    public string Key => Row.Field.Id;
+}
+
+/// <param name="Samples">The first different values in it.</param>
+public sealed record BenchColumn(string Name, IReadOnlyList<FoundSample> Samples);
+
+/// <summary>How the file is read.</summary>
+/// <param name="Used">What holds now, whether somebody has set it or not.</param>
+/// <param name="Recognised">What the file says about itself; nothing when nobody has looked yet.</param>
+/// <param name="Lists">The sheets or lists to choose from, with their number of rows where it is known.</param>
+/// <param name="Table">The first rows as they stand in the file.</param>
+/// <param name="Unsure">How numbers or dates are written cannot be told from the file.</param>
+public sealed record ReadingPart(ReadOptions Used, ReadOptions? Recognised, IReadOnlyList<SourceList> Lists, RawTable? Table, int DamagedCharacters, IReadOnlyList<ProblemCode> Unsure);
+
+/// <param name="Columns">The places of the cells that are shown, with the name of their column when they have one.</param>
+/// <param name="More">Columns that are left out.</param>
+public sealed record RawTable(IReadOnlyList<RawColumn> Columns, IReadOnlyList<SourceRow> Rows, int HeaderRow, int More);
+
+/// <param name="Place">Where its values stand in a row.</param>
+/// <param name="IsUsed">A field takes its value from it.</param>
+public sealed record RawColumn(int Place, string? Name, bool IsUsed);
+
+/// <summary>One field with its values.</summary>
+/// <param name="Next">The field to go on with; nothing when nothing is left to look at.</param>
+/// <param name="Reason">Why the column was proposed, as long as it is the proposed one.</param>
+/// <param name="Title">The column that says which article a row is.</param>
+/// <param name="Picked">The row whose value is explained.</param>
+public sealed record FieldPart(FieldMark Mark, FieldMapping Mapping, Suggestion? Reason, IReadOnlyList<CountedFinding> Findings, IReadOnlyList<Chip> Chips, int MoreShapes, string? Title, IReadOnlyList<ExampleRow> Rows, ValuePath? Path, FieldRow? Next)
+{
+    public ExampleRow? Picked { get; init; }
+}
+
+/// <summary>A spelling with its number of rows.</summary>
+/// <param name="First">The value it is shown with.</param>
+/// <param name="IsBad">A row with it has an error.</param>
+/// <param name="IsChosen">Only its rows are shown.</param>
+public sealed record Chip(string Id, SpellingKind Kind, int Digits, Value First, int Rows, bool IsBad, bool IsChosen);
+
+/// <param name="Title">Which article it is.</param>
+/// <param name="After">What goes out, or what is wrong with it.</param>
+public sealed record ExampleRow(int Number, Value Title, Value Before, Outcome After);
+
+/// <summary>How the value of one row comes about.</summary>
+/// <param name="Start">The cell; nothing without a column.</param>
+/// <param name="Shared">The steps that all fields share.</param>
+/// <param name="Own">The steps of the field.</param>
+public sealed record ValuePath(Value? Start, IReadOnlyList<PathStep> Shared, IReadOnlyList<PathStep> Own, Outcome Result);
+
+/// <param name="Id">The id of a shared step.</param>
+/// <param name="IsOffHere">The shared step is switched off for this field only.</param>
+/// <param name="After">The value behind it. Nothing when it does not run, or when an error came before.</param>
+public sealed record PathStep(Step Step, string? Id, bool IsOffHere, Outcome? After);
+
+/// <summary>What the shared steps change.</summary>
+/// <param name="Lines">The fields they reach.</param>
+public sealed record SharedPart(IReadOnlyList<SharedLine> Lines, FieldRow? Next);
+
+/// <param name="Change">Nothing as long as nobody has looked.</param>
+public sealed record SharedLine(FieldRow Field, SharedTally? Change);

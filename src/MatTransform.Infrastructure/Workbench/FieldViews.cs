@@ -1,0 +1,125 @@
+using MatTransform.Core.Bench;
+using MatTransform.Core.Profiles;
+using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Rules;
+using MatTransform.Engine.Running;
+using MatTransform.Engine.Values;
+
+namespace MatTransform.Infrastructure.Workbench;
+
+/// <summary>Draws one field: how its values are written, example rows before and after, and how the value of one row comes about.</summary>
+internal static class FieldViews
+{
+    private const int MostRows = 60;
+    private const int MostChips = 12;
+
+    /// <param name="memory">Knows in which order the rows stood while somebody works on the field.</param>
+    public static BenchView Draw(BenchSource source, BenchView view, FieldMark mark, PersonMemory memory)
+    {
+        var (field, mapping) = (mark.Row.Field, ProfileEdit.Of(source.Draft.Content, mark.Key));
+        var findings = source.Known.Of(mark.Key).OrderByDescending(finding => finding.Blocks).ToList();
+        var chips = Chips(source, field, mark.Column, view.Place.Shape, out var more);
+        var chosen = chips.FirstOrDefault(chip => chip.IsChosen);
+        var run = source.Look(source.Input.On);
+        var what = $"{mark.Key} {mark.Column} {chosen?.Id}";
+        var special = memory.Last(what).Concat(findings.SelectMany(finding => finding.FirstRows).Concat(chosen is null ? [] : RowsOf(source, field, mark.Column!, chosen.Id)).Concat(view.Place.Row is { } asked ? [asked] : []));
+        var results = source.Run(run, special);
+
+        var place = source.Input.Fields.Index().First(one => one.Item.Id == mark.Key).Index;
+        var column = mark.Column is null ? -1 : source.Look(table => table.IndexOf(mark.Column));
+        var title = TitleOf(source, mark.Key, column);
+        var wrong = results.Values.Where(row => Of(row, mark.Key).Any(problem => problem.Blocks)).Select(row => row.Number).ToHashSet();
+        var shown = chosen is null ? results.Values : results.Values.Where(row => IsWritten(row.Source.Cells[column], field, chosen.Id));
+        var fresh = shown.OrderBy(row => wrong.Contains(row.Number) ? 0 : Of(row, mark.Key).Any() ? 1 : 2).ThenBy(row => row.Number).Take(MostRows).Select(row => row.Number).ToList();
+        wrong.IntersectWith(shown.Select(row => row.Number));
+        var rows = memory.Order(what, source.Count.IsExact, wrong, fresh).Where(results.ContainsKey).Take(MostRows).Select(number => results[number]).ToList();
+        var picked = rows.Find(row => row.Number == view.Place.Row) ?? (chosen is null && view.Place.Row is { } other ? results.GetValueOrDefault(other) : null) ?? rows.FirstOrDefault();
+
+        var part = new FieldPart(mark, mapping, ReasonOf(source, mark), findings, chips, more, title is { } at ? source.Look(table => table.Columns[at].Name) : null, [.. rows.Select(Example)],
+            picked is null ? null : PathOf(source, run, picked, mapping, field), BenchViews.Next(view.Marks, mark.Key))
+        {
+            Picked = picked is null ? null : Example(picked),
+        };
+        return view with { Field = part, Place = view.Place with { Row = picked?.Number, Shape = chosen?.Id } };
+
+        ExampleRow Example(ResultRow row) => new(row.Number, title is { } t ? row.Source.Cells[t] : Value.Empty, column < 0 ? Value.Empty : row.Source.Cells[column], new Outcome(row.Values[place], Of(row, mark.Key).FirstOrDefault()));
+    }
+
+    private static IEnumerable<Problem> Of(ResultRow row, string field) =>
+        row.Problems.Where(problem => problem.Stage == Stage.Field && problem.FieldId == field).Select(problem => problem.Problem).OrderByDescending(problem => problem.Blocks);
+
+    /// <summary>The column by which somebody recognises an article: what the second required text comes from, mostly its name. For that field itself the number is better.</summary>
+    private static int? TitleOf(BenchSource source, string field, int column)
+    {
+        var fields = source.Input.Fields;
+        var named = fields.Skip(1).Where(one => one is { Required: true, Type: FieldType.Text }).Take(1).Concat(fields.Take(1)).Select(one => source.ColumnOf(one.Id)).OfType<string>();
+        return source.Look(table =>
+        {
+            var texts = table.Columns.Index().Where(one => one.Item.SampleValues.Any(value => value.Kind == ValueKind.Text && value.AsText().Any(char.IsLetter))).Select(one => one.Index);
+            var place = named.Select(table.IndexOf).Concat(texts).Where(at => at >= 0 && at != column).Cast<int?>().FirstOrDefault();
+            return place;
+        });
+    }
+
+    private static Suggestion? ReasonOf(BenchSource source, FieldMark mark)
+    {
+        if (mark is { Column: null } or { IsColumnGone: true })
+        {
+            return null;
+        }
+
+        var names = source.Look(table => table.Columns.Select(column => column.Name).ToList());
+        return FirstMapping.Suggest(names, source.Fields, source.Words).FirstOrDefault(one => one.FieldId == mark.Key && one.Column == mark.Column);
+    }
+
+    private static IReadOnlyList<Chip> Chips(BenchSource source, TargetField field, string? column, string? chosen, out int more)
+    {
+        more = 0;
+        if (column is null || source.Count.Tally?.Columns.GetValueOrDefault(column) is not { } tally)
+        {
+            return [];
+        }
+
+        var all = (tally.Values ?? tally.Shapes).GroupBy(one => InField(one.Spelling, field)).Select(same => (Spelling: same.Key, Rows: same.Sum(one => one.Rows), same.First().First, IsBad: same.Any(one => one.BadFor.Contains(field.Id))))
+            .OrderByDescending(one => one.Rows).Select(one => ToChip(one.Spelling, one.Rows, one.First, one.IsBad, chosen)).ToList();
+        more = Math.Max(0, all.Count - MostChips) + (tally.Values is null && field.Type != FieldType.Text ? tally.Others : 0);
+        return all.Count <= MostChips ? all : [.. all.OrderByDescending(chip => chip.IsChosen || chip.IsBad).Take(MostChips).OrderByDescending(chip => chip.Rows)]; // an error is never among the "others"
+    }
+
+    private static Chip ToChip(string spelling, int rows, Value first, bool isBad, string? chosen)
+    {
+        var (id, kind) = (Spelling.IdOf(spelling), Spelling.KindOf(spelling));
+        return new Chip(id, kind, kind == SpellingKind.Digits ? Spelling.DigitsOf(spelling) : 0, first, rows, isBad, id == chosen);
+    }
+
+    /// <summary>In a text field nobody asks how "Claw hammer 300 g" is written: it is a text like the others.</summary>
+    private static string InField(string spelling, TargetField field) => field.Type == FieldType.Text && Spelling.KindOf(spelling) == SpellingKind.Pattern ? Spelling.PlainText : spelling;
+
+    private static bool IsWritten(Value value, TargetField field, string id) => Spelling.IdOf(InField(Spelling.Of(value), field)) == id || Spelling.IdOf(Spelling.Same(value)) == id;
+
+    private static IEnumerable<int> RowsOf(BenchSource source, TargetField field, string column, string id)
+    {
+        var tally = source.Count.Tally!.Columns[column];
+        return (tally.Values ?? tally.Shapes).Where(one => Spelling.IdOf(InField(one.Spelling, field)) == id).SelectMany(one => one.FirstRows);
+    }
+
+    private static ValuePath PathOf(BenchSource source, Transformation run, ResultRow row, FieldMapping mapping, TargetField field)
+    {
+        var trace = run.Trace(row, field.Id);
+        var profile = source.Input.Profile;
+        var reached = mapping.Column is not null && (profile.SharedForAllFields || field.Type is FieldType.Text or FieldType.Gtin);
+        var before = (Problem?)null;
+        var shared = reached ? profile.SharedSteps.Select(step => Next(step.Step, step.Id, mapping.WithoutShared.Contains(step.Id))).ToList() : [];
+        var own = mapping.Steps.Select(step => Next(step, null, isOffHere: false)).ToList();
+        var end = trace.Result.Problem is { Blocks: true } problem ? problem : Of(row, field.Id).FirstOrDefault();
+        return new ValuePath(mapping.Column is null ? null : trace.Start, shared, own, new Outcome(trace.Final, end));
+
+        PathStep Next(Step step, string? id, bool isOffHere)
+        {
+            var after = trace.Steps.FirstOrDefault(traced => ReferenceEquals(traced.Step, step))?.After;
+            var shown = before is null ? after : null;
+            before ??= after?.Problem;
+            return new PathStep(step, id, isOffHere, shown);
+        }
+    }
+}

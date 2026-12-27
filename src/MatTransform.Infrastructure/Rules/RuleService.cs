@@ -70,7 +70,7 @@ public sealed class RuleService(AppDbContext db, LogWriter log)
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var rule = await HoldAsync(actor, id, cancel);
-        if (await UsedByAsync(rule.Key, cancel) is { Count: > 0 } names)
+        if (await UsedByAsync(rule, cancel) is { Count: > 0 } names)
         {
             throw new RuleException("Rule.RuleInUse", null, string.Join(", ", names));
         }
@@ -108,9 +108,12 @@ public sealed class RuleService(AppDbContext db, LogWriter log)
         return RuleProbe.Try(steps, place, stage, [.. lines.Skip(first).Take(1), .. lines.Take(first), .. lines.Skip(first + 1)]);
     }
 
-    /// <summary>The names of the rules that contain this one.</summary>
-    private async Task<IReadOnlyList<string>> UsedByAsync(string key, CancellationToken cancel) =>
-        [.. Uses.RulesOf(key, await db.Rules.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)).Select(rule => rule.Name)];
+    /// <summary>The names of the suppliers and rules that use this one.</summary>
+    private async Task<IReadOnlyList<string>> UsedByAsync(SavedRule rule, CancellationToken cancel) =>
+    [
+        .. Uses.DraftsOf(rule, await db.Drafts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)).Select(draft => draft.Name),
+        .. Uses.RulesOf(rule.Key, await db.Rules.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)).Select(other => other.Name),
+    ];
 
     private async Task<SavedRule> HoldAsync(Person actor, long id, CancellationToken cancel)
     {

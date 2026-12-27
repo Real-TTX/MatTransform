@@ -1,0 +1,58 @@
+using MatTransform.Core;
+using MatTransform.Core.Accounts;
+using MatTransform.Core.Bench;
+using MatTransform.Core.Profiles;
+using MatTransform.Core.Rights;
+using MatTransform.Engine.Reading;
+using MatTransform.Infrastructure.Accounts;
+using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Deliveries;
+using MatTransform.Infrastructure.Files;
+using Microsoft.EntityFrameworkCore;
+
+namespace MatTransform.Infrastructure.Workbench;
+
+/// <summary>A draft with what belongs to it.</summary>
+/// <param name="File">Nothing when the delivery is gone.</param>
+internal sealed record LoadedDraft(BenchDraft Draft, PreparedRun Run, KnownFile? File);
+
+/// <summary>Reads drafts and writes them back, one change after the other.</summary>
+public sealed class DraftStore(AppDbContext db, RunInputs inputs)
+{
+    /// <exception cref="NotFoundException">There is no such draft.</exception>
+    internal async Task<LoadedDraft> LoadAsync(long id, CancellationToken cancel) => await LoadAsync(await db.Drafts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException(), cancel);
+
+    /// <summary>The same with a profile that is not stored, to see what would become of it.</summary>
+    internal async Task<LoadedDraft> LoadAsync(ProfileDraft draft, CancellationToken cancel)
+    {
+        var run = await inputs.BuildAsync(draft.Content, cancel);
+        var file = await db.Deliveries.Where(x => x.Id == draft.DeliveryId).Select(x => new { x.Id, x.FileName, x.Kind, x.Size }).SingleOrDefaultAsync(cancel);
+        return new LoadedDraft(new BenchDraft(draft.Id, draft.Revision, draft.Name, draft.Content, run.Target.Name, file?.Id, file?.FileName), run,
+            file is null ? null : new KnownFile(file.Id, file.FileName, draft.Content.Profile.Reading.Kind ?? file.Kind ?? FileKind.Delimited, file.Size));
+    }
+
+    /// <summary>Changes a draft, unless somebody else was faster.</summary>
+    /// <param name="revision">The one that the person has seen.</param>
+    /// <exception cref="ConflictException">It is another one by now.</exception>
+    internal async Task ChangeAsync(Person actor, long id, int revision, Func<ProfileDraft, Task> change, CancellationToken cancel)
+    {
+        await using var work = await db.Database.BeginTransactionAsync(cancel);
+        var draft = await db.Drafts.FromSql($"""select * from "ProfileDraft" where "Id" = {id} for update""").SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
+        await StillAllowed.DemandAsync(db, actor, Right.EditProfiles, cancel);
+        if (draft.Revision != revision)
+        {
+            throw new ConflictException();
+        }
+
+        await change(draft);
+        draft.Content = ProfileCheck.Normalise(draft.Content);
+        if (db.ChangeTracker.HasChanges())
+        {
+            draft.Revision++;
+        }
+
+        await db.SaveChangesAsync(cancel);
+        await work.CommitAsync(CancellationToken.None);
+        db.ChangeTracker.Clear();
+    }
+}
