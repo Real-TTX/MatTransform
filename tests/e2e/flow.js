@@ -1,4 +1,4 @@
-// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, builds a file and a rule, connects the mail, invites
+// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, brings price lists, builds a file and a rule, connects the mail, invites
 // others, sends what cannot be taken. On the way it opens every page in German and English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
 //
 //   MATTRANSFORM_URL     the running app, with an EMPTY database (default http://localhost:7130)
@@ -9,6 +9,7 @@
 const fs = require('fs');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const { inspect } = require('./look.js');
+const { deliveries } = require('./deliveries.js');
 const { people } = require('./people.js');
 const { targets } = require('./targets.js');
 const { HOME, SHOTS, SCREENS, LOCALES, problems, check, open, at, press, save, text, told, focused, confirm, shoot, fill, signIn, pick, speak, tour } = require('./hands.js');
@@ -56,9 +57,10 @@ async function walk(browser) {
   await account(browser, page);
   const other = await browser.newContext({ ...SCREENS[390], locale: LOCALES.de }); // so that there is something to sign out in the list of devices
   await signIn(await open(other), 'ada@example.com', OTHER_PASSWORD);
-  await tour(browser, [['start', '/'], ['account', '/account'], ['email', '/account/email'], ['password', '/account/password'], ['sessions', '/account/sessions'], ['about', '/about'],
+  await tour(browser, [['account', '/account'], ['email', '/account/email'], ['password', '/account/password'], ['sessions', '/account/sessions'], ['about', '/about'],
     ['error-404-signed-in', '/nothing', 404]], await computer.storageState());
   await phone(browser, await computer.storageState());
+  await deliveries(browser, page);
   await targets(browser, page);
   await everybodyElse(browser, page);
   await other.close();
