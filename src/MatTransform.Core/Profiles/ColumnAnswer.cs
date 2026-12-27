@@ -27,6 +27,17 @@ public sealed record ColumnAnswer(string Column, AnswerKind Kind, string? NewCol
 /// <summary>Puts the answers into a profile.</summary>
 public static class ColumnAnswers
 {
+    /// <summary>The answers that also count for the next version of the profile: it needs the column for nothing that nobody has thought of when the question was answered.</summary>
+    public static IReadOnlyList<ColumnAnswer> For(ProfileContent before, ProfileContent after, IReadOnlyList<ColumnAnswer> answers, IReadOnlyDictionary<string, RuleContent> rules)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        ArgumentNullException.ThrowIfNull(answers);
+        ArgumentNullException.ThrowIfNull(rules);
+        return EngineJson.Write(before.Profile.Reading) != EngineJson.Write(after.Profile.Reading) ? [] // it may have other columns by now
+            : [.. answers.Where(answer => ColumnUse.For(after.Profile, answer.Column, rules) is { Count: > 0 } now && now.IsSubsetOf(ColumnUse.For(before.Profile, answer.Column, rules)))];
+    }
+
     /// <summary>The profile with the new names. Nothing else changes, and every rule keeps its place: what was found is named by it.</summary>
     /// <param name="rules">The saved rules by their key. One that speaks of a missing column is written out, because other suppliers use it too.</param>
     public static ProfileContent Apply(ProfileContent content, IReadOnlyList<ColumnAnswer> answers, IReadOnlyDictionary<string, RuleContent> rules)
@@ -83,6 +94,16 @@ internal static class ColumnUse
         SavedSteps saved when !callers.Contains(saved.Name) => (rules.GetValueOrDefault(saved.Name)?.Steps ?? []).SelectMany(inner => Of(inner, rules, [.. callers, saved.Name])),
         _ => [],
     };
+
+    /// <summary>What a profile needs a column for, each use with a name of its own.</summary>
+    public static HashSet<string> For(Profile profile, string column, IReadOnlyDictionary<string, RuleContent> rules)
+    {
+        return [.. profile.Fields.Where(mapping => Is(mapping.Column)).Select(mapping => "field " + mapping.FieldId)
+            .Concat(profile.Fields.Where(mapping => mapping.Steps.Any(step => Of(step, rules).Any(Is))).Select(mapping => "step " + mapping.FieldId))
+            .Concat(RulesOf(profile, rules).Where(rule => rule.Names().Any(Is)).Select(rule => "rule " + EngineJson.HashOf(rule)))];
+
+        bool Is(string? name) => string.Equals(name, column, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>All columns that a profile speaks of.</summary>
     public static HashSet<string> Of(Profile profile, IReadOnlyDictionary<string, RuleContent> rules) =>

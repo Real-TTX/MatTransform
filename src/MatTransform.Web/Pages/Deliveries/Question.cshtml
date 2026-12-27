@@ -16,8 +16,16 @@
   {
     <partial name="_Asked" model="(asked, Model)" />
   }
+  @if (question.Written is { } written)
+  {
+    <p class="mat-muted" id="stays">@T["Question.Stays", T.From(written)]</p>
+  }
+  else if (question.MayGo)
+  {
+    <p class="mat-muted" id="goes">@T["Question.Goes"]</p>
+  }
   <mat-buttons>
-    <button type="submit" class="mat-btn mat-btn--primary"><span>@T["Choose.Continue"]</span>@UiHtml.Icon("chevron-right")</button>
+    <button type="submit" class="mat-btn mat-btn--primary"><span>@T["Question.Send"]</span>@UiHtml.Icon("chevron-right")</button>
     <a class="mat-btn mat-btn--secondary" href="@here">@T["Question.Later"]</a>
   </mat-buttons>
 </form>

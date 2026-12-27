@@ -48,8 +48,14 @@ public sealed class PageTexts
     public string When(DateTime time)
     {
         var at = At(time);
-        return UiDates.Today.DayNumber - DateOnly.FromDateTime(UiDates.Local(time)).DayNumber is 0 or 1 ? char.ToLowerInvariant(at[0]) + at[1..] : Get("Date.On", at);
+        return IsNear(time) ? char.ToLowerInvariant(at[0]) + at[1..] : Get("Date.On", at);
     }
+
+    /// <summary>Since when something is there: "von heute, 08:12" or "vom 2. Jan. 2027, 08:12".</summary>
+    public string From(DateTime time) => IsNear(time) ? Get("Date.From.Near", When(time)) : Get("Date.From", At(time));
+
+    /// <summary>Today or yesterday.</summary>
+    private static bool IsNear(DateTime time) => UiDates.Today.DayNumber - DateOnly.FromDateTime(UiDates.Local(time)).DayNumber is 0 or 1;
 
     /// <summary>How long ago.</summary>
     public string Ago(DateTime time) => UiDates.Ago(time);

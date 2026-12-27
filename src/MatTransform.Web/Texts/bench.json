@@ -285,7 +285,7 @@
   "Out.DoAll.One": { "de": "{0} Artikel ausgeben", "en": "Export {0} article" },
   "Out.Anyway": { "de": "Trotzdem {0} Artikel ausgeben", "en": "Export {0} articles anyway" },
   "Out.Anyway.One": { "de": "Trotzdem {0} Artikel ausgeben", "en": "Export {0} article anyway" },
-  "Out.ReplacesOf": { "de": "Ersetzt die Dateien von {0}.", "en": "Replaces the files from {0}." },
+  "Out.ReplacesOf": { "de": "Ersetzt die Dateien {0}.", "en": "Replaces the files {0}." },
   "Out.Again": { "de": "Noch einmal ausgeben", "en": "Export again" },
   "Out.Replaces": { "de": "Ersetzt die gewählten Dateien.", "en": "Replaces the chosen files." },
   "Out.Look": { "de": "Ergebnis ansehen", "en": "Look at the result" },

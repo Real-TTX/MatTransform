@@ -38,6 +38,8 @@
   "Page.SaveNext": { "de": "Speichern und nächstes", "en": "Save and next" },
   "Page.Remove": { "de": "Entfernen", "en": "Remove" },
   "Page.Delete": { "de": "Löschen", "en": "Delete" },
+  "Date.From": { "de": "vom {0}", "en": "from {0}" },
+  "Date.From.Near": { "de": "von {0}", "en": "from {0}" },
   "Date.On": { "de": "am {0}", "en": "on {0}" },
   "Page.DeleteAsk": { "de": "„{0}“ löschen?", "en": "Delete “{0}”?" },
   "Page.Edit": { "de": "Bearbeiten", "en": "Edit" },

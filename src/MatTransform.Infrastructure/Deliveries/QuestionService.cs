@@ -5,6 +5,7 @@ using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
+using MatTransform.Engine.Mapping;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Jobs;
@@ -18,7 +19,9 @@ namespace MatTransform.Infrastructure.Deliveries;
 /// <param name="Before">When the last list came that has gone out; nothing when there is none.</param>
 /// <param name="Offers">The columns of this file, for whoever knows better.</param>
 /// <param name="Given">What was answered before.</param>
-public sealed record OpenQuestion(string FileName, string Supplier, int Version, DateTime? Before, IReadOnlyList<ColumnQuestion> Columns, IReadOnlyList<FoundColumn> Offers, IReadOnlyList<ColumnAnswer> Given);
+/// <param name="Written">When the files of this list were written that are there and stay for now; nothing when there are none.</param>
+/// <param name="MayGo">When nothing else speaks against it, the answer lets the list go out at once.</param>
+public sealed record OpenQuestion(string FileName, string Supplier, int Version, DateTime? Before, IReadOnlyList<ColumnQuestion> Columns, IReadOnlyList<FoundColumn> Offers, IReadOnlyList<ColumnAnswer> Given, DateTime? Written, bool MayGo);
 
 /// <summary>What somebody says about one column.</summary>
 public sealed record TypedAnswer(string Column, AnswerKind Kind, string? NewColumn);
@@ -26,6 +29,9 @@ public sealed record TypedAnswer(string Column, AnswerKind Kind, string? NewColu
 /// <summary>Asks which column it is now, and has the list calculated with the answer.</summary>
 public sealed class QuestionService(AppDbContext db, RunInputs inputs, JobQueue jobs, LogWriter log)
 {
+    /// <summary>In how many versions before this one the names of columns are looked up.</summary>
+    private const int EarlierVersions = 20;
+
     /// <summary>Whether there is something to answer: a question, or an answer that can still be changed because nothing has gone out with it.</summary>
     public static bool IsPossible(DeliveryState state, bool isAnswered) => state == DeliveryState.Question || (isAnswered && state is DeliveryState.Check or DeliveryState.Failed);
 
@@ -90,20 +96,29 @@ public sealed class QuestionService(AppDbContext db, RunInputs inputs, JobQueue 
         var last = await LastOutput.IdAsync(db, version.ProfileId, delivery.Id, cancel);
         var before = last is null ? null : await db.Deliveries.AsNoTracking().Where(x => x.WrittenRunId == last).Select(x => new { x.CreateDate, x.ReadColumns, x.Found }).SingleOrDefaultAsync(cancel);
         var content = version.Content with { Profile = prepared.Input.Profile };
-        var questions = ColumnQuestion.Of(content, ColumnQuestion.Missing(content.Profile, now, prepared.Named), now, before?.ReadColumns ?? before?.Found?.Columns ?? [], prepared.Target.Fields, prepared.Target.Words, prepared.Named);
-        return new OpenQuestion(delivery.FileName, delivery.Supplier ?? "", version.Number, before?.CreateDate, questions, now, delivery.Answers);
+        var questions = ColumnQuestion.Of(content, ColumnQuestion.Missing(content.Profile, now, prepared.Named), now, before?.ReadColumns ?? before?.Found?.Columns ?? [], prepared.Target.Fields, prepared.Target.Words, prepared.Named, await EarlierAsync(version, cancel));
+        var written = await db.Runs.Where(x => x.Id == delivery.WrittenRunId).Select(x => (DateTime?)x.EndedAt).SingleOrDefaultAsync(cancel);
+        return new OpenQuestion(delivery.FileName, delivery.Supplier ?? "", version.Number, before?.CreateDate, questions, now, delivery.Answers, written, MayGo: written is null && before is not null && !version.Content.AlwaysAsk);
+    }
+
+    /// <summary>The columns of the fields in the versions before, the newest first.</summary>
+    private async Task<IReadOnlyList<FieldMapping>> EarlierAsync(ProfileVersion version, CancellationToken cancel)
+    {
+        var versions = await db.Versions.AsNoTracking().Where(x => x.ProfileId == version.ProfileId && x.Number < version.Number).OrderByDescending(x => x.Number).Take(EarlierVersions).ToListAsync(cancel);
+        return [.. versions.SelectMany(one => one.Content.Profile.Fields).Where(mapping => mapping.Column is not null)];
     }
 
     private static ColumnAnswer Read(ColumnQuestion asked, int place, IReadOnlyList<TypedAnswer> typed, IReadOnlyList<FoundColumn> offers, Person actor)
     {
         var field = $"Answers[{place}]";
-        var answer = typed.FirstOrDefault(one => one.Column == asked.Column) ?? throw new RuleException("Rule.AnswerMissing", field);
+        var name = asked.Fields.Count > 0 ? string.Join(", ", asked.Fields) : asked.Column; // several may be asked, and the note above them stands alone
+        var answer = typed.FirstOrDefault(one => one.Column == asked.Column) ?? throw new RuleException("Rule.AnswerMissing", field, name);
         if (answer.Kind == AnswerKind.Empty)
         {
-            return asked.CanStayEmpty ? new ColumnAnswer(asked.Column, AnswerKind.Empty, null, actor.Id, actor.Name) : throw new RuleException("Rule.AnswerNeeded", field);
+            return asked.CanStayEmpty ? new ColumnAnswer(asked.Column, AnswerKind.Empty, null, actor.Id, actor.Name) : throw new RuleException("Rule.AnswerNeeded", field, name);
         }
 
-        var column = offers.FirstOrDefault(offer => offer.Name == answer.NewColumn) ?? throw new RuleException("Rule.AnswerColumn", field);
+        var column = offers.FirstOrDefault(offer => offer.Name == answer.NewColumn) ?? throw new RuleException("Rule.AnswerMissing", field, name);
         return new ColumnAnswer(asked.Column, answer.Kind, column.Name, actor.Id, actor.Name);
     }
 

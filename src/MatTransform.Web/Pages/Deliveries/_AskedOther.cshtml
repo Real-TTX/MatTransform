@@ -1,0 +1,15 @@
+@model (AskedColumn One, QuestionModel Page)
+@* All columns of the file, for whoever knows better. *@
+@{
+  var (input, name, id) = (Model.One.Input, $"Answers[{Model.One.Place}]", $"asked-{Model.One.Place}");
+}
+<div class="tf-asked__other">
+  <select class="mat-select" id="@id-column" name="@(name).Other" aria-label="@T["Question.InFile"]">
+    <option value="">@T["Question.Other.Pick"]</option>
+    @foreach (var offer in Model.Page.Offers) { <option value="@offer.Value" selected="@(offer.Value == input.Other)">@offer.Label</option> }
+  </select>
+  @if (Model.Page.MayTeach)
+  {
+    <label class="mat-check"><input type="checkbox" name="@(name).Forever" value="true" checked="@input.Forever" /><span class="mat-check__text">@T["Question.Other.Always"]</span></label>
+  }
+</div>

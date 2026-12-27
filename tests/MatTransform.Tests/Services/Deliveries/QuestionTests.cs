@@ -7,6 +7,7 @@ using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MatTransform.Tests.Services.Deliveries;
 
@@ -84,6 +85,122 @@ public sealed class QuestionTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(DeliveryState.Question, (await app.DeliveryAsync(second.Id)).State);
     }
 
+    /// <summary>Somebody else saves the profile with another list, and the column is still missing.</summary>
+    [DbFact]
+    public async Task An_answer_outlives_a_new_version_that_needs_the_column_for_the_same()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known, 20));
+        await known.AnswerAsync(second.Id, Always);
+        await app.WorkAsync("files");
+        await known.ChangeAsync(content => content with { AlwaysAsk = true });
+        var after = await app.DeliveryAsync(second.Id);
+        Assert.Equal((DeliveryState.Check, 1), (after.State, after.Answers.Count));
+        await known.PutOutAsync(second.Id);
+        Assert.Equal(3, await known.VersionAsync()); // and it is learned
+        Assert.True((await app.WithDbAsync(db => db.Versions.SingleAsync(x => x.ProfileId == known.Profile && x.Number == 3))).Content.AlwaysAsk);
+    }
+
+    /// <summary>From now on the same column also stands behind the name, and nobody has answered for that.</summary>
+    [DbFact]
+    public async Task An_answer_does_not_count_for_something_new()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known, 20));
+        await known.AnswerAsync(second.Id, Always);
+        await app.WorkAsync("files");
+        await known.ChangeAsync(content => ProfileEdit.AddStep(content, "name", new AppendColumn("price", " "), out _));
+        var after = await app.DeliveryAsync(second.Id);
+        Assert.Equal((DeliveryState.Question, 0), (after.State, after.Answers.Count));
+    }
+
+    [DbFact]
+    public async Task The_workbench_knows_the_answers_and_saving_there_settles_them()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known, 20));
+        await known.AnswerAsync(second.Id, Once);
+        await app.WorkAsync("files");
+        var draft = (await app.OpenAsync(known.Person, second.Id)).Id;
+        var view = await app.OutputAsync(known.Person, draft);
+        Assert.Equal((0, 1), (view.Wrong, view.Draft.Saved!.Changes));
+        Assert.Equal("price net", ProfileEdit.Of(view.Content, "price").Column);
+        await app.SaveAsync(known.Person, draft, putOut: false);
+        await app.WorkAsync("files");
+        var after = await app.DeliveryAsync(second.Id);
+        Assert.Equal((DeliveryState.Check, 0, 2), (after.State, after.Answers.Count, await known.VersionAsync()));
+    }
+
+    /// <summary>A field that stays empty for once would stay empty for ever, and no later list would say so.</summary>
+    [DbFact]
+    public async Task The_workbench_asks_again_for_what_was_to_stay_empty_once()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Known.List(known.Tag).Replace("sku;name;", "sku;titel;", StringComparison.Ordinal));
+        await known.AnswerAsync(second.Id, new TypedAnswer("name", AnswerKind.Empty, null));
+        await app.WorkAsync("files");
+        var view = await app.OutputAsync(known.Person, (await app.OpenAsync(known.Person, second.Id)).Id);
+        Assert.Equal(("name", 0), (ProfileEdit.Of(view.Content, "name").Column, view.Draft.Saved!.Changes));
+    }
+
+    [DbFact]
+    public async Task Keeping_the_old_files_or_choosing_another_profile_forgets_the_answers()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await known.AnswerAsync(second.Id, Once);
+        await app.WorkAsync("files");
+        await known.ChangeAsync(content => ProfileEdit.AddStep(content, "name", new PutInFront("Neu: "), out _));
+        await AgainAsync(known, second.Id);
+        Assert.Equal((DeliveryState.Check, 1), (await app.DeliveryAsync(second.Id) is var again ? again.State : default, again.Answers.Count));
+        await app.WithAsync(sp => sp.GetRequiredService<OtherProfile>().KeepWrittenAsync(known.Person, second.Id));
+        Assert.Empty((await app.DeliveryAsync(second.Id)).Answers);
+
+        var third = await known.SendAsync(Renamed(known, 20));
+        await known.AnswerAsync(third.Id, Once);
+        await app.WorkAsync("files");
+        var other = await known.ProfilesAsync(service => service.CopyAsync(known.Person, known.Profile));
+        await app.OrdersAsync(orders => orders.ChooseAsync(known.Person, third.Id, other));
+        Assert.Empty((await app.DeliveryAsync(third.Id)).Answers);
+        await app.WorkAsync("files");
+        Assert.Equal(DeliveryState.Question, (await app.DeliveryAsync(third.Id)).State);
+    }
+
+    /// <summary>The profile has learned the new name, and an old list is calculated once more: the old name is proposed first, but nobody takes it for granted.</summary>
+    [DbFact]
+    public async Task The_name_a_column_had_before_is_proposed_first()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await known.AnswerAsync(second.Id, Always);
+        await app.WorkAsync("files");
+        var old = await known.SendAsync(Known.List(known.Tag).Replace("d\n", "d;price net old\n", StringComparison.Ordinal).Replace("z\n", "z;9\n", StringComparison.Ordinal));
+        Assert.Equal(DeliveryState.Question, old.State);
+        var question = (await AskedAsync(known, old.Id))!;
+        Assert.Equal(("price net", "price", null, true), (question.Columns[0].Column, question.Columns[0].Candidate, question.Written, question.MayGo));
+
+        await AgainAsync(known, known.First);
+        question = (await AskedAsync(known, known.First))!;
+        Assert.Equal((true, false), (question.Written is not null, question.MayGo)); // its files are there and stay
+    }
+
+    /// <summary>Whoever is locked out has had a say in nothing any more.</summary>
+    [DbFact]
+    public async Task The_answer_of_a_disabled_account_lets_nothing_out_and_teaches_nothing()
+    {
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Renamed(known));
+        await known.AnswerAsync(second.Id, Always);
+        await app.BetweenAsync(second.Id, () => DisableAsync(known));
+        Assert.Equal((DeliveryState.Check, null, 1), (await app.DeliveryAsync(second.Id) is var waits ? waits.State : default, waits.WrittenRunId, await known.VersionAsync()));
+
+        var other = await app.AddPersonAsync("Other" + known.Tag, AppRole.Editor);
+        var run = await known.RunAsync(second.Id);
+        await app.OrdersAsync(orders => orders.PutOutAsync(other, second.Id, run.Id, [.. run.Input.Outputs.Select(output => output.Key)]));
+        await app.WorkAsync("files");
+        Assert.Equal((DeliveryState.Done, 1), ((await app.DeliveryAsync(second.Id)).State, await known.VersionAsync()));
+    }
+
     /// <summary>The answer was the right one for the wrong column: the numbers of the articles stand where the prices were.</summary>
     [DbFact]
     public async Task An_answer_does_not_make_a_strange_list_go_out()
@@ -120,7 +237,7 @@ public sealed class QuestionTests(TestApp app) : IClassFixture<TestApp>
         var known = await Known.BeginAsync(app);
         var second = await known.SendAsync(Renamed(known));
         Assert.Equal("Rule.AnswerNeeded", (await Assert.ThrowsAsync<RuleException>(() => known.AnswerAsync(second.Id, Once with { Kind = AnswerKind.Empty, NewColumn = null }))).Key);
-        Assert.Equal("Rule.AnswerColumn", (await Assert.ThrowsAsync<RuleException>(() => known.AnswerAsync(second.Id, Once with { NewColumn = "nowhere" }))).Key);
+        Assert.Equal("Rule.AnswerMissing", (await Assert.ThrowsAsync<RuleException>(() => known.AnswerAsync(second.Id, Once with { NewColumn = "nowhere" }))).Key);
         Assert.Equal("Rule.AnswerMissing", (await Assert.ThrowsAsync<RuleException>(() => known.AnswerAsync(second.Id))).Key);
         Assert.Equal(DeliveryState.Question, (await app.DeliveryAsync(second.Id)).State);
 
@@ -217,6 +334,15 @@ public sealed class QuestionTests(TestApp app) : IClassFixture<TestApp>
     private Task<OpenQuestion?> AskedAsync(Known known, long delivery) => app.WithAsync(sp => ((QuestionService)sp.GetService(typeof(QuestionService))!).GetAsync(known.Person, delivery));
 
     private Task AnswerAsync(Known known, long delivery, int version, TypedAnswer answer) => app.WithAsync(sp => ((QuestionService)sp.GetService(typeof(QuestionService))!).AnswerAsync(known.Person, delivery, version, [answer]));
+
+    private async Task AgainAsync(Known known, long delivery)
+    {
+        var run = (await app.DeliveryAsync(delivery)).RunId!.Value;
+        await app.OrdersAsync(orders => orders.CalculateAgainAsync(known.Person, delivery, run));
+        await app.WorkAsync("files");
+    }
+
+    private Task DisableAsync(Known known) => app.WithDbAsync(db => db.Accounts.Where(x => x.Id == known.Person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Disabled, true)));
 
     private Task RoleAsync(Known known, AppRole role) => app.WithDbAsync(db => db.Accounts.Where(x => x.Id == known.Person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Role, role)));
 }

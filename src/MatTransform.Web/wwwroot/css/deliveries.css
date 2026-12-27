@@ -118,7 +118,8 @@
 .tf-asked .mat-card__head { display: block; } /* a rule is a whole sentence, below the name of the column */
 .tf-asked .mat-card__sub p { margin: 0; }
 .tf-asked__other { display: none; gap: var(--mat-space-2); padding: 0 0 var(--mat-space-2) 30px; } /* below the words of its choice */
-.mat-check:has([value="Other"]:checked) + .tf-asked__other { display: grid; }
+.mat-check:has([value="Other"]:checked) + .tf-asked__other, .mat-checks.is-open:not(:has([value="Empty"]:checked)) .tf-asked__other { display: grid; }
+.tf-asked .mat-label + .tf-asked__other { padding-left: 0; }
 .tf-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-3); } /* also on a phone: whoever compares wants both side by side */
 .tf-sides > div { padding: var(--mat-space-3) var(--mat-space-4); border-radius: var(--mat-radius); background: var(--mat-surface-2); overflow-wrap: anywhere; }
 .tf-sides :is(strong, small) { display: block; }

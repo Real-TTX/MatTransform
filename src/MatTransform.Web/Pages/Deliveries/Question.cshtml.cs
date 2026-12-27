@@ -31,7 +31,7 @@ public sealed record AnswerInput
         AnswerChoice.Once => new TypedAnswer(Column, AnswerKind.Once, Candidate),
         AnswerChoice.Other => new TypedAnswer(Column, Forever ? AnswerKind.Always : AnswerKind.Once, Other),
         AnswerChoice.Empty => new TypedAnswer(Column, AnswerKind.Empty, null),
-        _ => null,
+        _ => string.IsNullOrEmpty(Other) ? null : new TypedAnswer(Column, Forever ? AnswerKind.Always : AnswerKind.Once, Other), // the columns are there to choose from without a choice before them
     };
 
     /// <summary>What is chosen when the page opens: what was answered before, or else the column that was found.</summary>

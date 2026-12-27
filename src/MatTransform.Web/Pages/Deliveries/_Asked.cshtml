@@ -14,7 +14,10 @@
     }
     choices.Add((AnswerChoice.Once, T["Question.Once", T.Column(candidate.Name)]));
   }
-  choices.Add((AnswerChoice.Other, T["Question.Other"]));
+  if (candidate is not null || asked.CanStayEmpty)
+  {
+    choices.Add((AnswerChoice.Other, T[candidate is null ? "Question.InFile" : "Question.Other"]));
+  }
   if (asked.CanStayEmpty)
   {
     choices.Add((AnswerChoice.Empty, T[asked.IsForRules ? "Question.WithoutRule" : "Question.Empty"]));
@@ -68,22 +71,19 @@
         }
       </div>
     }
-    <div class="mat-checks">
+    <div class="mat-checks @(candidate is null ? "is-open" : "")">
+      @if (choices.Count == 0)
+      {
+        <input type="hidden" name="@(name).Choice" value="@AnswerChoice.Other" />
+        <label class="mat-label" for="@id-column">@T["Question.InFile"]</label>
+        <partial name="_AskedOther" model="Model" />
+      }
       @foreach (var (value, text) in choices)
       {
         <label class="mat-check"><input type="radio" id="@id-@value" name="@(name).Choice" value="@value" checked="@(input.Choice == value)" /><span class="mat-check__text">@text</span></label>
         @if (value == AnswerChoice.Other)
         {
-          <div class="tf-asked__other">
-            <select class="mat-select" id="@id-column" name="@(name).Other" aria-label="@T["Question.Other"]">
-              <option value="">@T["Question.Other.Pick"]</option>
-              @foreach (var offer in page.Offers) { <option value="@offer.Value" selected="@(offer.Value == input.Other)">@offer.Label</option> }
-            </select>
-            @if (page.MayTeach)
-            {
-              <label class="mat-check"><input type="checkbox" name="@(name).Forever" value="true" checked="@input.Forever" /><span class="mat-check__text">@T["Question.Other.Always"]</span></label>
-            }
-          </div>
+          <partial name="_AskedOther" model="Model" />
         }
       }
     </div>

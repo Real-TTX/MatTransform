@@ -15,7 +15,8 @@ internal static class OpenDeliveries
     /// </summary>
     /// <param name="number">The new version. The caller holds the profile.</param>
     /// <param name="own">The list it was made with; it goes its own way.</param>
-    public static async Task CalculateAsync(AppDbContext db, JobQueue jobs, SupplierProfile profile, int number, string language, long? own, CancellationToken cancel)
+    /// <param name="still">Which of the answers that were given to a list still count.</param>
+    public static async Task CalculateAsync(AppDbContext db, JobQueue jobs, SupplierProfile profile, int number, string language, long? own, Func<IReadOnlyList<ColumnAnswer>, IReadOnlyList<ColumnAnswer>> still, CancellationToken cancel)
     {
         var waiting = await db.Deliveries.FromSql($"""
             select *, xmin from "Delivery" where "ProfileId" = {profile.Id} and "Id" is distinct from {own}
@@ -23,7 +24,7 @@ internal static class OpenDeliveries
             """).ToListAsync(cancel);
         foreach (var delivery in waiting.Where(delivery => delivery.Reason?.Trouble != FileTrouble.TooLargeForServer)) // that one would only bring the program down again
         {
-            (delivery.State, delivery.Reason) = (DeliveryState.Calculating, null);
+            (delivery.State, delivery.Reason, delivery.Answers) = (DeliveryState.Calculating, null, delivery.Answers.Count == 0 ? delivery.Answers : still(delivery.Answers));
             jobs.AddRun(delivery.Id, RunOrder.Judge(language, number - 1));
         }
     }

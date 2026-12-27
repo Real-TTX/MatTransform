@@ -15,7 +15,7 @@
         <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("export")<span>@T[(Model.IsOdd ? "Out.Anyway" : "Out.DoAll") + (run.Good == 1 ? ".One" : ""), UiHtml.Number(run.Good)]</span></button>
         @if (written is not null)
         {
-          <p class="mat-muted">@T["Out.ReplacesOf", T.When(written.EndedAt)]</p>
+          <p class="mat-muted">@T["Out.ReplacesOf", T.From(written.EndedAt)]</p>
         }
       }
       @if (run.Good > 0)

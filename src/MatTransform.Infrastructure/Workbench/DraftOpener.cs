@@ -1,10 +1,12 @@
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Deliveries;
+using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Deliveries;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Workbench;
@@ -14,7 +16,7 @@ namespace MatTransform.Infrastructure.Workbench;
 public sealed record OpenedDraft(long Id, bool IsAsking = false, string? From = null);
 
 /// <summary>Opens the profile of a supplier in the workbench. Everybody has a draft of their own there, so nobody sees half-finished changes of somebody else.</summary>
-public sealed class DraftOpener(AppDbContext db, DraftStore drafts)
+public sealed class DraftOpener(AppDbContext db, DraftStore drafts, RunInputs inputs)
 {
     /// <summary>Opens it with a list of the supplier. When there are changes from another list that are not saved yet, the person has to say what becomes of them.</summary>
     /// <param name="keep">Whether these changes stay. Nothing as long as nobody was asked.</param>
@@ -53,6 +55,12 @@ public sealed class DraftOpener(AppDbContext db, DraftStore drafts)
             }
         }
 
+        if (await AnsweredAsync(draft.Content, delivery, cancel) is { } answered)
+        {
+            (draft.Content, draft.Wrong) = (answered, null);
+            draft.Revision++;
+        }
+
         if (draft.DeliveryId != deliveryId)
         {
             (draft.DeliveryId, draft.Wrong) = (deliveryId, null);
@@ -62,6 +70,15 @@ public sealed class DraftOpener(AppDbContext db, DraftStore drafts)
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         return new OpenedDraft(draft.Id);
+    }
+
+    /// <summary>What somebody has said about missing columns of the list is not asked again in the workbench. A field that was to stay empty for once is not emptied for ever, so there it is asked.</summary>
+    /// <returns>Nothing when the answers change nothing.</returns>
+    private async Task<ProfileContent?> AnsweredAsync(ProfileContent content, Delivery delivery, CancellationToken cancel)
+    {
+        var answers = delivery.Answers.Where(answer => answer.NewColumn is not null).ToList();
+        var after = answers.Count == 0 ? content : ColumnAnswers.Apply(content, answers, (await inputs.BuildAsync(content, cancel)).Named);
+        return VersionDiff.Between(content, after).Count == 0 ? null : after;
     }
 
     /// <summary>Opens the profile with the list that somebody has worked on last, or else with the newest one. Changes that are not saved yet stay.</summary>

@@ -150,7 +150,7 @@ public sealed class ProfileSaver(AppDbContext db, RunInputs inputs, JobQueue job
                 : RunOrder.Write(actor, [.. input.Outputs.Select(output => output.Key)], order.Seen, number);
         }
 
-        (delivery.State, delivery.Reason, delivery.ProfileId, delivery.Supplier, delivery.Answers) = (DeliveryState.Calculating, null, profile.Id, profile.Name, []); // the workbench knows no answers, and what it has shown counts
+        (delivery.State, delivery.Reason, delivery.ProfileId, delivery.Supplier, delivery.Answers) = (DeliveryState.Calculating, null, profile.Id, profile.Name, []); // what the workbench has shown counts, and the answers were in it from the beginning
         jobs.AddRun(delivery.Id, write);
     }
 }

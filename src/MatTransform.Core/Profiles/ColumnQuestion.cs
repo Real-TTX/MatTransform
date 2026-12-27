@@ -30,7 +30,8 @@ public sealed record ColumnQuestion(string Column, IReadOnlyList<string> Fields,
     /// <param name="content">The profile without the answers.</param>
     /// <param name="now">The columns of this file.</param>
     /// <param name="before">Those of the last one that went out.</param>
-    public static IReadOnlyList<ColumnQuestion> Of(ProfileContent content, IReadOnlyList<string> missing, IReadOnlyList<FoundColumn> now, IReadOnlyList<FoundColumn> before, FieldList fields, WordList words, IReadOnlyDictionary<string, RuleContent> rules)
+    /// <param name="earlier">What the column of a field was called in the versions before, the newest first.</param>
+    public static IReadOnlyList<ColumnQuestion> Of(ProfileContent content, IReadOnlyList<string> missing, IReadOnlyList<FoundColumn> now, IReadOnlyList<FoundColumn> before, FieldList fields, WordList words, IReadOnlyDictionary<string, RuleContent> rules, IReadOnlyList<FieldMapping>? earlier = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(missing);
@@ -45,7 +46,8 @@ public sealed record ColumnQuestion(string Column, IReadOnlyList<string> Fields,
             var ids = content.Profile.Fields.Where(mapping => Is(mapping.Column) || mapping.Steps.Any(step => ColumnUse.Of(step, rules).Any(Is))).Select(mapping => mapping.FieldId).ToList();
             var needing = fields.Rows.Where(row => ids.Contains(row.Field.Id)).ToList();
             var isNeeded = needing.Exists(row => row.Field.Required && mapped.Exists(mapping => mapping.FieldId == row.Field.Id && !mapping.Steps.Any(step => !step.Off && step is WhenEmpty or FixedValue)));
-            var candidate = Closest(column, free, [.. needing.Where(row => mapped.Exists(mapping => mapping.FieldId == row.Field.Id))], words);
+            var old = (earlier ?? []).Where(mapping => mapped.Exists(now => now.FieldId == mapping.FieldId)).Select(mapping => free.Find(name => string.Equals(name, mapping.Column, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(name => name is not null);
+            var candidate = old ?? Closest(column, free, [.. needing.Where(row => mapped.Exists(mapping => mapping.FieldId == row.Field.Id))], words);
             free.Remove(candidate ?? "");
             questions.Add(new ColumnQuestion(column, [.. needing.Select(row => row.Field.Name)], !isNeeded, ids.Count == 0, before.FirstOrDefault(one => Is(one.Name)), candidate)
             {
