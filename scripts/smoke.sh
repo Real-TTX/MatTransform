@@ -67,6 +67,7 @@ for _ in $(seq 30); do
   has "$page" 'data-again' || break
   sleep 1
 done
+has "$page" '2 Artikel ausgegeben' || fail "the page does not say that the files are there"
 has "$(get "$home/deliveries/1/files/1")" '^F-1;Hammer;' || fail "there is no file to download"
 
 [ "$(docker compose exec -T web id -u)" != 0 ] || fail "the app runs as root"

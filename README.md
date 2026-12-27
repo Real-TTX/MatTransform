@@ -6,7 +6,7 @@ MatTransform turns them into your own fields, cleans and checks the values, and 
 > **State:** in development. The calculation core `MatTransform.Engine` is here and tested. The web app can be installed, people can be invited and get one of four roles, and targets with
 > their fields and files as well as saved rules can be built and tried out. Price lists arrive by hand and are read in the background. In the workbench
 > their columns become fields: with steps, a preview of every value and the errors of all rows. The result is saved as a profile with versions and goes out as files to download, and the next list of the
-> supplier goes the same way. What does not work yet: rules for rows, recognising the supplier without a click, and deliveries that arrive and go out by themselves.
+> supplier goes the same way. Before that the app names the rows that stay out, articles without a price and sheets that are not read. What does not work yet: rules for rows, recognising the supplier without a click, and deliveries that arrive and go out by themselves.
 
 ## Run
 
@@ -52,7 +52,7 @@ with the database of a newer one, so make a backup before an update.
 - **Write:** CSV, JSON and XML with your own names, order, decimal sign, date pattern and encoding, inside your own JSON or XML template if you like.
 
 Values are never bent to fit. `1.234` in a German column is one thousand two hundred and thirty-four, `12.50` in the same column is reported and not multiplied by a hundred,
-and the 31st of February is no date. Where a file leaves a doubt, the row goes out with a hint. More in [docs/ENGINE.md](docs/ENGINE.md).
+and the 31st of February is no date. Where a file leaves a doubt, the row goes out with a note. More in [docs/ENGINE.md](docs/ENGINE.md).
 
 ## Use it
 

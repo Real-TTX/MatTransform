@@ -10,10 +10,13 @@ What happens to a price list between the upload and the page that shows its colu
 3. `ReadHandler` opens the file once from start to end, always with `ReadOptions.Automatic`, and writes down the kind, the number of rows, and the first 1,000 columns with three samples each (`FoundList`).
    A sample keeps its kind, and each person sees numbers and dates in their own way. Values inside a value of JSON or XML have columns of their own ("price / net", see `ENGINE.md`).
    `FoundList.List` is the sheet or the path of the list in JSON and XML. It belongs into `Profile.Reading.List`, otherwise the next file of the same supplier may be read at another place.
+   `FoundList.Others` names the sheets and lists that are not read (`OtherLists`). The pages say so until somebody has chosen the right one in the workbench; from then on it is only mentioned, as long as the
+   file brings none that this person has not seen (`ProfileContent.KnownLists`).
 4. Whoever has imported one file goes on to `/import/{id}`, gives the supplier a name and gets a draft of a profile (`ProfileStart`). A supplier has one profile: the name is unique without regard to case (`NameKey`). The delivery is `Drafting` from then on, and deleting it deletes the draft too.
    The workbench opens the file through `OpenFiles` and keeps up to 5,000 rows of it in memory (`KeptRows`); `Counter` goes through all rows once per change and stops as soon as there is a newer one.
-5. Saving turns the draft into a `SupplierProfile` with a `ProfileVersion` (`ProfileSaver`) and sends the list on, see the next part. For the next list `/import/{id}` proposes the profile that
-   knows more than half of its columns.
+5. Saving turns the draft into a `SupplierProfile` with a `ProfileVersion` (`ProfileSaver`) and sends the list on, see the next part. For the next list `/import/{id}` proposes the profile of
+   which more than half of the columns are there. When two fit equally well the name of the file decides, and when it does not, nobody is proposed. Names that MatTransform has made up for columns without
+   one (`MadeUpName`) count for nothing. A wrong choice can be taken back (`OtherProfile`) as long as nothing has gone out.
 6. What cannot be read becomes `Unreadable` with a `FileTrouble`, which has a heading and a way out. What went wrong for another reason becomes `Failed` and can be tried again.
 
 ## The way out
@@ -21,23 +24,27 @@ What happens to a price list between the upload and the page that shows its colu
 A job `run` (`RunHandler`) takes the list through the current version of its profile. It does one of two things (`RunOrder`):
 
 - **Judge** goes through all rows once and counts them. The delivery waits in `Check` with the numbers, the findings, the first articles (`ResultSample`) and what speaks against it (`RunJudge`). A missing
-  column, a rule that is gone, an output that cannot work and a list without a good row block: then there is no button.
-- **Write** goes through all rows once for each output and writes the files. The first pass counts too and writes `held-back.csv`, which has the row number that Excel shows, the reason and the
-  cells as they stand in the list.
+  column, a rule that is gone, an output that cannot work and a list without a good row block: then there is no button. A price that is missing in an article (`GoodRows`) and letters that a file cannot hold are
+  notes, and the articles go out all the same. When nobody has mapped a price, only the first one of the target that stands in a file is worth a note: many suppliers name no list price.
+- **Write** goes through all rows once for each output that was chosen and writes the files. Files of the other outputs stay, with the date on which they were written.
 
-Whoever puts something out has seen a result, and the job must give exactly that one. So the order carries a fingerprint of everything that was calculated with (`RunInput.Seen`: profile, fields, words, rules,
-outputs, time zone). When it is another one by then, nothing is written: the delivery goes back to `Check` with the new numbers and says so.
+Both write the rows that stay out into a table, "Falkner 2027-02-01 Rows with an error.csv" in the language of whoever has asked for it: the row number that Excel shows, the reason and the cells as they stand in
+the list. The first 100 of them stand in the run too (`HeldRows`), for the page `/deliveries/{id}/rows`.
 
-Every row is counted once: rows read = rows put out + rows held back + rows that a rule leaves out.
+Whoever exports something has seen a result, and the job must give exactly that one. So the order carries a fingerprint of everything that was calculated with (`RunInput.Seen`: profile, fields, words, rules,
+outputs, time zone). When it is another one by then, nothing is written: the delivery goes back to `Check` with the new numbers and says so. A delivery that has gone out already stays `Done` with its files when
+the new attempt is blocked, and says why. A new version of a profile has every list calculated again that waits for somebody.
+
+Every row is counted once: rows read = rows exported + rows held back + rows that a rule leaves out.
 
 The files are written to `/data/tmp`, written down to the disk itself and moved to the original under a random name. Only then one transaction gives the delivery its run, its files and its state, and the
-old files go after that. So a program that dies on the way changes nothing: the old files can still be downloaded, the next program begins anew, and what is left over goes after a day. A job that has lost its
-program twice becomes `TooLargeForServer`.
+old files go after that. So a program that dies on the way changes nothing: the old files can still be downloaded, the next program begins anew. Each half file carries the number of its job and of the attempt in its name, so what a dead
+attempt has left behind goes at the next start, or as soon as the job begins anew, and nobody touches what a running one writes. A job that has lost its program twice becomes `TooLargeForServer`.
 
-Of each delivery the newest run stays, and the one whose files were written last. The name under which a file is downloaded comes from the output; two files with the same name become `prices.csv` and
-`prices (2).csv`.
+Of each delivery the newest run stays, and the one whose files were written last. The name under which a file is downloaded comes from the output (`OutputNames`). Where two
+outputs of a profile would get the same one, their own names go in: `prices Webshop.csv` and `prices Marketplace.csv`.
 
-A text that a spreadsheet would run as a formula gets a `'` in front of it in CSV files, unless the output says otherwise, and always in `held-back.csv`. A number like `-12,50` stays one. The page says how many cells that were.
+A text that a spreadsheet would run as a formula gets a `'` in front of it in CSV files, unless the output says otherwise, and always in the table of the rows that stay out. A number like `-12,50` stays one. The page says how many cells that were.
 
 ## Files and database belong together
 
@@ -82,7 +89,7 @@ computer, with the heap limited to 512 MB:
 A pass over 50,000 rows stays far below two seconds. So the rows of a workbook are read again from the file each time and are not kept in memory. Even the first ten rows cost something, because the list of texts
 is read before them.
 
-## How long putting out takes
+## How long exporting takes
 
 The same command measures 200,000 rows with 20 columns into the three files of the sample target (CSV, JSON and XML, 211 MB together), on the same computer and with the test beside it:
 

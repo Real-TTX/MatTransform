@@ -16,7 +16,7 @@ dotnet tool restore; dotnet ef migrations add <Name> -p src/MatTransform.Infrast
 ```
 
 - `MATTRANSFORM_TEST_DB` is the connection string of an administrator of a PostgreSQL 17. Every test class gets a database of its own and drops it.
-- `MATTRANSFORM_SPEED=1` with `-c Release --filter "FullyQualifiedName~.Speed."` measures how long Excel, a change in the workbench and putting out take; without it these tests are skipped. The other tests run with `FullyQualifiedName!~.Speed.`.
+- `MATTRANSFORM_SPEED=1` with `-c Release --filter "FullyQualifiedName~.Speed."` measures how long Excel, a change in the workbench and exporting take; without it these tests are skipped. The other tests run with `FullyQualifiedName!~.Speed.`.
 - `tests/e2e/flow.js` walks through the running app on an **empty** database with Playwright's own headless shell, never with an installed browser. The variables stand in its head. It brings its own mail server
   (`smtp.js`), so the app has to run on the same computer.
 - The app runs on port 7130, the one of `docker-compose.dev.yml` on 7131. Test account, only on test stacks: `admin@example.com` / `Start12345`.
@@ -60,11 +60,13 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
   way. What helps with an error (`Remedies`) is tried with the engine before the page proposes it. A page shows the first rows at once (`KeptRows`) and all numbers as soon as `Counter` has them; `Counter` and `BenchMemory` are caches and may be empty at any time.
   Rows keep their order while somebody works on a field, so nothing jumps when an error is solved.
 - **Profiles and versions:** a `SupplierProfile` has versions that never change; a draft that changes one belongs to one person (`DraftOpener`) and knows the version it began with. Somebody else has saved since then: the page names
-  the person and the version, and only `SaveOrder.Over` with exactly that number saves over it. Whoever holds more than one row takes them in this order: delivery, profile, target, draft. What is new stands in the version as
+  the person and the version, and only `SaveOrder.Over` with exactly that number saves over it. "Saved" is a word for a version only, never for a draft. A person who opens a profile for another list while they still have changes is asked first (`DraftOpener`). Whoever holds more than one row takes them in this order: delivery, profile, target, draft. What is new stands in the version as
   codes (`VersionTitle`), so everybody reads it in their own language.
-- **Putting out:** nothing goes out that nobody has seen. `RunInput.Seen` is the fingerprint of everything a result was calculated with; the page sends it back, and the job writes no file when it is another one by then. What `RunJudge`
+- **Exporting** (`PutOut` in the code): nothing goes out that nobody has seen. `RunInput.Seen` is the fingerprint of everything a result was calculated with; the page sends it back, and the job writes no file when it is another one by then. What `RunJudge`
   calls blocking has no button and is refused by the service too. Files are finished on the disk before one transaction gives them to the delivery, and the old ones go after it, so a killed program changes nothing. Read = good + held back +
-  left out by a rule, always. `WrittenFileTests` compares files byte by byte: a change of a format begins there. Stored parts of a run get new members only at the end and with a default, because what is null is not written.
+  left out by a rule, always. Only the files of the chosen outputs are replaced; `OutputFile.WrittenAt` of the others says from when they are. A result that is blocked never takes a delivery back that has gone out.
+  "Keine Hinweise" stands on a page only when there is none: what a person has to know without it being an error (a missing price, a sheet that is not read, letters a file cannot hold) is a `CheckReason` with `IsHint` or a finding that does not
+  block, and the field comes first in its sentence (`BenchText.Finding`). `PutOutSafetyTests` holds what must never break. `WrittenFileTests` compares files byte by byte: a change of a format begins there. Stored parts of a run get new members only at the end and with a default, because what is null is not written.
 - **Links in mails** begin with `MAT_PUBLIC_URL` or the address saved under System, never with one from the request; a form may suggest that one. In the database lies only the hash of a token.
 - **What is shown once** (a link to hand over, recovery codes) stands in the answer to the form that made it, never in a note for the next page: that one lies in a cookie. Signing in or out drops the notes.
 - **Links and codes end** with what they are for: a new password, another address or a blocked account closes every open link for a new password (`ResetService.EndLinksAsync`).
