@@ -1,13 +1,14 @@
 using System.Globalization;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Bench;
+using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Rules;
+using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Values;
 using MatTransform.Engine.Writing;
-
 using MatTransform.Tests.Support;
 
 namespace MatTransform.Tests.Services.Workbench;
@@ -54,13 +55,7 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     public async Task What_lies_beyond_a_limit_is_left_out_unless_a_step_calculates()
     {
         var (person, draft) = await BeginAsync(Good + "1;A;;0,10;;;;\n");
-        await app.WithDbAsync(async db =>
-        {
-            var key = db.Drafts.Single(x => x.Id == draft).Content.Target;
-            var target = db.Targets.Single(x => x.Key == key);
-            target.Fields = target.Fields with { Rows = [.. target.Fields.Rows.Select(row => row.Field.Id == "price" ? row with { Field = row.Field with { Minimum = 0.5m } } : row)] };
-            return await db.SaveChangesAsync();
-        });
+        await PriceAsync(draft, field => field with { Minimum = 0.5m });
         var place = new BenchPlace(BenchStation.Fields, "price");
         var advice = (await FoundAsync())[0];
         Assert.Equal(new DropWhen(new Condition("price", Comparison.IsLess, "0,5")), advice.Rule);
@@ -70,7 +65,46 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
         await app.ChangeAsync(person, draft, content => ProfileEdit.AddStep(content with { Profile = content.Profile with { RowRules = [] } }, "price", new Calculate(Calculation.DividedBy, 10), out _));
         Assert.All(await FoundAsync(), one => Assert.Null(one.Rule));
 
+        // of a saved rule it counts what is in it
+        await WithSavedAsync(new Calculate(Calculation.DividedBy, 10));
+        Assert.All(await FoundAsync(), one => Assert.Null(one.Rule));
+        await WithSavedAsync(new ReadNumber(NumberStyle.German));
+        Assert.Equal(advice.Rule, (await FoundAsync())[0].Rule);
+
+        async Task WithSavedAsync(Step step)
+        {
+            var saved = await app.WithDbAsync(async db =>
+            {
+                var name = step.GetType().Name + draft;
+                var rule = db.Rules.Add(new SavedRule { Name = name, NameKey = name.ToUpperInvariant(), Content = new RuleContent([step]) }).Entity;
+                await db.SaveChangesAsync();
+                return rule.Key;
+            });
+            await app.ChangeAsync(person, draft, content => content with { Profile = content.Profile with { Fields = [.. content.Profile.Fields.Select(one => one.FieldId == "price" ? one with { Steps = [new SavedSteps(saved)] } : one)] } });
+        }
+
         async Task<IReadOnlyList<Advice>> FoundAsync() => Assert.Single((await app.CountedAsync(person, draft, place)).Field!.Findings, one => one.Finding.Code == ProblemCode.BelowMinimum).Advice;
+    }
+
+    /// <summary>An empty price would be the next error where a price has to be there.</summary>
+    [DbFact]
+    public async Task What_only_puts_another_error_in_its_place_is_not_offered()
+    {
+        var (person, draft) = await BeginAsync(Good + "1;A;;auf Anfrage;;;;\n");
+        await PriceAsync(draft, field => field with { Required = true });
+        var found = Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"))).Field!.Findings, one => one.Finding.Code == ProblemCode.NotANumber);
+        Assert.Equal(["DropWhen"], found.Advice.Select(Name));
+    }
+
+    /// <summary>An article that is wrong already does not get a second error either: whoever solves the first one has not asked for it.</summary>
+    [DbFact]
+    public async Task What_gives_another_article_a_new_error_is_not_offered()
+    {
+        var (person, draft) = await BeginAsync("1;A;;1,249.50;;;;\n2;B;;0,10;;;;\n");
+        await PriceAsync(draft, field => field with { Minimum = 0.5m });
+        await app.ChangeAsync(person, draft, content => ProfileEdit.AddStep(content, "price", new ReadNumber(NumberStyle.German), out _));
+        var found = Assert.Single((await app.CountedAsync(person, draft, new BenchPlace(BenchStation.Fields, "price"))).Field!.Findings, one => one.Finding.Code == ProblemCode.EnglishNumber);
+        Assert.DoesNotContain(found.Advice, advice => advice.Solves && advice.Step is ReadNumber);
     }
 
     /// <summary>The number of an article may stand in another column when this one is empty.</summary>
@@ -127,6 +161,15 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(ProblemCode.EnglishNumber, found.Finding.Code);
         Assert.DoesNotContain(found.Advice, advice => advice.Solves && advice.Step is ReadNumber);
     }
+
+    /// <summary>Asks something else of the price.</summary>
+    private Task<int> PriceAsync(long draft, Func<TargetField, TargetField> change) => app.WithDbAsync(async db =>
+    {
+        var key = db.Drafts.Single(x => x.Id == draft).Content.Target;
+        var target = db.Targets.Single(x => x.Key == key);
+        target.Fields = target.Fields with { Rows = [.. target.Fields.Rows.Select(row => row.Field.Id == "price" ? row with { Field = change(row.Field) } : row)] };
+        return await db.SaveChangesAsync();
+    });
 
     private static string Name(Advice advice) => advice.Rule?.GetType().Name ?? (advice.Step is null ? advice.Place.ToString()
         : string.Join(',', advice.More.Prepend(advice.Step).Select(step => step.GetType().Name).Distinct()) + (advice.Solves ? "" : "?"));

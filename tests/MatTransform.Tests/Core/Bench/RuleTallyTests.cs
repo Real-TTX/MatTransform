@@ -55,6 +55,16 @@ public sealed class RuleTallyTests
         static IEnumerable<(int, int, int)> Of(Tally tally, Stage stage) => tally.Rules.Where(rule => rule.Stage == stage).Select(rule => (rule.Rule, rule.Rows, rule.Dropped));
     }
 
+    /// <summary>These rows stand on the page before anything is counted, so each of them has to say that it is left out.</summary>
+    [Fact]
+    public void Every_row_of_the_first_look_that_is_left_out_is_remembered()
+    {
+        using var table = SourceTable.Open(new MemoryStream(Encoding.UTF8.GetBytes("Nr;EK\n" + string.Concat(Enumerable.Range(1, 400).Select(row => $"{row};5,00\n")))), "list.csv");
+        var tally = Tallying.Run(table, Input(Plain with { RowRules = [new DropWhen(new Condition("Nr", Comparison.IsNot, "400"))] }), table.Rows());
+        Assert.Equal(399, tally.Dropped);
+        Assert.Equal(Enumerable.Range(2, Tallying.FirstLook), tally.Left.Keys.Order());
+    }
+
     [Fact]
     public void A_row_that_a_rule_leaves_out_is_no_error()
     {

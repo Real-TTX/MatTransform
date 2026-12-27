@@ -41,7 +41,6 @@ public sealed partial class WorkbenchService
         }
     }
 
-
     /// <summary>Keeps the steps of a field as a rule. In their place stands the one step that uses it.</summary>
     /// <exception cref="RuleException">There is no name or somebody has taken it, or one of the steps only works in this file.</exception>
     public Task KeepStepsAsync(Person actor, long id, int revision, string field, string? name, CancellationToken cancel = default) => KeepAsync(actor, id, revision, name, async draft =>
