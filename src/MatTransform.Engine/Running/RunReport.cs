@@ -53,6 +53,9 @@ public sealed class RunReport
     /// <summary>Hears of every hit while the rows run: the number of the row, and the place of the rule. For whoever wants to show what a rule does and to which rows.</summary>
     public Action<int, Stage, int>? RuleHit { get; set; }
 
+    /// <summary>Hears of every row that a rule leaves out, as it was at that moment, and of the rule. In the rows of the file the fields are not filled yet, so it has no values there.</summary>
+    public Action<ResultRow, RulePlace>? LeftOut { get; set; }
+
     /// <summary>How many rows a rule has left out, changed or reported.</summary>
     /// <param name="rule">The place of the rule in its list.</param>
     public int HitsOf(Stage stage, int rule) => _hits.GetValueOrDefault((stage, rule));
@@ -67,6 +70,10 @@ public sealed class RunReport
     internal void CountRow() => Read++;
 
     internal void CountDropped() => Dropped++;
+
+    internal bool HearsOfLeftOut => LeftOut is not null;
+
+    internal void Leave(ResultRow row, RulePlace rule) => LeftOut?.Invoke(row, rule);
 
     internal void CountHit(int row, Stage stage, int rule)
     {

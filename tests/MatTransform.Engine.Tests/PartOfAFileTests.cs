@@ -95,6 +95,24 @@ public sealed class PartOfAFileTests
         }
     }
 
+    [Fact]
+    public void Every_row_that_is_left_out_is_shown_as_it_was()
+    {
+        using var table = Make.Csv(List);
+        var profile = new Profile
+        {
+            Fields = [.. Fields.Select(field => new FieldMapping(field.Id, field.Id))],
+            RowRules = [new FillFromAbove("Gruppe"), new DropWhen(new Condition("Nr", Comparison.Is, "A3"))],
+            ResultRules = [new DropRepeated("Nr", Occurrence.Last)],
+        };
+        var left = new List<string>();
+        var report = new RunReport { LeftOut = (row, rule) => left.Add($"{row.Number} {rule.Stage} {rule.Rule} {row.Source.Cells[1].AsText()} {string.Join('|', row.Values.Select(value => value.AsText()))}") };
+        var stay = Make.Run(table, profile, null, Fields).Rows(report).Select(row => row.Number).ToList();
+        Assert.Equal(["2 Result 0 Ordner A1|Ordner|5", "4 Result 0 Ordner A1|Ordner|6", "5 Rows 1 Locher "], left);
+        Assert.Equal([3, 6, 7], stay);
+        Assert.Equal(left.Count, report.Dropped);
+    }
+
     private static Transformation Run(SourceTable table, string rules)
     {
         RowRule[] rows = rules switch

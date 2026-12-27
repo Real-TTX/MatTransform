@@ -75,10 +75,11 @@ public sealed class Transformation
     /// </summary>
     /// <param name="rows">Rows of the table this was made with. They are gone through once, and once more for every rule that keeps the last one of several.</param>
     /// <param name="report">Starts anew and is complete after the last row.</param>
-    public IEnumerable<ResultRow> Rows(IEnumerable<SourceRow> rows, RunReport? report = null)
+    /// <param name="areAll">These are all rows of the file, only that somebody looks at them on the way. What is learned about them is kept for the next time.</param>
+    public IEnumerable<ResultRow> Rows(IEnumerable<SourceRow> rows, RunReport? report = null, bool areAll = false)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        return Run(rows, isWholeFile: false, report);
+        return Run(rows, areAll, report);
     }
 
     private IEnumerable<ResultRow> Run(IEnumerable<SourceRow> rows, bool isWholeFile, RunReport? report)
@@ -332,9 +333,9 @@ public sealed class Transformation
         Hint(row.MergedAcross, ProblemCode.MergedAcross);
 
         var cells = row.Cells.ToArray();
-        if (!Pass(_rowRules, cells, _styles, []))
+        if (Pass(_rowRules, cells, _styles, []) is { } early)
         {
-            return null;
+            return LeaveOut(early, []);
         }
 
         var values = new Value[_fields.Length];
@@ -349,7 +350,17 @@ public sealed class Transformation
             }
         }
 
-        return Pass(_resultRules, values, styles, Fields) ? new ResultRow(row with { Cells = cells }, values, problems) : null;
+        return Pass(_resultRules, values, styles, Fields) is { } late ? LeaveOut(late, values) : new ResultRow(row with { Cells = cells }, values, problems);
+
+        ResultRow? LeaveOut(RulePlan by, Value[] filled)
+        {
+            if (report is { HearsOfLeftOut: true })
+            {
+                report.Leave(new ResultRow(row with { Cells = cells }, filled, problems), new RulePlace(by.Stage, by.Index));
+            }
+
+            return null;
+        }
 
         void Hint(bool applies, ProblemCode code)
         {
@@ -359,11 +370,12 @@ public sealed class Transformation
             }
         }
 
-        bool Pass(List<RulePlan> rules, Value[] from, ColumnStyle[] written, IReadOnlyList<TargetField> behind)
+        // the rule that leaves the row out
+        RulePlan? Pass(List<RulePlan> rules, Value[] from, ColumnStyle[] written, IReadOnlyList<TargetField> behind)
         {
             if (row.TooManyCells)
             {
-                return true;
+                return null;
             }
 
             var run = new RuleRun(row.Number, from, written, behind, problems, memory, report, _zone);
@@ -372,16 +384,16 @@ public sealed class Transformation
                 if (ReferenceEquals(rule, stopAt))
                 {
                     run.Remember(rule);
-                    return false;
+                    return rule;
                 }
 
                 if (!run.Apply(rule))
                 {
-                    return false;
+                    return rule;
                 }
             }
 
-            return true;
+            return null;
         }
     }
 
