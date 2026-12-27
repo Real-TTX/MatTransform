@@ -23,6 +23,28 @@ async function drop(page, target, names) {
   }, { target, files })]);
 }
 
+/** Files hang above the page and go away again. */
+async function hover(page) {
+  await page.goto(HOME + '/');
+  const drag = (type, target) => page.evaluate(({ type, target }) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['a;b'], 'a.csv'));
+    document.querySelector(target).dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+  }, { type, target });
+  await drag('dragover', 'h1');
+  const veil = page.locator('.tf-veil');
+  check(await veil.isVisible() && (await veil.innerText()).includes('Preisliste hier ablegen'), 'while a file hangs above the page, all of it says that it may fall');
+  await shoot(page, 'start-drag-de-1440-light');
+  await drag('dragleave', '.tf-veil');
+  check(!await veil.isVisible(), 'and nothing of it stays when it goes away');
+}
+
+/** A list with more columns than anybody wants to see at once. */
+function wide(columns) {
+  const cells = word => Array.from({ length: columns }, (_, i) => `${word} ${i + 1}`).join(';');
+  return { name: 'pellin-merkmale.csv', mimeType: 'text/csv', buffer: Buffer.from([cells('Merkmal'), cells('Wert'), cells('Wort')].join('\r\n')) };
+}
+
 /** Many rows, so that reading them takes long enough to be seen. */
 function large(rows) {
   const lines = ['Artikelnummer;Bezeichnung;EK netto'];
@@ -31,6 +53,7 @@ function large(rows) {
 }
 
 async function first(browser, page) {
+  await hover(page);
   await page.goto(HOME + '/deliveries');
   check((await text(page)).includes('Noch keine Lieferung'), 'without a delivery the list says how to begin');
   await tour(browser, [['start-new', '/'], ['import', '/import'], ['deliveries-none', '/deliveries']], await page.context().storageState());
@@ -51,7 +74,8 @@ async function refused(page) {
   check((await text(page)).includes('PDF kann MatTransform nicht lesen'), 'a file that is no list says what it is and what to do');
   await page.goto(HOME + '/import');
   await page.setInputFiles(FIELD, Array.from({ length: 11 }, (_, i) => ({ name: `${i}.csv`, mimeType: 'text/csv', buffer: Buffer.from('a;b') })));
-  check(at(page) === '/import' && await told(page, 'Höchstens 10 Dateien'), 'too many files are refused before they travel');
+  check(at(page) === '/import' && (await text(page)).includes('Das sind 11 Dateien. Wähle höchstens 10.'), 'too many files are refused before they travel');
+  await shoot(page, 'import-too-many-de-1440-light');
 }
 
 async function several(page) {
@@ -65,6 +89,19 @@ async function several(page) {
   check(await page.locator('tbody tr').count() === 1, 'a delivery is found by a part of its file name');
   await press(page, '.mat-table__name a');
   check((await text(page)).includes('JSON, Liste') || (await text(page)).includes('JSON, 3 Zeilen'), 'the list in a JSON file is found');
+  check((await text(page)).includes('net 39.5 · currency EUR'), 'and a value with values inside can be read');
+}
+
+/** Of many columns the first ones are enough at first. */
+async function manyColumns(page) {
+  await page.goto(HOME + '/import');
+  await choose(page, wide(80));
+  await read(page);
+  const rows = page.locator('.tf-found tbody tr');
+  check(await rows.count() === 15, 'of a wide list the first columns are shown');
+  await press(page, '.mat-card__foot a');
+  check(await rows.count() === 80 && await page.locator('.tf-found').evaluate(el => el.scrollHeight > el.clientHeight), 'and all of them in a frame that scrolls');
+  return at(page);
 }
 
 /** The page changes by itself, but not while somebody marks a text. */
@@ -81,6 +118,14 @@ async function slow(page) {
   await page.locator('.mat-pill', { hasText: 'Profil wählen' }).waitFor();
   check(await page.evaluate(() => window.here) && (await text(page)).includes('600.000 Zeilen'), 'and shows what was found without being loaded again');
   check(await page.locator('.mat-sr-only[role=status]').innerText().then(words => words.includes('600.000 Zeilen')), 'a screen reader is told as well');
+
+  // a form that is refused has an address of its own, and the page goes on all the same
+  await page.goto(HOME + '/import');
+  await choose(page, large(300_000));
+  await Promise.all([page.waitForNavigation(), page.evaluate(() => document.querySelector('main form').requestSubmit())]);
+  check((await text(page)).includes('Die Datei wird gerade gelesen.'), 'a file that is being read is not deleted');
+  await page.locator('.mat-pill', { hasText: 'Profil wählen' }).waitFor();
+  check((await text(page)).includes('300.000 Zeilen'), 'and its page goes on by itself after that');
 }
 
 /** The same file once more: it is named, fetched and deleted. */
@@ -89,10 +134,10 @@ async function again(page) {
   await choose(page, file('tannhof-werkzeuge.xlsx'));
   await read(page);
   const twin = at(page);
-  check((await text(page)).includes('Diese Datei gibt es schon:'), 'the same file once more is noticed');
+  check((await text(page)).includes('Diese Datei kam schon heute'), 'the same file once more is noticed');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('a[href$="/original"]')]);
   check(download.suggestedFilename() === 'tannhof-werkzeuge.xlsx' && fs.readFileSync(await download.path()).equals(fs.readFileSync(file('tannhof-werkzeuge.xlsx'))), 'the original comes back as it was');
-  await confirm(page, '.mat-btn-row .mat-btn--danger', 'Lieferung löschen?', 'delivery-delete-de-1440-light');
+  await confirm(page, '.mat-btn-row .mat-btn--danger', '„tannhof-werkzeuge.xlsx“ löschen?', 'delivery-delete-de-1440-light');
   page.expectsErrors = true;
   check(await told(page, 'Lieferung gelöscht.') && (await page.goto(HOME + twin)).status() === 404, 'it is deleted after a question');
   page.expectsErrors = false;
@@ -106,6 +151,8 @@ async function phone(browser, state) {
   check(await page.locator('.tf-drop .mat-btn').isVisible() && !await page.locator('.tf-drop__text').isVisible(), 'on a phone the button is enough');
   await choose(page, file('falkner-farben.csv'));
   check(DELIVERY.test(at(page)), 'and it sends the file');
+  await page.goto(HOME + '/import');
+  check((await text(page)).includes('Preisliste importieren') && !(await text(page)).includes('ablegen'), 'and nobody is asked to drop something');
   await context.close();
 }
 
@@ -115,12 +162,13 @@ async function deliveries(browser, page) {
   await refused(page);
   await several(page);
   await slow(page);
+  const many = await manyColumns(page);
   await again(page);
   const state = await page.context().storageState();
   await phone(browser, state);
   await page.goto(HOME + '/deliveries?show=Unreadable');
   const broken = await page.locator('.mat-table__name a').getAttribute('href');
-  await tour(browser, [['start', '/'], ['deliveries', '/deliveries'], ['deliveries-unreadable', '/deliveries?show=Unreadable'], ['deliveries-nothing', '/deliveries?q=nothing-like-this'], ['delivery', list], ['delivery-unreadable', broken]], state);
+  await tour(browser, [['start', '/'], ['deliveries', '/deliveries'], ['deliveries-unreadable', '/deliveries?show=Unreadable'], ['deliveries-nothing', '/deliveries?q=nothing-like-this'], ['delivery', list], ['delivery-unreadable', broken], ['delivery-wide', many + '?all=true']], state);
   await speak(page, 'de');
 }
 
