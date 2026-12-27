@@ -37,6 +37,12 @@ function inspect(lang) {
     if (e.scrollWidth > e.clientWidth + 1) found.push(`${e.scrollWidth} px wide where ${e.clientWidth} fit: ${e.tagName.toLowerCase()}`);
   }
 
+  // the button that deletes stands away from the others, also where it has a line of its own
+  for (const e of document.querySelectorAll('.mat-btn-row__spacer ~ .mat-btn--danger')) {
+    const [row, style] = [e.parentElement.getBoundingClientRect(), getComputedStyle(e.parentElement)];
+    if (seen(e) && Math.abs(row.right - parseFloat(style.paddingRight) - e.getBoundingClientRect().right) > 2) found.push(`not at the right: ${label(e)}`);
+  }
+
   const colour = value => {
     const parts = (value.match(/[\d.]+/g) || []).map(parseFloat);
     const [r, g, b, a = 1] = parts;

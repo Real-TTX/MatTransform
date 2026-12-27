@@ -296,7 +296,7 @@ form #taken { justify-self: start; margin-top: var(--mat-space-2); }
 .mat-alert:is(.mat-alert--info, .mat-alert--success, .mat-alert--warning, .mat-alert--danger) { background: linear-gradient(var(--tf-tint), var(--tf-tint)), var(--mat-surface); }
 
 /* the button that deletes stands at the right, also where it has a line of its own */
-.mat-btn-row--form > .mat-btn--collapse:last-child { margin-left: auto; }
+.mat-btn-row__spacer ~ .mat-btn--danger { margin-left: auto; }
 
 /* ---- a toast covers neither the heading of a phone nor the last button of a form ---- */
 @media (max-width: 600px) { .mat-toasts { top: calc(var(--mat-space-2) + var(--mat-safe-top)); } }
