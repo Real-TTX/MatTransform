@@ -1,4 +1,4 @@
-// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, brings price lists, teaches one of them its fields, puts files out and
+// Walks through MatTransform in a real browser: sets it up, signs out and in, changes the own account, signs out other devices, brings price lists, teaches one of them its fields, exports files and
 // downloads them, builds a file and a rule, connects the mail, invites others, sends what cannot be taken. On the way it opens every page in German and English, at three widths, light and dark, and says what is wrong. Ends with 1 when something is.
 //
 //   MATTRANSFORM_URL     the running app, with an EMPTY database (default http://localhost:7130)

@@ -46,7 +46,7 @@ async function away(page, net) {
   await page.click('#switch-0');
   const note = page.locator('main [role=alert]', { hasText: 'Keine Verbindung.' });
   await note.waitFor();
-  check((await note.innerText()).includes('noch nicht gespeichert') && same(await steps(page), before) && !(await text(page)).includes('Alles gespeichert'), 'without a network the page says that the change is not stored, and does not show it');
+  check((await note.innerText()).includes('noch nicht gespeichert') && same(await steps(page), before) && !await page.locator('.tf-end').isVisible(), 'without a network the page says that the change is not stored, and does not show it');
   await shoot(page, 'workbench-away-de-1440-light', false);
   await page.click('#switch-1');
   net.off = false;

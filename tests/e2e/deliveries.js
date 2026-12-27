@@ -70,6 +70,7 @@ async function first(browser, page) {
   check(DELIVERY.test(at(page)), 'a price list may fall anywhere on the start page, and it asks for the supplier');
   const words = await text(page);
   check(words.includes('Excel, Liste „Preise“, 36 Zeilen, 8 Spalten') && words.includes('Profil wählen'), 'the sheet with the prices is found');
+  check(words.includes('Gelesen wird „Preise“, nicht '), 'and the page says that there are others');
   check(words.includes('Bezeichnung') && words.includes('TH-1001') && words.includes('36 Zeilen gelesen'), 'the columns show examples, and the history says what has happened');
 }
 

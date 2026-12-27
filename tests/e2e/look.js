@@ -8,7 +8,7 @@ function inspect(lang) {
   const seen = e => {
     const box = e.getBoundingClientRect();
     const style = getComputedStyle(e);
-    return box.width > 2 && box.height > 2 && style.visibility !== 'hidden' && style.opacity !== '0' && box.right > 0 && box.left < innerWidth;
+    return e.checkVisibility() && box.width > 2 && box.height > 2 && style.visibility !== 'hidden' && style.opacity !== '0' && box.right > 0 && box.left < innerWidth;
   };
   const label = e => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(' ')[0]} "${(e.innerText || e.getAttribute('aria-label') || '').trim().slice(0, 40)}"`;
   /** Whether a finger that comes down 20 px beside the middle still hits it; what lies around a button to make it larger counts. */
@@ -85,7 +85,7 @@ function inspect(lang) {
     if (!seen(e) || e.closest('[aria-hidden=true],.mat-skip')) continue;
     const name = e.getAttribute('aria-label') || e.innerText.trim() || e.labels?.length || e.getAttribute('title');
     if (!name) found.push(`has no name: ${label(e)}`);
-    if (matchMedia('(pointer: coarse)').matches && !hits(e)) found.push(`too small for a finger: ${label(e)}`);
+    if (matchMedia('(pointer: coarse)').matches && !e.disabled && !hits(e)) found.push(`too small for a finger: ${label(e)}`);
   }
 
   const attributes = ['aria-label', 'placeholder', 'title', 'data-tip', 'data-toast'];

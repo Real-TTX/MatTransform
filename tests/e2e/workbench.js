@@ -58,7 +58,7 @@ async function mouse(page) {
   check((await filled(page)).includes('22 von 27') && (await page.locator('#field-tier3_price').innerText()).includes('Preis B'), 'a click on a free column fills a field');
 
   await go(page, '#field-price_net');
-  check((await text(page)).includes('3 Zeilen: keine Zahl, z. B. „auf Anfrage“') && await page.locator('.tf-grid--rows tbody tr').first().getAttribute('class').then(names => names.includes('is-bad')), 'an error says how many rows it holds back, and they stand on top');
+  check((await text(page)).includes('Preis netto: 3-mal keine Zahl, z. B. „auf Anfrage“') && await page.locator('.tf-grid--rows tbody tr').first().getAttribute('class').then(names => names.includes('is-bad')), 'an error says how many rows it holds back, and they stand on top');
   await go(page, '.tf-chip.is-bad');
   check(await page.locator('.tf-grid--rows tbody tr').count() === 3 && page.url().includes('shape='), 'a spelling shows only its rows, and stands in the address');
   await page.goBack();
@@ -75,7 +75,7 @@ async function mouse(page) {
 
   await go(page, '#field-supplier');
   check((await chain(page)).includes('Lindvogel') && (await filled(page)).includes('22 von 27') && !(await station(page)).includes('Fehler'), 'the supplier is filled in already: 22 of 27 fields, and none has an error');
-  check((await page.locator('.tf-end').innerText()).includes('Alles gespeichert, kein Feld hat einen Fehler.'), 'and the end of the way says so');
+  check((await page.locator('.tf-end').innerText()).includes('Kein Feld hat einen Fehler.'), 'and the end of the way says so');
 }
 
 /** Whoever is quick, or presses twice, gets what was meant. */
@@ -194,7 +194,7 @@ async function keyboard(page) {
   }
   await reach(page, '#next');
   await follow();
-  check(/\/output$/.test(at(page)) && (await text(page)).includes('Keine Hinweise'), 'without an error left the main button leads to the files, which says the same');
+  check(/\/output$/.test(at(page)) && (await page.locator('.tf-out').innerText()).startsWith('3 Artikel ohne Preis netto'), 'without an error left the main button leads to the files, where the articles without a price are named');
   await page.goBack();
   await calm(page);
   check((await filled(page)).includes('22 von 27') && !(await station(page)).includes('Fehler'), 'the keyboard alone fills 22 fields too');
@@ -203,7 +203,7 @@ async function keyboard(page) {
   await reach(page, '#next');
   await Promise.all([page.waitForURL(/\/deliveries\/\d+$/), page.keyboard.press('Enter')]);
   await page.locator('.tf-files').waitFor();
-  check(await page.locator('.tf-files a').count() === 3, 'and saves the profile and puts its files out');
+  check(await page.locator('.tf-files a').count() === 3, 'and saves the profile and exports its files');
 }
 
 /** On a phone every step can be added and changed. */
