@@ -391,7 +391,7 @@ public sealed class RowRuleTests
     public void Capital_letters_make_another_number()
     {
         using var table = Make.Csv("Nr;Preis\nAB1;1\nab1;2\nAB1 ;3");
-        Assert.Equal(["ab1|2", "AB1|3"], Make.Run(table, new Profile { RowRules = [new DropRepeated("Nr", Occurrence.Last)] }).Lines());
+        Assert.Equal(["ab1|2", "AB1 |3"], Make.Run(table, new Profile { RowRules = [new DropRepeated("Nr", Occurrence.Last)] }).Lines());
     }
 
     [Fact]
