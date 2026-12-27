@@ -1,0 +1,52 @@
+@page "/profiles/{id:long}/versions/{number:int}"
+@model VersionModel
+@{
+  var pair = Model.Pair;
+  ViewData["Title"] = T["Profiles.Number", Model.Number];
+  ViewData["Heading"] = T["Profiles.Compare.Title"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Profiles"], "/profiles"), new(pair.Name, Model.Here), new(T["Profiles.Versions"], Model.Here + "/versions") };
+}
+<partial name="_FormNotes" model="Model" />
+@if (pair.Numbers.Count > 1)
+{
+  <form class="tf-pick" method="get" action="@Model.Here/versions/@Model.Number">
+    <mat-field name="with" kind="select" label="@T["Profiles.Compare.With", Model.Number]" value="@Model.With" options="@pair.Numbers.Where(number => number != Model.Number).Select(number => new Choice(number.ToString(System.Globalization.CultureInfo.InvariantCulture), number == pair.Current ? T["Profiles.Number.Now", number] : T["Profiles.Number", number]))" />
+    <button type="submit" class="mat-btn mat-btn--secondary">@T["Profiles.Compare"]</button>
+  </form>
+}
+@if (Model.Parts.Count == 0)
+{
+  <div class="mat-empty mat-empty--framed"><span class="mat-empty__icon">@UiHtml.Icon("check-circle")</span><div class="mat-empty__title">@T[pair.Numbers.Count > 1 ? "Profiles.Same" : "Profiles.OnlyOne"]</div></div>
+}
+else
+{
+  <mat-table caption="@T["Profiles.Compare.Title"]" class="tf-compare">
+    <thead><tr><th scope="col">@T["Profiles.What"]</th>@foreach (var side in new[] { pair.Before, pair.After }) { <th scope="col">@T["Profiles.Number", side.Line.Number]<small>@T.Date(side.Line.At), @side.Line.AuthorName</small></th> }</tr></thead>
+    <tbody>
+      @foreach (var part in Model.Parts)
+      {
+        <tr>
+          <th scope="row">@part.Name</th>
+          <td data-label="@T["Profiles.Number", pair.Before.Line.Number]">@part.Before</td>
+          <td data-label="@T["Profiles.Number", pair.After.Line.Number]"><strong>@part.After</strong></td>
+        </tr>
+      }
+    </tbody>
+  </mat-table>
+}
+<form method="post" action="@Model.Here/versions/@Model.Number?handler=Restore&with=@Model.With" asp-antiforgery="true" class="mat-btn-row mat-btn-row--form">
+  @if (Model.MayEdit && Model.Older is { } back && Model.Parts.Count > 0)
+  {
+    @if (back.IsUsable)
+    {
+      <input type="hidden" name="over" value="@pair.Current" />
+      <input type="hidden" name="wanted" value="@back.Line.Number" />
+      <button type="submit" class="mat-btn mat-btn--primary" id="restore" data-confirm-title="@T["Profiles.Restore.Ask", back.Line.Number]" data-confirm="@T["Profiles.Restore.Then", pair.Numbers[0] + 1]" data-confirm-ok="@T["Profiles.Restore.Ok"]">@UiHtml.Icon("restore")<span>@T["Profiles.Restore", back.Line.Number]</span></button>
+    }
+    else
+    {
+      <p class="mat-muted">@T["Rule.VersionTarget"]</p>
+    }
+  }
+  <a class="mat-btn mat-btn--secondary" href="@Model.Here">@UiHtml.Icon("back")<span>@T["Page.Back"]</span></a>
+</form>

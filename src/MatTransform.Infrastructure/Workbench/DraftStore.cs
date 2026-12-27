@@ -104,6 +104,6 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs, ChangeMemory m
 
         var versions = await db.Versions.AsNoTracking().Where(x => x.Id == draft.BaseVersionId || db.Profiles.Any(profile => profile.Id == draft.ProfileId && profile.CurrentVersionId == x.Id)).OrderBy(x => x.Number).ToListAsync(cancel);
         var (began, current) = (versions[0], versions[^1]);
-        return new BenchSaved(began.Number, current.Number, current.AuthorName, VersionDiff.Between(began.Content, draft.Content).Count);
+        return new BenchSaved(draft.ProfileId.Value, began.Number, current.Number, current.AuthorName, VersionDiff.Between(began.Content, draft.Content).Count);
     }
 }

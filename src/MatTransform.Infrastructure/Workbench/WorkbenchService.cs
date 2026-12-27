@@ -113,14 +113,15 @@ public sealed partial class WorkbenchService(AppDbContext db, DraftStore drafts,
     }
 
     /// <param name="outputs">The keys of the files that are to be made.</param>
+    /// <param name="alwaysAsk">Whether the next list waits for a person; nothing leaves that as it is.</param>
     /// <exception cref="ConflictException">One of them is gone, or somebody else has changed something in the meantime.</exception>
-    public Task SetOutputsAsync(Person actor, long id, int revision, IReadOnlyList<string> outputs, CancellationToken cancel = default)
+    public Task SetOutputsAsync(Person actor, long id, int revision, IReadOnlyList<string> outputs, CancellationToken cancel = default, bool? alwaysAsk = null)
     {
         Check(actor);
         return drafts.ChangeAsync(actor, id, revision, async draft =>
         {
             var there = await db.Outputs.Where(x => db.Targets.Any(target => target.Id == x.TargetId && target.Key == draft.Content.Target)).OrderBy(x => x.Place).Select(x => x.Key).ToListAsync(cancel);
-            draft.Content = outputs.Except(there).Any() ? throw new ConflictException() : draft.Content with { Outputs = [.. there.Where(outputs.Contains)] };
+            draft.Content = outputs.Except(there).Any() ? throw new ConflictException() : draft.Content with { Outputs = [.. there.Where(outputs.Contains)], AlwaysAsk = alwaysAsk ?? draft.Content.AlwaysAsk };
         }, cancel);
     }
 

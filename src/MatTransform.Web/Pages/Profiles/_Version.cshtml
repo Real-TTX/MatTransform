@@ -1,0 +1,3 @@
+@model MatTransform.Infrastructure.Profiles.VersionLine
+<span class="mat-item__body"><span class="mat-item__title">@T["Profiles.Number", Model.Number]</span><span class="mat-item__text">@Model.Title.Text(PageTexts.Language)</span><span class="mat-item__text">@T.At(Model.At), @Model.AuthorName</span></span>
+<span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>

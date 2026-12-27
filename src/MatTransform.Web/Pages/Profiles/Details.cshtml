@@ -1,0 +1,20 @@
+@page "/profiles/{id:long}/details"
+@model DetailsModel
+@{
+  var profile = Model.Profile;
+  ViewData["Title"] = T["Profiles.Step.Name"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Profiles"], "/profiles"), new(profile.Name, Model.Here) };
+  ViewData["Narrow"] = true;
+}
+<form class="mat-form" method="post" action="@Model.Here/details" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
+  <input type="hidden" name="Seen" value="@Model.Seen" />
+  <partial name="_FormNotes" model="Model" />
+  <div class="mat-card">
+    <div class="mat-card__body mat-form__grid">
+      <mat-field name="Name" label="@T["Choose.Supplier"]" value="@Model.Name" required msg-required="@T["Rule.SupplierMissing"]" maxlength="@Limits.Name" autocomplete="off" autofocus="@(Model.FocusOn("Name") == "Name")" full />
+      <mat-field name="Description" kind="textarea" label="@T["Targets.Description"]" value="@Model.Description" maxlength="@Limits.Description" full />
+      <div class="mat-field mat-field--full"><span class="mat-label">@T["Choose.Target"]</span><span>@(profile.Words.Target ?? T["Profiles.TargetGone"])</span><span class="mat-hint">@T["Profiles.Target.Where"]</span></div>
+    </div>
+  </div>
+  <partial name="_FormButtons" model="@(new FormButtons(Model.Here + "/details", Model.Here))" />
+</form>

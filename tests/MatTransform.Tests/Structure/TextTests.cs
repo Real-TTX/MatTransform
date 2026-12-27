@@ -89,6 +89,7 @@ public sealed partial class TextTests
         ["Solve.Fault.*"] = Enum.GetNames<SolutionFault>,
         ["Solve.Fault.*.One"] = Enum.GetNames<SolutionFault>,
         ["AnswerKind.*"] = Enum.GetNames<AnswerKind>,
+        ["Profiles.Part.*"] = () => Enum.GetNames<VersionPart>().Except([nameof(VersionPart.Field)]),
         ["VersionPart.*"] = Enum.GetNames<VersionPart>,
         ["VersionOrigin.*"] = () => [.. Enum.GetNames<VersionOrigin>(), nameof(VersionOrigin.Answered) + ".Many"],
         ["State.*"] = Enum.GetNames<DeliveryState>,

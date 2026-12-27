@@ -1,0 +1,24 @@
+@page "/profiles/{id:long}/versions"
+@model VersionsModel
+@{
+  ViewData["Title"] = T["Profiles.Versions"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Profiles"], "/profiles"), new(Model.Name, Model.Here) };
+}
+<div class="mat-list">
+  <mat-table caption="@T["Profiles.Versions"]" class="tf-versions">
+    <thead><tr><th scope="col">@T["Profiles.Version"]</th><th scope="col">@T["Profiles.What"]</th><th scope="col">@T["Profiles.Who"]</th><th scope="col">@T["Profiles.When"]</th></tr></thead>
+    <tbody>
+      @foreach (var line in Model.Lines.Rows)
+      {
+        <tr>
+          <td data-label="@T["Profiles.Version"]" class="mat-table__primary"><a href="@Model.Here/versions/@line.Number">@T["Profiles.Number", line.Number]</a></td>
+          <td data-label="@T["Profiles.What"]">@line.Title.Text(PageTexts.Language)</td>
+          <td data-label="@T["Profiles.Who"]">@line.AuthorName</td>
+          <td data-label="@T["Profiles.When"]">@T.At(line.At)</td>
+        </tr>
+      }
+    </tbody>
+  </mat-table>
+  <partial name="_MatPager" model="Model.Pager" />
+</div>
+<mat-buttons><a class="mat-btn mat-btn--secondary" href="@Model.Here">@UiHtml.Icon("back")<span>@T["Page.Back"]</span></a></mat-buttons>

@@ -3,6 +3,12 @@
 @{
   ViewData["Title"] = T["Nav.Import"];
   ViewData["Narrow"] = true;
+  ViewData["Profile"] = Model.Profile;
+  if (Model.Supplier is { } supplier)
+  {
+    ViewData["Sub"] = T["Import.Of", supplier];
+    ViewData["Parents"] = new Crumb[] { new(T["Nav.Profiles"], "/profiles"), new(supplier, $"/profiles/{Model.Profile}") };
+  }
 }
 <partial name="_MatFormSummary" model="ViewData.ModelState" />
 @if (Model.Arrival is { } arrival)

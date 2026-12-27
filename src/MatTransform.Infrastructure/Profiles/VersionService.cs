@@ -30,13 +30,14 @@ public sealed class VersionService(AppDbContext db, VersionWriter versions)
         await db.Versions.Where(x => x.ProfileId == profile).OrderByDescending(x => x.Number).Skip(skip).Take(most).Select(x => new VersionLine(x.Number, x.Title, x.AuthorName, x.CreateDate)).ToListAsync(cancel);
 
     /// <param name="number">The version that somebody looks at.</param>
-    /// <param name="with">The one beside it; the one that holds when nobody says anything.</param>
+    /// <param name="with">The one beside it. When nobody says anything that is the one that holds, and for that one the version before it.</param>
     /// <exception cref="NotFoundException">There is no such version.</exception>
     public async Task<VersionPair> CompareAsync(Person actor, long profile, int number, int? with, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var known = await db.Profiles.Where(x => x.Id == profile).Select(x => new { x.Name, Current = db.Versions.Where(version => version.Id == x.CurrentVersionId).Select(version => version.Number).Single() }).SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
-        var (older, newer) = (Math.Min(number, with ?? known.Current), Math.Max(number, with ?? known.Current));
+        var other = with ?? (number == known.Current ? Math.Max(1, number - 1) : known.Current);
+        var (older, newer) = (Math.Min(number, other), Math.Max(number, other));
         var two = await db.Versions.AsNoTracking().Where(x => x.ProfileId == profile && (x.Number == older || x.Number == newer)).ToDictionaryAsync(x => x.Number, cancel);
         var numbers = await db.Versions.Where(x => x.ProfileId == profile).OrderByDescending(x => x.Number).Select(x => x.Number).ToListAsync(cancel);
         return !two.ContainsKey(older) || !two.ContainsKey(newer) ? throw new NotFoundException() : new VersionPair(profile, known.Name, await SideAsync(two[older]), await SideAsync(two[newer]), known.Current, numbers);

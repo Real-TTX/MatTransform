@@ -104,8 +104,11 @@ public static class ReadingChoices
         return Of([.. rows], row => row.ToString(CultureInfo.InvariantCulture), row => row == 0 ? PageTexts.Get("Bench.NoHeader") : UiHtml.Number(row), set.HeaderRow, reading.Used.HeaderRow, set is { Kind: null, List: null } ? reading.Recognised?.HeaderRow : null);
     }
 
+    /// <summary>What a delimiter is called.</summary>
+    public static string NameOf(char delimiter) => PageTexts.Get(delimiter switch { ';' => "Bench.Delimiter.Semicolon", ',' => "Bench.Delimiter.Comma", '\t' => "Bench.Delimiter.Tab", _ => "Bench.Delimiter.Bar" });
+
     public static Chosen Delimiters(ReadOptions set, ReadingPart reading) =>
-        Of([';', ',', '\t', '|'], ReadingInput.NameOf, delimiter => PageTexts.Get(delimiter switch { ';' => "Bench.Delimiter.Semicolon", ',' => "Bench.Delimiter.Comma", '\t' => "Bench.Delimiter.Tab", _ => "Bench.Delimiter.Bar" }), set.Delimiter, reading.Used.Delimiter, set.Kind is null ? reading.Recognised?.Delimiter : null);
+        Of([';', ',', '\t', '|'], ReadingInput.NameOf, NameOf, set.Delimiter, reading.Used.Delimiter, set.Kind is null ? reading.Recognised?.Delimiter : null);
 
     public static Chosen Encodings(ReadOptions set, ReadingPart reading) =>
         Of(Enum.GetValues<TextEncoding>(), encoding => encoding.ToString(), encoding => EngineText.Of(PageTexts.Language, encoding), set.Encoding, reading.Used.Encoding, set.Kind is null ? reading.Recognised?.Encoding : null);

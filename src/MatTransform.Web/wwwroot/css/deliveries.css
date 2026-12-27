@@ -121,3 +121,27 @@
 .tf-sides :is(strong, small) { display: block; }
 .tf-sides small { color: var(--mat-text-muted); }
 .tf-sides ul { margin: var(--mat-space-2) 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+
+/* ---- a supplier and its versions ---- */
+.tf-flow { counter-reset: step; }
+.tf-flow .mat-item__main { align-items: flex-start; }
+.tf-flow .mat-item__main:hover { background: none; } /* only its button leads somewhere */
+.tf-flow .mat-item__body { gap: var(--mat-space-1); overflow-wrap: anywhere; }
+.tf-flow :is(.mat-item__title, .mat-item__text), #versions .mat-item__text { white-space: normal; }
+.tf-flow .mat-btn { flex: none; margin-right: calc(var(--mat-space-3) * -1); }
+.tf-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--mat-space-3); }
+.tf-pick .mat-field { flex: 0 1 260px; }
+.tf-compare :is(th, td) { vertical-align: top; overflow-wrap: anywhere; white-space: normal; }
+.tf-compare thead small { display: block; font-weight: 400; }
+.tf-pill-link { display: inline-block; }
+@media (min-width: 721px) {
+  .tf-profiles table, .tf-versions table, .tf-compare table { table-layout: fixed; }
+  .tf-profiles :is(a, td:nth-child(2)), .tf-versions td { overflow-wrap: anywhere; }
+  .tf-profiles th:nth-child(3) { width: 100px; }
+  .tf-profiles th:nth-child(4) { width: 210px; }
+  .tf-profiles th:nth-child(5) { width: 160px; }
+  .tf-versions th:nth-child(1) { width: 130px; }
+  .tf-versions th:nth-child(3) { width: 24%; }
+  .tf-versions th:nth-child(4) { width: 170px; }
+  .tf-compare th:first-child { width: 24%; }
+}

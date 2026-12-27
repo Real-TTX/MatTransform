@@ -51,6 +51,13 @@ public sealed class ProfileService(AppDbContext db, DeliveryService deliveries, 
         return new PageOf<ProfileLine>([.. rows.Select(x => new ProfileLine(x.Id, x.Name, x.Target, x.Version, x.Last?.EndedAt, x.Last?.Good, x.Open))], page, Limits.ProfilesAPage, total);
     }
 
+    /// <returns>Nothing when there is no such profile.</returns>
+    public Task<string?> NameAsync(Person actor, long id, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return db.Profiles.Where(x => x.Id == id).Select(x => x.Name).SingleOrDefaultAsync(cancel);
+    }
+
     /// <exception cref="NotFoundException">There is no such profile.</exception>
     public async Task<ProfileView> GetAsync(Person actor, long id, CancellationToken cancel = default)
     {

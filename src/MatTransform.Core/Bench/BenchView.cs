@@ -82,11 +82,12 @@ public sealed record RuleName(string Name, RuleStage Stage, long? TargetId = nul
 public sealed record BenchDraft(long Id, int Revision, string Name, ProfileContent Content, long TargetId, long? Delivery, string? FileName, BenchSaved? Saved = null);
 
 /// <summary>How a draft stands to the profile that new lists are calculated with.</summary>
+/// <param name="Profile">The number of the profile.</param>
 /// <param name="Began">The number of the version it began with.</param>
 /// <param name="Current">The number of the version that holds now.</param>
 /// <param name="By">Who has saved that one.</param>
 /// <param name="Changes">How many parts are different from the one it began with.</param>
-public sealed record BenchSaved(int Began, int Current, string By, int Changes)
+public sealed record BenchSaved(long Profile, int Began, int Current, string By, int Changes)
 {
     /// <summary>Somebody else has saved in the meantime, and saving now would undo it.</summary>
     public bool IsOvertaken => Current != Began && Changes > 0;

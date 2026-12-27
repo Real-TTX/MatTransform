@@ -19,6 +19,6 @@ public static partial class WorkPlace
     /// <summary>What a form has sent, as far as it is a place.</summary>
     public static string Read(string? sent) => sent is not null && Pattern().IsMatch(sent) ? sent : Fields;
 
-    [GeneratedRegex(@"^(reading|(rows|result|fields/[A-Za-z0-9_-]+)(\?row=[0-9]{1,9})?)\z")]
+    [GeneratedRegex(@"^(reading|output|(rows|result|fields/[A-Za-z0-9_-]+)(\?row=[0-9]{1,9})?)\z")]
     private static partial Regex Pattern();
 }

@@ -1,0 +1,69 @@
+@page "/profiles"
+@model IndexModel
+@{
+  ViewData["Title"] = T["Nav.Profiles"];
+  ViewData["Sub"] = T["Profiles.Sub"];
+}
+@if (Model.Total == 0)
+{
+  <div class="mat-empty mat-empty--first">
+    <span class="mat-empty__icon">@UiHtml.Icon("layers")</span>
+    <div class="mat-empty__title">@T["Profiles.None"]</div>
+    @if (Model.MayBegin)
+    {
+      <p>@T["Profiles.None.Text"]</p>
+      <a class="mat-btn mat-btn--primary" href="/import">@UiHtml.Icon("upload")<span>@T["Nav.Import"]</span></a>
+    }
+  </div>
+}
+else
+{
+  <div class="mat-list">
+    <partial name="_MatToolbar" model="Model.Toolbar" />
+    @if (Model.Lines.Rows.Count > 0)
+    {
+      <mat-table caption="@T["Nav.Profiles"]" class="tf-profiles">
+        <thead><tr><th scope="col">@T["Deliveries.Supplier"]</th><th scope="col">@T["Choose.Target"]</th><th scope="col" class="mat-num">@T["Profiles.Version"]</th><th scope="col">@T["Profiles.Last"]</th><th scope="col">@T["Deliveries.State"]</th></tr></thead>
+        <tbody>
+          @foreach (var line in Model.Lines.Rows)
+          {
+            <tr>
+              <td data-label="@T["Deliveries.Supplier"]" class="mat-table__primary"><a href="/profiles/@line.Id">@line.Name</a></td>
+              <td data-label="@T["Choose.Target"]">@line.Target</td>
+              <td data-label="@T["Profiles.Version"]" class="mat-num mat-table__keep-label">@line.Version</td>
+              <td data-label="@T["Profiles.Last"]" class="@(line.LastAt is null ? "mat-hide-sm" : "")">
+                @if (line is { LastAt: { } at, LastGood: { } good })
+                {
+                  <span>@T.Date(at)</span> <span class="mat-muted">@T.Count(good, "Out.Count")</span>
+                }
+                else
+                {
+                  <text>–</text>
+                }
+              </td>
+              <td data-label="@T["Deliveries.State"]" class="@(line.Open is null ? "mat-hide-sm" : "")">
+                @if (line.Open is { } open)
+                {
+                  <a class="tf-pill-link" href="/deliveries/@open.Id"><partial name="_State" model="DeliveryLook.Of(open.State)" /></a>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </mat-table>
+    }
+    else
+    {
+      <div class="mat-empty">
+        <span class="mat-empty__icon">@UiHtml.Icon("search")</span>
+        <div class="mat-empty__title">@T["Deliveries.NotFound"]</div>
+        <a class="mat-btn mat-btn--secondary" href="@Model.Toolbar.UrlReset()">@UiHtml.Icon("refresh")<span>@T["Deliveries.Reset"]</span></a>
+      </div>
+    }
+    <partial name="_MatPager" model="Model.Pager" />
+    @if (Model.MayBegin)
+    {
+      <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="/import">@UiHtml.Icon("plus")<span>@T["Choose.Title"]</span></a></div>
+    }
+  </div>
+}

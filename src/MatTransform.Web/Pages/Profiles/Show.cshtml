@@ -1,0 +1,124 @@
+@page "/profiles/{id:long}"
+@model ShowModel
+@{
+  var profile = Model.Profile;
+  ViewData["Title"] = profile.Name;
+  ViewData["Sub"] = profile.Description;
+  ViewData["Badge"] = T["Profiles.Number", profile.Version];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Profiles"], "/profiles") };
+}
+<partial name="_FormNotes" model="Model" />
+@if (profile.Changes is { } changes && Model.MayEdit)
+{
+  <form method="post" action="@Model.Here?handler=Open" asp-antiforgery="true" class="mat-alert mat-alert--warning" id="changes">
+    <input type="hidden" name="draft" value="@changes.Draft" />
+    <input type="hidden" name="revision" value="@changes.Revision" />
+    @UiHtml.Icon("alert")
+    <div class="mat-alert__body">
+      @T.Count(changes.Count, "Profiles.Changes")
+      <div class="mat-alert__actions">
+        @if (profile.HasList)
+        {
+          <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm">@T["Profiles.GoOn"]</button>
+        }
+        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" formaction="@Model.Here?handler=Discard" data-confirm-title="@T["Bench.Discard.Ask"]" data-confirm="@T["Bench.Discard.Then", profile.Version]" data-confirm-ok="@T["Bench.Discard"]" data-confirm-danger>@T["Bench.Discard"]</button>
+      </div>
+    </div>
+  </form>
+}
+<div class="tf-split tf-split--wide">
+  <div class="tf-column">
+    @if (profile.Open.Count > 0)
+    {
+      <section class="mat-card tf-lines" id="open">
+        <div class="mat-card__head"><h2 class="mat-card__title">@T[profile.OpenCount == 1 ? "Profiles.Open.One" : "Profiles.Open"]</h2></div>
+        <ul class="mat-itemlist">
+          @foreach (var line in profile.Open)
+          {
+            var look = DeliveryLook.Of(line.State);
+            <li class="mat-item">
+              <a class="mat-item__main" href="/deliveries/@line.Id">
+                <span class="mat-item__lead"><span class="mat-item__tile @look.Tile">@UiHtml.Icon(look.Icon)</span></span>
+                <span class="mat-item__body"><span class="mat-item__title">@line.FileName</span><span class="mat-item__text">@look.Text, @T.At(line.At)</span></span>
+                <span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
+              </a>
+            </li>
+          }
+        </ul>
+        @if (profile.OpenCount > profile.Open.Count)
+        {
+          <div class="mat-card__foot"><a class="mat-btn mat-btn--ghost mat-btn--sm" href="/deliveries?show=Open&q=@Uri.EscapeDataString(profile.Name)">@T["Home.AllWaiting", UiHtml.Number(profile.OpenCount)]</a></div>
+        }
+      </section>
+    }
+    <section class="mat-card tf-lines" id="steps">
+      <div class="mat-card__head"><h2 class="mat-card__title">@T["Profiles.Steps"]</h2></div>
+      <form method="post" action="@Model.Here?handler=Open" asp-antiforgery="true">
+        <ol class="mat-itemlist tf-flow">
+          @foreach (var step in Model.Steps)
+          {
+            var mayChange = Model.MayEdit && (step.Place is null || profile.HasList);
+            <li class="mat-item">
+              <div class="mat-item__main">
+                <span class="mat-item__lead"><span class="mat-item__tile @(step.IsWrong ? "mat-item__tile--error" : "mat-item__tile--accent")">@UiHtml.Icon(step.IsWrong ? "alert" : step.Icon)</span></span>
+                <span class="mat-item__body">
+                  <span class="mat-item__title">@step.Name</span>
+                  <span class="mat-item__text">@step.Text</span>
+                  @if (step.Tags.Count > 0)
+                  {
+                    <span class="tf-samples">@foreach (var tag in step.Tags) { <span>@tag</span> }</span>
+                  }
+                </span>
+                @if (mayChange && step.Place is null)
+                {
+                  <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here/details" aria-label="@T["Profiles.Change.It", step.Name]">@T["Profiles.Change"]</a>
+                }
+                else if (mayChange)
+                {
+                  <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" name="Place" value="@step.Place" aria-label="@T["Profiles.Change.It", step.Name]">@T["Profiles.Change"]</button>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+      </form>
+      @if (Model.MayEdit && !profile.HasList)
+      {
+        <div class="mat-card__foot"><p class="mat-muted">@T["Rule.ProfileFile"]</p></div>
+      }
+    </section>
+  </div>
+  <div class="tf-column">
+    <section class="mat-card tf-lines" id="versions">
+      <div class="mat-card__head"><h2 class="mat-card__title">@T["Profiles.Versions"]</h2></div>
+      <ul class="mat-itemlist">
+        @foreach (var line in profile.Newest)
+        {
+          <li class="mat-item"><a class="mat-item__main" href="@Model.Here/versions/@line.Number"><partial name="_Version" model="line" /></a></li>
+        }
+      </ul>
+      @if (profile.Versions > 1)
+      {
+        <div class="mat-card__foot">
+          <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here/versions">@T["Profiles.AllVersions"]</a>
+          <a class="mat-btn mat-btn--ghost mat-btn--sm" id="compare" href="@Model.Here/versions/@profile.Version">@T["Profiles.Compare"]</a>
+        </div>
+      }
+    </section>
+  </div>
+</div>
+@if (Model.MayEdit || Model.MayDeliver)
+{
+  <form method="post" action="@Model.Here?handler=Copy" asp-antiforgery="true" class="mat-btn-row mat-btn-row--form">
+    @if (Model.MayDeliver)
+    {
+      <a class="mat-btn mat-btn--primary" href="/import?profile=@profile.Id">@UiHtml.Icon("upload")<span>@T["Nav.Import"]</span></a>
+    }
+    @if (Model.MayEdit)
+    {
+      <button type="submit" class="mat-btn mat-btn--secondary" id="copy">@UiHtml.Icon("copy")<span>@T["Profiles.Copy"]</span></button>
+      <span class="mat-btn-row__spacer"></span>
+      <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" id="delete" formaction="@Model.Here?handler=Delete" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", profile.Name]" data-confirm="@Model.DeleteText" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+    }
+  </form>
+}

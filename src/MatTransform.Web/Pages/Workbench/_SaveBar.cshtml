@@ -27,10 +27,12 @@
         @if (saved.Changes == 0)
         {
           <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="discard">@T["Bench.Overtaken.Load", saved.Current]</button>
+          <a class="mat-btn mat-btn--ghost mat-btn--sm" id="compare" href="/profiles/@saved.Profile/versions/@saved.Current?with=@saved.Began">@T["Profiles.Compare"]</a>
         }
         else
         {
           <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="save-over" formaction="@Model.Here?handler=Save">@T["Bench.Overtaken.Save", next]</button>
+          <a class="mat-btn mat-btn--ghost mat-btn--sm" id="compare" href="/profiles/@saved.Profile/versions/@saved.Current?with=@saved.Began">@T["Profiles.Compare"]</a>
           <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" id="discard" data-confirm-title="@T["Bench.Discard.Ask"]" data-confirm="@T["Bench.Discard.Then", saved.Current]" data-confirm-ok="@T["Bench.Discard"]" data-confirm-danger>@T["Bench.Overtaken.Load", saved.Current]</button>
         }
       </div>

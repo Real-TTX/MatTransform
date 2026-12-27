@@ -1,8 +1,12 @@
 @model bool
-@* The place where price lists come in. True: the page is about nothing else, so it is large. *@
+@* The place where price lists come in. True: the page is about nothing else, so it is large. ViewData["Profile"] says whose files they are, when that is known. *@
 <form method="post" action="/import" enctype="multipart/form-data" asp-antiforgery="true" class="tf-drop @(Model ? "tf-drop--large" : "")" data-drop
     data-files="@Limits.Uploads" data-size="@(Limits.Upload / 1024 / 1024)" data-too-many="@T["Drop.TooMany", "{0}", Limits.Uploads]" data-too-large="@T["Drop.TooLarge", "{0}", Limits.Upload / 1024 / 1024]"
     data-over="@T["Drop.Title"]" data-busy="@T["Drop.Busy"]">
+  @if (ViewData["Profile"] is long profile)
+  {
+    <input type="hidden" name="Profile" value="@profile" />
+  }
   <div class="mat-alert mat-alert--danger" role="alert" data-drop-problem hidden>@UiHtml.Icon("x-circle")<div class="mat-alert__body"></div></div>
   <label class="mat-dropzone">
     <span class="tf-drop__icon">@UiHtml.Icon("upload")</span>

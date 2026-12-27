@@ -21,7 +21,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     private const int No = 403;
 
     /// <summary>A delivery that has gone out, and one of its files.</summary>
-    private (long Delivery, long File) _written = (1, 1);
+    private (long Delivery, long File, long Profile) _written = (1, 1, 1);
 
     /// <summary>What opening an address answers: signed out, then in the order of <see cref="AppRole"/>.</summary>
     private static readonly Dictionary<string, int[]> Table = new(StringComparer.Ordinal)
@@ -50,6 +50,11 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/login"] = [Ok, Away, Away, Away, Away],
         ["/login/code"] = [Away, Away, Away, Away, Away], // only between the password and the code
         ["/logout"] = [Away, Away, Away, Away, Away],
+        ["/profiles"] = [Away, Ok, Ok, Ok, Ok],
+        ["/profiles/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
+        ["/profiles/{id:long}/details"] = [Away, No, No, Ok, Ok],
+        ["/profiles/{id:long}/versions"] = [Away, Ok, Ok, Ok, Ok],
+        ["/profiles/{id:long}/versions/{number:int}"] = [Away, Ok, Ok, Ok, Ok],
         ["/register"] = [Away, Away, Away, Away, Away],
         ["/reset"] = [Ok, Ok, Ok, Ok, Ok],
         ["/rules"] = [Away, Ok, Ok, Ok, Ok],
@@ -86,8 +91,8 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         var sender = await app.AddPersonAsync("Sender", AppRole.Editor);
         await app.ReadAsync(sender, "Falkner.csv", Lists.Csv()); // the first delivery, number 1
         await app.BeginAsync(sender, "Tannhof.csv", Lists.Csv()); // and the first draft
-        var sent = (await app.PutOutAsync(sender, await app.TargetAsync(new CsvFormat()), "Pellin")).Delivery!.Value;
-        _written = (sent, (await app.ResultAsync(sender, sent)).Files[0].Id);
+        var saved = await app.PutOutAsync(sender, await app.TargetAsync(new CsvFormat()), "Pellin");
+        _written = (saved.Delivery!.Value, (await app.ResultAsync(sender, saved.Delivery.Value)).Files[0].Id, saved.Profile);
         var wrong = new List<string>();
         foreach (var (address, expected) in Table)
         {
@@ -180,11 +185,12 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     /// <summary>The address with something in the places that stand for something.</summary>
     private string Real(string address, long person)
     {
-        var id = address.EndsWith("/result", StringComparison.Ordinal) || address.EndsWith("/rows", StringComparison.Ordinal) || address.EndsWith("/{file:long}", StringComparison.Ordinal) ? _written.Delivery : address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
+        var id = address.EndsWith("/result", StringComparison.Ordinal) || address.EndsWith("/rows", StringComparison.Ordinal) || address.EndsWith("/{file:long}", StringComparison.Ordinal) ? _written.Delivery : address.StartsWith("/profiles", StringComparison.Ordinal) ? _written.Profile : address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
         return Places().Replace(address, place => place.Value switch
         {
             "{id:long}" => id.ToString(CultureInfo.InvariantCulture),
             "{file:long}" => _written.File.ToString(CultureInfo.InvariantCulture),
+            "{number:int}" => "1",
             "{token}" => "nothing",
             "{field}" => "sku",
             "{draft:long}" => "1",

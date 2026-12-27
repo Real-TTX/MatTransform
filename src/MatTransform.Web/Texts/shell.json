@@ -23,6 +23,7 @@
   "Nav.Waiting": { "de": "noch offen", "en": "still open" },
   "Nav.Account": { "de": "Mein Konto", "en": "My account" },
   "Nav.Build": { "de": "Aufbau", "en": "Setup" },
+  "Nav.Profiles": { "de": "Profile", "en": "Profiles" },
   "Nav.Targets": { "de": "Ziele", "en": "Targets" },
   "Nav.Rules": { "de": "Regeln", "en": "Rules" },
   "Nav.Manage": { "de": "Verwaltung", "en": "Administration" },

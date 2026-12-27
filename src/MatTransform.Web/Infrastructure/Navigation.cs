@@ -35,7 +35,7 @@ public sealed record Menu(IReadOnlyList<MenuGroup> Groups)
         var groups = new List<MenuGroup>
         {
             new(null, first),
-            new(PageTexts.Get("Nav.Build"), [new("table", PageTexts.Get("Nav.Targets"), "/targets"), new("wrench", PageTexts.Get("Nav.Rules"), "/rules")]),
+            new(PageTexts.Get("Nav.Build"), [new("layers", PageTexts.Get("Nav.Profiles"), "/profiles"), new("table", PageTexts.Get("Nav.Targets"), "/targets"), new("wrench", PageTexts.Get("Nav.Rules"), "/rules")]),
         };
         if (person.Can(Right.Manage))
         {
