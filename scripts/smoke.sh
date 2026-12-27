@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts docker-compose.yml from nothing with a built image and looks whether it works: the first start, the first account, a restart.
+# Starts docker-compose.yml from nothing with a built image and looks whether it works: the first start, the first account, a price list, a restart.
 # Usage: smoke.sh <tag of ghcr.io/real-ttx/mattransform>. Takes its volumes with it when it ends.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -36,6 +36,17 @@ into="$(get -o /dev/null -w '%{http_code}:%{redirect_url}' --data-urlencode "__R
 start="$(get "$home/")"
 has "$start" ', Ada</h1>' || fail "the first person is not signed in"
 has "$start" 'tag, \|Mittwoch, ' || fail "the image does not know the German weekdays"
+
+printf 'Artikel;Preis\r\nHammer;12,50\r\nZange;9,90\r\n' > "$work/falkner.csv"
+token="$(sed -n 's/.*name="__RequestVerificationToken"[^>]*value="\([^"]*\)".*/\1/p' <<< "$start" | head -1)"
+into="$(get -o /dev/null -w '%{http_code}:%{redirect_url}' -F "__RequestVerificationToken=$token" -F "files=@$work/falkner.csv" "$home/import")"
+[ "$into" = "302:$home/deliveries/1" ] || fail "a price list does not arrive: $into"
+for _ in $(seq 30); do
+  page="$(get "$home/deliveries/1")"
+  has "$page" 'data-again' || break
+  sleep 1
+done
+has "$page" '2 Zeilen' && has "$page" 'Hammer' || fail "a price list is not read"
 
 [ "$(docker compose exec -T web id -u)" != 0 ] || fail "the app runs as root"
 if docker compose exec -T web touch /app/probe 2> /dev/null; then fail "the app can change its own program"; fi
