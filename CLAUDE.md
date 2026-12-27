@@ -30,18 +30,18 @@ src/MatTransform.Infrastructure    services and database, one folder per subject
   People/ Settings/                the others and their invitations; address, fixed variables, Vault (what is stored encrypted)
   Targets/ Rules/                  targets with fields, words and files, the sample of a new installation; saved rules
   Deliveries/ Files/               what arrives: taking in, reading (ReadHandler), calculating and writing (RunHandler, Calculation), looking after; the files on the disk and open ones (docs/FILES.md)
-  Profiles/                        a draft becomes a version of its profile (ProfileSaver)
+  Profiles/                        a draft becomes a version of its profile (ProfileSaver); versions (VersionWriter, VersionService), copying (ProfileService) and deleting (ProfileRemover)
   Workbench/                       a draft of a profile field by field: WorkbenchService, DraftStore (changes), Counter (all rows), *Views (what a place shows)
   Jobs/ Mail/ Log/ Housekeeping/   the queue, mails that go through it, the log, what is deleted by itself
   Data/ Migrations/                AppDbContext, DatabaseStarter (the start with its lock), AuditInterceptor (who changed what when)
 src/MatTransform.Web
   Program.cs, Infrastructure/      start, middleware, access (PageAccess), session cookie, texts, base classes of the pages (PortalPage, SignInPage, PersonPage)
-  Pages/                           start page, SignIn, Account, Import (with the choice of the supplier), Deliveries, Workbench, Targets (_LayoutTarget) and Rules, Settings (_LayoutSettings with the tabs), Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
+  Pages/                           start page, SignIn, Account, Import (with the choice of the supplier), Deliveries, Profiles, Workbench, Targets (_LayoutTarget) and Rules, Settings (_LayoutSettings with the tabs), Shared (_Document, _Layout with the menu, _LayoutPublic with a card)
 lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0; scripts/update-matui.sh refreshes it, never edit it
 ```
 
 - **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
-- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`, `deliveries.js`, `workbench.js`, `rules.js`, `output.js`).
+- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`, `deliveries.js`, `workbench.js`, `rules.js`, `output.js`, `known.js`).
 - **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form; `OnlyMissing` when something is still to be typed, so that a preview does not scold.
   Somebody else was faster: `ConflictException`. A form keeps what was typed (`keepTyped`), takes over the new version and says that saving overwrites the other change; a sorted list and a page about people show what holds now.
 - **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a
@@ -62,7 +62,7 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **Solutions:** a button that solves an error (`Solutions`) works with one click and never touches a row that it did not name. It is only there when `SolutionTrial` has run it over the rows that are here, and it is only
   stored when `SolveAsync` has compared every row of the file before and after it with the same `SolutionCheck`. Else nothing changes, the page says why (`Solve.Fault.*`) and shows the way to the form.
   What the person still has to fill in opens its form and promises nothing (`Advice.Solves`).
-- **Undo** takes back exactly the last change (`DraftStore.UndoAsync`), wherever it was made, and refuses when something else was changed since then. `BenchMemory` holds one step for each draft, no history. A note that goes by itself (`Said`) carries the button.
+- **Undo** takes back exactly the last change (`DraftStore.UndoAsync`), wherever it was made, and refuses when something else was changed since then, or when the program has been started anew and does not know any more. `BenchMemory` holds one step for each draft, no history. A note that goes by itself (`Said`) carries the button.
 - **Rules for whole rows** work on the file (`RuleStage.Rows`) or on the finished articles (`RuleStage.Result`); `RowCatalog` says which kinds a stage has, `RuleEdit` changes them, `RowRuleInput` is their form. What a rule does is counted by the
   run itself and never by a second reading of the rule (`RuleHits`, `RunReport.LeftOut`); a number stands on the page only when all rows are counted. A rule that lacks its column, its field or its saved rule is a `RuleLack`: it is named, and nothing
   goes out without it. A new rule that leaves rows out, or keeps only some, goes in front of the first `DropRepeated` (`RowCatalog.Add`), so that no article vanishes with the row that has won; where a person moves it behind it, the rule says how many articles are lost.
@@ -70,7 +70,14 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **Profiles and versions:** a `SupplierProfile` has versions that never change; a draft that changes one belongs to one person (`DraftOpener`) and knows the version it began with. Somebody else has saved since then: the page names
   the person and the version, and only `SaveOrder.Over` with exactly that number saves over it. "Saved" is a word for a version only, never for a draft. A person who opens a profile for another list while they still have changes is asked first (`DraftOpener`). Whoever holds more than one row takes them in this order: delivery, profile, target, draft. What is new stands in the version as
   codes (`VersionTitle`), so everybody reads it in their own language.
-- **Exporting** (`PutOut` in the code): nothing goes out that nobody has seen. `RunInput.Seen` is the fingerprint of everything a result was calculated with; the page sends it back, and the job writes no file when it is another one by then. What `RunJudge`
+- **Lists that go out by themselves:** only an order with `RunOrder.ByItself` may, and there are two of them: the first calculation of a list that `ImportMatcher` has recognised for sure (`Recognition`), and the one after an answer (`QuestionService`).
+  Whatever a person starts (another profile, calculating anew, a new version, another try) waits, and a file that is out is only replaced by a person. `RunJudge.MayGo` wants a last list to compare with (`LastOutput`, `RunCompare`) and no
+  reason that this one did not have too. Before it is stored `RunHandler.AgainAsync` asks once more under the locks: the same version, target and rules, the same last list, and whoever has answered may still export. When in doubt a list waits
+  with a `CheckReason` in words and numbers. `KnownDeliveryTests` and `MeanwhileTests` hold this; a new way for a list to look right and be wrong gets its case there.
+- **Missing columns** are a question (`DeliveryState.Question`, `ColumnAnswers`). An answer counts for this list. "From now on" needs the right to change profiles, and becomes a version and a word only in the transaction in which the files go
+  out (`Learning`), when the person still has that right.
+- **A new version**, wherever it comes from, goes through `VersionWriter`. The lists that wait are calculated with it (`OpenDeliveries`); that takes them after the profile, so it skips what somebody holds and never waits.
+- **Exporting** (`PutOut` in the code): apart from that nothing goes out that nobody has seen. `RunInput.Seen` is the fingerprint of everything a result was calculated with; the page sends it back, and the job writes no file when it is another one by then. What `RunJudge`
   calls blocking has no button and is refused by the service too. Files are finished on the disk before one transaction gives them to the delivery, and the old ones go after it, so a killed program changes nothing. Read = good + held back +
   left out by a rule, always. A run keeps the first rows of both kinds that stay out (`HeldRows`), for `/deliveries/{id}/rows`. Only the files of the chosen outputs are replaced; `OutputFile.WrittenAt` of the others says from when they are. A result that is blocked never takes a delivery back that has gone out.
   "Keine Hinweise" stands on a page only when there is none: what a person has to know without it being an error (a missing price, a sheet that is not read, letters a file cannot hold) is a `CheckReason` with `IsHint` or a finding that does not

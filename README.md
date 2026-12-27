@@ -7,8 +7,8 @@ MatTransform turns them into your own fields, cleans and checks the values, and 
 > their fields and files as well as saved rules can be built and tried out. Price lists arrive by hand and are read in the background. In the workbench
 > their columns become fields: with steps, a preview of every value and the errors of all rows. Rules leave rows out, one article per number for example, and an error
 > that can be solved comes with the button that solves it. The result is saved as a profile with versions and goes out as files to download, and the next list of the
-> supplier goes the same way. Before that the app names the rows that stay out, articles without a price and sheets that are not read. What does not work yet: recognising
-> the supplier without a click, and deliveries that arrive and go out by themselves.
+> supplier is recognised and goes out without a click, as long as it is like the last one: with half of the articles, other prices or a new kind of error it waits and says why. A column with a new
+> name is asked for once. Every version of a profile can be compared and restored. What does not work yet: lists that arrive by themselves, and sending the files on.
 
 ## Run
 

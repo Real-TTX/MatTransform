@@ -14,9 +14,9 @@ What happens to a price list between the upload and the page that shows its colu
    file brings none that this person has not seen (`ProfileContent.KnownLists`).
 4. Whoever has imported one file goes on to `/import/{id}`, gives the supplier a name and gets a draft of a profile (`ProfileStart`). A supplier has one profile: the name is unique without regard to case (`NameKey`). The delivery is `Drafting` from then on, and deleting it deletes the draft too.
    The workbench opens the file through `OpenFiles` and keeps up to 5,000 rows of it in memory (`KeptRows`); `Counter` goes through all rows once per change and stops as soon as there is a newer one.
-5. Saving turns the draft into a `SupplierProfile` with a `ProfileVersion` (`ProfileSaver`) and sends the list on, see the next part. For the next list `/import/{id}` proposes the profile of
-   which more than half of the columns are there. When two fit equally well the name of the file decides, and when it does not, nobody is proposed. Names that MatTransform has made up for columns without
-   one (`MadeUpName`) count for nothing. A wrong choice can be taken back (`OtherProfile`) as long as nothing has gone out.
+5. Saving turns the draft into a `SupplierProfile` with a `ProfileVersion` (`ProfileSaver`) and sends the list on, see the next part. The next list of the supplier is recognised, see
+   [below](#the-next-list-of-a-supplier). When it is not, `/import/{id}` proposes the profile of which more than half of the columns are there. When two fit equally well the name of the file decides, and when it does not, nobody is proposed. Names that MatTransform has made up for columns without
+   one (`MadeUpName`) count for nothing. A wrong choice can be taken back (`OtherProfile`); files that have gone out stay until others are there.
 6. What cannot be read becomes `Unreadable` with a `FileTrouble`, which has a heading and a way out. What went wrong for another reason becomes `Failed` and can be tried again.
 
 ## The way out
@@ -45,6 +45,32 @@ Of each delivery the newest run stays, and the one whose files were written last
 outputs of a profile would get the same one, their own names go in: `prices Webshop.csv` and `prices Marketplace.csv`.
 
 A text that a spreadsheet would run as a formula gets a `'` in front of it in CSV files, unless the output says otherwise, and always in the table of the rows that stay out. A number like `-12,50` stays one. The page says how many cells that were.
+
+## The next list of a supplier
+
+A list goes out without anybody looking at it only when all of this is true. In every other case it waits in `Check` and says why.
+
+1. **It is recognised** (`ImportMatcher`). The columns of the last list that went out are known (`SupplierProfile.KnownColumns`). At least four names have to be there, one of them may be missing, or one in ten, and at least half of
+   the names of the new list have to be known. When that is true for two suppliers the name of the file decides, without its numbers. When it does not, somebody chooses.
+2. **It is the first calculation**, or the one after an answer about a missing column. Whatever somebody has calculated by hand waits.
+3. **There is a list to compare with**: the last one that has gone out with this profile.
+4. **Nothing is strange** (`RunCompare`). It waits when
+   - fewer than one in five of the known articles are there, or known numbers belong to other articles all of a sudden,
+   - there are less than two thirds of the articles of the last time, or more than three times as many,
+   - many more rows stay out,
+   - prices are 10 % higher or lower in the middle, one in ten has become three times as high or low, or more of them are missing,
+   - another field that was filled is empty in many more rows,
+   - there is a kind of error or hint that the last list did not have, or one stands in far more rows,
+   - the profile, its target or a saved rule does something else than the last time.
+5. **The profile does not say "always ask first"**. Profiles from before this was possible do.
+
+Before the files are stored the job holds the delivery and the profile and looks once more: when the version, the target, a rule or the last list is another one by now, it begins anew. Two lists at once are
+compared one after the other.
+
+When a column is missing that the profile needs, the list is not calculated. It becomes a `Question`, with the column that looks most like it. "From now on" is learned when the files go out, not before: as a new version of
+the profile and a word of the target. When the answer has made a strange list of it, it waits like any other.
+
+A file that has gone out is never replaced by itself. When the profile has changed since then the page offers to calculate it anew; the old files stay until somebody exports the new ones or keeps the old.
 
 ## Files and database belong together
 
