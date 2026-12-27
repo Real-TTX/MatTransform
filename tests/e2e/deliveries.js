@@ -95,7 +95,7 @@ async function several(page) {
   check(await page.locator('tbody tr').count() === 1, 'a delivery is found by a part of its file name');
   await press(page, '.mat-table__name a');
   check((await text(page)).includes('JSON, Liste') || (await text(page)).includes('JSON, 3 Zeilen'), 'the list in a JSON file is found');
-  check((await text(page)).includes('net 39.5 · currency EUR'), 'and a value with values inside can be read');
+  check(/price \/ net[^]*39,5/.test(await text(page)), 'and values inside of a value have columns of their own');
 }
 
 /** Of many columns the first ones are enough at first. */

@@ -51,10 +51,10 @@ async function fields(page) {
 
 async function words(page) {
   await page.goto(HOME + TARGET + '/words/new');
-  await page.fill('[name=Column]', 'Listenpreis*');
+  await page.fill('[name=Column]', 'Katalogpreis*');
   await pick(page, 'Field', 'UVP');
   await save(page);
-  check((await text(page)).includes('Listenpreis*'), 'a new word stands in the dictionary');
+  check((await text(page)).includes('Katalogpreis*'), 'a new word stands in the dictionary');
 }
 
 async function outputs(page) {
@@ -93,11 +93,11 @@ const longList = page => page.evaluate(async () => {
   const pairs = Array.from({ length: 5000 }, (_, at) => ({ from: `Lieferzeit in Wochen, Stufe ${at}`, to: `Deutsch übersetzt mit Umlauten äöü ${at}` }));
   const form = new FormData(document.querySelector('#rule'));
   form.set('Document', JSON.stringify({ steps: [{ step: 'translate', words: pairs }] }));
-  form.set('At', '0');
-  const send = async handler => (await fetch(`/rules/new?handler=${handler}`, { method: 'POST', body: new URLSearchParams(form) })).status;
-  const opened = await send('Open');
+  const send = handler => fetch(`/rules/new?handler=${handler}`, { method: 'POST', body: new URLSearchParams(form) });
+  form.set('At', /data-item-key="([^"]+)"/.exec(await (await send('Probe')).text())[1]);
+  const opened = (await send('Open')).status;
   for (const [name, value] of [['Offer', 'Translate'], ['Kind', 'Translate'], ...pairs.flatMap(pair => [['From', pair.from], ['To', pair.to]])]) form.append(name, value);
-  return [opened, await send('Put')];
+  return [opened, (await send('Put')).status];
 });
 
 async function rules(page) {

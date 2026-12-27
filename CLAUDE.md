@@ -53,8 +53,10 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 - **Deliveries:** a state gets its look in `DeliveryLook` and says in `DeliveryStates.Waiting` whether it waits for somebody: the menu, the start page and the tab "to check" count these. What happens to a delivery is a
   `LogAction` with its number, which stands in its history with a sentence of its own (`History.*`). A new reason why a file cannot be read is a `FileTrouble` with a heading and a way out.
 - **Workbench:** a `ProfileDraft` holds a profile that is not finished, and every change is stored at once (`DraftStore.ChangeAsync`). A form carries the `Revision` it was drawn with; another one by now is a conflict.
-  Two quick changes of one person are none, because `js/parts.js` sends one after the other with the newest revision, except where a form names a place in a list (`data-alone`). The rules of an edit are
-  plain functions in `Core/Profiles/ProfileEdit`. A page shows the first rows at once (`KeptRows`) and all numbers as soon as `Counter` has them; `Counter` and `BenchMemory` are caches and may be empty at any time.
+  Two quick changes of one person are none, because `js/parts.js` sends one after the other with the newest revision (`data-now`). So a form never names a step by its place, only by its key (`StepKeys`). A change without
+  an answer is sent again with `X-Again`; the revision keeps it from being stored twice. What was refused is never shown as if it were stored, and a dialog stays open with what was typed (`data-refused`).
+  The rules of an edit are plain functions in `Core/Profiles/ProfileEdit`. `ProfileContent.Touched` names the fields that a person has decided about: only the others get a new proposal when the file is read in another
+  way. What helps with an error (`Remedies`) is tried with the engine before the page proposes it. A page shows the first rows at once (`KeptRows`) and all numbers as soon as `Counter` has them; `Counter` and `BenchMemory` are caches and may be empty at any time.
   Rows keep their order while somebody works on a field, so nothing jumps when an error is solved.
 - **Links in mails** begin with `MAT_PUBLIC_URL` or the address saved under System, never with one from the request; a form may suggest that one. In the database lies only the hash of a token.
 - **What is shown once** (a link to hand over, recovery codes) stands in the answer to the form that made it, never in a note for the next page: that one lies in a cookie. Signing in or out drops the notes.
@@ -76,6 +78,7 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
   when the word is another one; what a screen reader should hear then has `data-news`.
 - **Enter in a form** presses its first button. A form with smaller buttons in front of "save" begins with `_EnterSaves`.
 - **Numbers somebody types** are read and shown in their language (`Typed.Number`, `EngineText.Number`): 1.125 is one number in German and another one in English.
+  `TypedValue` stores the number of a step so that it means the same for everybody. Raw cells and text fields are shown without separators for thousands; only number and money fields have them, money always with two places.
 - **Binding traps:** an empty or blank text becomes null, so where a blank counts the property needs `[DisplayFormat(ConvertEmptyStringToNull = false)]`. A list that is not null at the start is not filled in from a
   form inside a record, so it stands as a property of its own on the page.
 - **Texts:** `Texts/*.json`, German and English for every key, none unused. One short sentence that says what to do, plus the button. No paragraphs that explain. Nothing on a page that does not work yet.

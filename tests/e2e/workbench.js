@@ -2,6 +2,8 @@
 'use strict';
 const { HOME, SCREENS, LOCALES, check, open, at, press, text, focused, shoot, pick, speak, tour, answered, move, add, lookAt } = require('./hands.js');
 
+const { lost } = require('./lost.js');
+
 const FIELD = '.tf-drop input[type=file]';
 const TIERS = [['tier2_qty', 'Menge A'], ['tier2_price', 'Preis A'], ['tier3_qty', 'Menge B'], ['tier3_price', 'Preis B']];
 
@@ -42,7 +44,7 @@ async function begin(page) {
   const choose = at(page);
   await press(page, 'form.mat-form .mat-btn--primary');
   await calm(page);
-  check(/^\/workbench\/\d+\/fields/.test(at(page)) && (await filled(page)).includes('17 von 27'), 'the workbench opens, and most columns have found their field');
+  check(/^\/workbench\/\d+\/fields/.test(at(page)) && (await filled(page)).includes('18 von 27'), 'the workbench opens, and most columns have found their field');
   check((await station(page)).includes('mit Fehler') && await page.locator('.tf-fieldline.is-here.is-error').count() === 1, 'it begins with the first field that needs somebody');
   return choose;
 }
@@ -53,26 +55,27 @@ async function mouse(page) {
     await go(page, `#field-${key}`);
     await go(page, `.tf-free button[value="${column}"]`);
   }
-  check((await filled(page)).includes('21 von 27') && (await page.locator('#field-tier3_price').innerText()).includes('Preis B'), 'a click on a free column fills a field');
+  check((await filled(page)).includes('22 von 27') && (await page.locator('#field-tier3_price').innerText()).includes('Preis B'), 'a click on a free column fills a field');
 
   await go(page, '#field-price_net');
-  check((await text(page)).includes('3 Zeilen: „auf Anfrage“ ist keine Zahl') && await page.locator('.tf-grid--rows tbody tr').first().getAttribute('class').then(names => names.includes('is-bad')), 'an error says how many rows it holds back, and they stand on top');
+  check((await text(page)).includes('3 Zeilen: keine Zahl, z. B. „auf Anfrage“') && await page.locator('.tf-grid--rows tbody tr').first().getAttribute('class').then(names => names.includes('is-bad')), 'an error says how many rows it holds back, and they stand on top');
   await go(page, '.tf-chip.is-bad');
   check(await page.locator('.tf-grid--rows tbody tr').count() === 3 && page.url().includes('shape='), 'a spelling shows only its rows, and stands in the address');
   await page.goBack();
   await calm(page);
   check(await page.locator('.tf-grid--rows tbody tr').count() > 10 && !page.url().includes('shape='), 'the way back works');
   const before = await numbers(page);
-  await add(page, 'EmptyWhen', { Text: 'auf Anfrage' });
+  await answered(page, 'Advise', () => page.click('[name=advice]:visible'));
+  check(await page.inputValue('#step-dialog [name=Text]') === 'auf Anfrage', 'the button at an error opens the step that solves it, filled in');
+  await answered(page, 'Put', () => page.click('#step-dialog .mat-btn--primary'));
   await closed(page);
   await calm(page);
-  check(!(await text(page)).includes('ist keine Zahl') && (await numbers(page)).join() === before.join(), 'a step solves it, and no row jumps away');
+  check(!(await text(page)).includes('keine Zahl') && (await numbers(page)).join() === before.join(), 'a step solves it, and no row jumps away');
   check(/Leeren, wenn „auf Anfrage“[^]*Erste Zahl/.test(await chain(page)) && await focused(page) === 'step-0', 'the step stands where it works, and has the cursor');
 
   await go(page, '#field-supplier');
-  await add(page, 'FixedValue', { Text: 'Lindvogel' });
-  await calm(page);
-  check((await filled(page)).includes('22 von 27') && !(await station(page)).includes('Fehler'), '22 of 27 fields are filled, and none has an error');
+  check((await chain(page)).includes('Lindvogel') && (await filled(page)).includes('22 von 27') && !(await station(page)).includes('Fehler'), 'the supplier is filled in already: 22 of 27 fields, and none has an error');
+  check((await page.locator('.tf-end').innerText()).includes('Alles gespeichert, kein Feld hat einen Fehler.'), 'and the end of the way says so');
 }
 
 /** Whoever is quick, or presses twice, gets what was meant. */
@@ -89,7 +92,7 @@ async function quick(page) {
   check(await page.locator('.tf-chain [data-item-key]').count() === steps - 1, 'pressing Remove twice removes one step');
   await answered(page, 'Sort', () => move(page, '#move-0', 'ArrowDown'));
   await calm(page);
-  check(/Erste Zahl[^]*Leeren, wenn/.test(await chain(page)) && (await text(page)).includes('ist keine Zahl'), 'steps change their place with the keyboard, and the error comes back');
+  check(/Erste Zahl[^]*Leeren, wenn/.test(await chain(page)) && (await text(page)).includes('keine Zahl, z. B.'), 'steps change their place with the keyboard, and the error comes back');
   await answered(page, 'Sort', () => move(page, '#move-1', 'ArrowUp'));
   await calm(page);
 }
@@ -191,14 +194,9 @@ async function keyboard(page) {
   }
   await reach(page, '#next');
   await follow();
-  check(await field(page).then(words => words.startsWith('Lieferant')), 'the main button leads to the next field that needs somebody');
-  await reach(page, '#step-new');
-  await enter('Catalog');
-  await reach(page, '#step-dialog [value=FixedValue]');
-  await enter('Choose');
-  await answered(page, 'Try', () => page.keyboard.type('Lindvogel'));
-  await enter('Put');
-  await closed(page);
+  check(/\/deliveries\/\d+$/.test(at(page)) && (await text(page)).includes('Kein Feld hat einen Fehler.'), 'without an error left the main button leads to the delivery, which says the same');
+  await page.goBack();
+  await calm(page);
   check((await filled(page)).includes('22 von 27') && !(await station(page)).includes('Fehler'), 'the keyboard alone fills 22 fields too');
 }
 
@@ -257,6 +255,7 @@ async function workbench(browser, page) {
   const first = at(page).replace(/\/fields.*/, '');
   await quick(page);
   await together(page);
+  await lost(page);
   await reading(page);
   await shared(page);
   await answered(page, 'Catalog', async () => { await go(page, '#field-price_net'); await page.click('#step-new'); });
