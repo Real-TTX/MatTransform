@@ -52,7 +52,11 @@ the file is refused with `ListMissing` and nothing else goes out in its place. T
 Whoever opens a file can say how many cells it may have (`mostCells`, else `TooManyCells`) and break the reading off with a token. `SourceTable.Stop` takes another one later. It is asked with every row, also
 with the empty ones.
 
-**JSON.** Nested values stay as text. A name that occurs twice in one object gives two columns, `price` and `price_2`.
+**Values inside.** What stands in an object, a list or an element has columns of its own: `title / de`, `pricing / net`, `tiers / price` and `tiers_2 / price`. A list with more than 50 columns, or an
+object with more than 250, stays whole. No field takes a whole object or list: it is `ValuesInside`, and an empty one is an empty cell. In XML an element with `<b>`, `<p>` or words between its tags
+is one text.
+
+**JSON.** A name that occurs twice in one object gives two columns, `price` and `price_2`.
 
 **XML.** `@id` is an attribute of the row, `price@currency` one of a value, `image_2` the second image. When elements of the same name occur in one row, the attribute that tells them apart is
 part of the name: `price (net)` and `price (gross)`. That is the one that says what the element is (name, type, language, currency), else one with a few values that come again and again,
@@ -102,6 +106,7 @@ The dictionary first, in its order, then similar names, also the technical ones.
 anywhere. Whole words come before parts of words, then the name with fewer words, then `Bezeichnung 1` before `Bezeichnung 2`. Similar means: the same words in another order, one more word
 that changes nothing (netto, Artikel, cm), or one typo in a word of at least eight letters, for a wrong letter eleven. A unit behind a price does change it (Preis/kg), and so does the order
 around unit, pro and je: a price unit is no unit price. Names with different signs, % and €, never belong together. When two columns are equally close, neither is suggested.
+Beside a discount a price without the word `netto` is not suggested for the net one. A value of the first of several variants (`variants / ean`) is not suggested for the article.
 
 ## From the cell to the field
 

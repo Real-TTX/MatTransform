@@ -10,7 +10,7 @@ public enum ValueKind
     Date,
     YesNo,
 
-    /// <summary>A cell without a value: #N/A, or a formula nobody has calculated. No field takes it.</summary>
+    /// <summary>A cell without a value, #N/A or a formula nobody has calculated, or one with too many: a whole object or list. No field takes it.</summary>
     Error,
 }
 
@@ -56,7 +56,7 @@ public readonly struct Value : IEquatable<Value>
     /// <summary>A number that the sheet shows in a way that changes its meaning.</summary>
     internal static Value OfShown(string shown, decimal number) => new(ValueKind.Text, shown, number, isShown: true);
 
-    /// <param name="shown">What the sheet shows, or the formula with its equals sign.</param>
+    /// <param name="shown">What the sheet shows, the formula with its equals sign, or the object as it stands in the file.</param>
     public static Value OfError(string shown) => new(ValueKind.Error, shown);
 
     public static Value Of(bool yes) => new(ValueKind.YesNo, number: yes ? 1 : 0);

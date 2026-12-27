@@ -85,6 +85,9 @@ public enum ProblemCode
 
     /// <summary>A step has put so much into the text that no field can want it.</summary>
     TooLong,
+
+    /// <summary>An object, a list or an element with elements inside, and a field takes one value.</summary>
+    ValuesInside,
 }
 
 /// <param name="Code">What is wrong.</param>

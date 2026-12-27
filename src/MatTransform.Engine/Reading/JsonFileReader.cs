@@ -19,6 +19,9 @@ internal sealed class JsonFileReader : RawReader, IDisposable
     private readonly NameList _names = new();
     private readonly bool _rowsAreLists;
 
+    /// <summary>What the rows look like inside.</summary>
+    private readonly ListNode? _row;
+
     public JsonFileReader(Stream stream, ReadOptions options, CancellationToken stop)
     {
         _document = Parse(stream, options.Encoding);
@@ -29,6 +32,7 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         // without articles a list of words, else the whole file is one entry
         List = options.List?.Trim('/') ?? (ListChoice.Best(root) ?? lists.Find(node => node is { Repeats: true, Rows: > 0 }) ?? root).Path;
         Lists = [.. lists.Where(node => node.Rows > 0 && (node.IsList || node.IsArticle || node.Path == List)).DistinctBy(node => node.Path).Select(node => new SourceList(node.Path, node.Path, node.Rows))];
+        _row = root.All().FirstOrDefault(node => node.Path == List);
         using var rows = Items(_document.RootElement, List, isRoot: true).GetEnumerator();
         if (rows.MoveNext())
         {
@@ -81,6 +85,7 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         if (element.ValueKind == JsonValueKind.Array)
         {
             node.Repeats = true;
+            node.Longest = Math.Max(node.Longest, element.GetArrayLength());
             foreach (var item in element.EnumerateArray())
             {
                 node.HoldsRecords |= item.ValueKind is JsonValueKind.Object or JsonValueKind.Array;
@@ -162,9 +167,48 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         }
     }
 
-    private static IEnumerable<KeyValuePair<string, Value>> Pairs(JsonElement item) => item.ValueKind == JsonValueKind.Object
-        ? item.EnumerateObject().Select(property => KeyValuePair.Create(Name(property), ToValue(property.Value)))
-        : [KeyValuePair.Create(SingleValue, ToValue(item))];
+    private List<KeyValuePair<string, Value>> Pairs(JsonElement item)
+    {
+        var pairs = new List<KeyValuePair<string, Value>>();
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            pairs.Add(KeyValuePair.Create(SingleValue, ToValue(item)));
+            return pairs;
+        }
+
+        foreach (var property in item.EnumerateObject())
+        {
+            var name = Name(property);
+            Open(pairs, name, property.Value, _row?.Children.GetValueOrDefault(name));
+        }
+
+        return pairs;
+    }
+
+    /// <summary>One value, or all that are inside of it.</summary>
+    private static void Open(List<KeyValuePair<string, Value>> pairs, string name, JsonElement element, ListNode? node)
+    {
+        if (node is { Opens: true } && element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                var inner = Name(property);
+                Open(pairs, ValuesInside.Name(name, inner), property.Value, node.Children.GetValueOrDefault(inner));
+            }
+        }
+        else if (node is { Opens: true } && element.ValueKind == JsonValueKind.Array)
+        {
+            var place = 0;
+            foreach (var item in element.EnumerateArray())
+            {
+                Open(pairs, ValuesInside.Name(name, ++place), item, node);
+            }
+        }
+        else if (ToValue(element) is var value && (!value.IsBlank || node is null or { Children.Count: 0 }))
+        {
+            pairs.Add(KeyValuePair.Create(name, value));
+        }
+    }
 
     private static Value ToValue(JsonElement element) => element.ValueKind switch
     {
@@ -172,7 +216,7 @@ internal sealed class JsonFileReader : RawReader, IDisposable
         JsonValueKind.Number => element.TryGetDecimal(out var number) ? Value.Of(number) : Value.Of(element.GetRawText()),
         JsonValueKind.True => Value.Of(true),
         JsonValueKind.False => Value.Of(false),
-        JsonValueKind.Object or JsonValueKind.Array => Value.Of(element.GetRawText()),
+        JsonValueKind.Object or JsonValueKind.Array => Value.OfError(element.GetRawText()),
         _ => Value.Empty,
     };
 

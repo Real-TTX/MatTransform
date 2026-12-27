@@ -280,6 +280,17 @@ public sealed class OutputTests
     public void A_part_of_a_long_delimiter_needs_quotes_too() =>
         Assert.Equal("a||b\n\"Rohr|\"||12,50\n", Make.Write(new CsvFormat { Delimiter = "||" }, Make.Csv("a;b\nRohr|;12,50")));
 
+    /// <summary>Excel and JSON hold them as numbers, and nobody writes 10.001 for an order number.</summary>
+    [Fact]
+    public void An_order_number_and_an_EAN_go_out_as_their_digits()
+    {
+        using var table = Make.Sheet([["nr", "ean", "price"], [10001, 4001234500010m, 1234.5]]);
+        TargetField[] fields = [Make.Field("nr"), Make.Field("ean", FieldType.Gtin), Make.Field("price", FieldType.Money)];
+        Assert.Equal("10001;4001234500010;1234,50\n", Make.Write(new CsvFormat { Header = false }, table, fields));
+        Assert.Equal("""[{"nr":"10001","ean":"4001234500010","price":1234.50}]""", Make.Write(new JsonFormat { Indented = false }, table, fields));
+        Assert.Contains("<nr>10001</nr><ean>4001234500010</ean><price>1234.50</price>", Make.Write(new XmlFormat { Indented = false }, table, fields), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Text_fields_write_numbers_dates_and_yes_like_the_others()
     {

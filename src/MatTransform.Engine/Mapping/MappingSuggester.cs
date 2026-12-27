@@ -1,3 +1,6 @@
+using System.Text.RegularExpressions;
+using MatTransform.Engine.Reading;
+
 namespace MatTransform.Engine.Mapping;
 
 public enum SuggestionReason
@@ -15,7 +18,7 @@ public sealed record Suggestion(string FieldId, string Column, SuggestionReason 
 /// Proposes which column belongs to which field: first by the dictionary, then by similar names. A column is proposed once and only when there is a reason;
 /// a field without one stays open, and so does one with several columns that fit equally well. Nothing is ever filled in silently.
 /// </summary>
-public static class MappingSuggester
+public static partial class MappingSuggester
 {
     public static IReadOnlyList<Suggestion> Suggest(IEnumerable<string> columns, IReadOnlyList<TargetField> fields, IReadOnlyList<VocabularyEntry> vocabulary)
     {
@@ -24,7 +27,9 @@ public static class MappingSuggester
         ArgumentNullException.ThrowIfNull(vocabulary);
 
         var names = fields.DistinctBy(field => field.Id).ToDictionary(field => field.Id, field => new[] { ColumnName.Of(field.Name), ColumnName.Of(field.TechnicalName) }, StringComparer.Ordinal);
-        var free = columns.Select(column => (Name: column, Words: ColumnName.Of(column))).ToList();
+        var all = columns.ToList();
+        var free = all.Where(column => !IsOneOfMany(column, all)).Select(column => (Name: column, Words: ColumnName.Of(column))).ToList();
+        var hasDiscount = free.Exists(column => column.Words.IsDiscount);
         var found = new Dictionary<string, Suggestion>(StringComparer.Ordinal);
 
         foreach (var entry in vocabulary)
@@ -56,7 +61,7 @@ public static class MappingSuggester
             var least = int.MaxValue;
             foreach (var (id, words) in names.Where(field => !found.ContainsKey(field.Key)))
             {
-                var near = free.Where(column => !words[0].Contradicts(column.Words))
+                var near = free.Where(column => !words[0].Contradicts(column.Words) && !(hasDiscount && column.Words.LacksNet(words[0])))
                     .Select(column => (column.Name, Distance: words.Min(name => name.DistanceTo(column.Words)))).Where(column => column.Distance is not null).ToList();
                 var distance = near.Min(column => column.Distance) ?? int.MaxValue;
                 if (distance < least && near.Count(column => column.Distance == distance) == 1)
@@ -99,4 +104,22 @@ public static class MappingSuggester
             free.RemoveAll(candidate => candidate.Name == column);
         }
     }
+
+    /// <summary>The EAN of the first of three variants is not the one of the article: <c>variants / ean</c> beside <c>variants_2 / ean</c>.</summary>
+    private static bool IsOneOfMany(string column, List<string> all)
+    {
+        for (var end = column.IndexOf(ValuesInside.Between, StringComparison.Ordinal); end >= 0; end = column.IndexOf(ValuesInside.Between, end + 1, StringComparison.Ordinal))
+        {
+            var second = ValuesInside.Name(Counted().Replace(column[..end], string.Empty), 2) + ValuesInside.Between;
+            if (all.Exists(other => other.StartsWith(second, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [GeneratedRegex(@"_\d+$", RegexOptions.CultureInvariant)]
+    private static partial Regex Counted();
 }
