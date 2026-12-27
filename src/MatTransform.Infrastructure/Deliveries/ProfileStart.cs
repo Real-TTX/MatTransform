@@ -11,8 +11,8 @@ using MatTransform.Engine.Reading;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Targets;
-using MatTransform.Infrastructure.Workbench;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Deliveries;
@@ -26,10 +26,31 @@ public sealed class ProfileStart(AppDbContext db, LogWriter log)
     {
         ArgumentNullException.ThrowIfNull(actor);
         actor.Demand(Right.Deliver);
-        var one = await db.Deliveries.Where(x => x.Id == id).Select(x => new { x.State, x.FileName, x.Kind, x.Rows, x.ColumnCount }).SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
+        var one = await db.Deliveries.Where(x => x.Id == id).Select(x => new { x.State, x.FileName, x.Kind, x.Rows, x.ColumnCount, x.Found }).SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
+        var profiles = one.State == DeliveryState.Choosing ? await MatchesAsync(one.FileName, one.Found, cancel) : [];
         var targets = await db.Targets.OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new TargetChoice(x.Key, x.Name)).ToListAsync(cancel);
         return one.State != DeliveryState.Choosing ? null
-            : new ProfileChoice(id, one.FileName, one.Kind ?? FileKind.Delimited, one.Rows ?? 0, one.ColumnCount ?? 0, SupplierName.Of(one.FileName), targets);
+            : new ProfileChoice(id, one.FileName, one.Kind ?? FileKind.Delimited, one.Rows ?? 0, one.ColumnCount ?? 0, SupplierName.Of(one.FileName), targets, profiles);
+    }
+
+    /// <summary>All profiles, the ones that know this list best first.</summary>
+    private async Task<IReadOnlyList<ProfileMatch>> MatchesAsync(string fileName, FoundList? found, CancellationToken cancel)
+    {
+        var columns = (found?.Columns ?? []).Select(column => column.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stem = SupplierFile.StemOf(fileName);
+        var profiles = await db.Profiles.OrderBy(x => x.NameKey).Select(x => new { x.Id, x.Name, x.KnownColumns, x.FileStem }).ToListAsync(cancel);
+        return [.. profiles.Select(one => (Match: ProfileMatch.Of(one.Id, one.Name, SupplierFile.Match(one.KnownColumns, columns)), IsNamed: stem is not null && one.FileStem == stem))
+            .OrderByDescending(one => one.Match.Share).ThenByDescending(one => one.IsNamed).Select(one => one.Match)];
+    }
+
+    /// <summary>Who has the name of a supplier already.</summary>
+    /// <returns>The draft of a new profile, or a profile, or neither.</returns>
+    public async Task<(long? Draft, long? Profile)> FindAsync(Person actor, string? supplier, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        actor.Demand(Right.EditProfiles);
+        var key = NameKey.Of(supplier?.Trim() ?? "");
+        return (await db.Drafts.Where(x => x.ProfileId == null && x.NameKey == key).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel), await db.Profiles.Where(x => x.NameKey == key).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel));
     }
 
     /// <summary>Begins a profile for a new supplier. It starts with a column for every field where there is a reason for one.</summary>
@@ -51,7 +72,7 @@ public sealed class ProfileStart(AppDbContext db, LogWriter log)
             throw new ConflictException();
         }
 
-        var name = await WorkbenchService.SupplierAsync(db, supplier, null, cancel);
+        var name = await ProfileLines.SupplierAsync(db, supplier, null, cancel);
         var chosen = await db.Targets.Where(x => x.Key == target).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel) ?? throw new RuleException("Rule.TargetMissing", "Target");
         var into = await TargetLock.HoldAsync(db, actor, chosen, cancel); // so nobody deletes it in the meantime
         var outputs = await db.Outputs.Where(x => x.TargetId == into.Id).OrderBy(x => x.Place).Select(x => x.Key).ToListAsync(cancel);

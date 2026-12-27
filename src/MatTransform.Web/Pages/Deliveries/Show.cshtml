@@ -5,9 +5,13 @@
   ViewData["Title"] = one.FileName;
   ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries") };
   ViewData["Pill"] = DeliveryLook.Of(one.State);
-  ViewData["Sub"] = T["Delivery.Sub", T.At(one.At), one.PersonName];
-  var alone = !Model.MayWork || one.State is not (DeliveryState.Unreadable or DeliveryState.Failed); // without a main button beside it there is room for its word on a phone
-  ViewData["Again"] = one.State == DeliveryState.Reading ? one.State.ToString() : null;
+  ViewData["Heading"] = one.Supplier;
+  ViewData["Sub"] = string.Join(" · ", new[] { one.Supplier is null ? null : one.FileName, T.At(one.At), one.PersonName, Model.Result.Run is { VersionNumber: > 0 and var number } ? T["Delivery.Version", number] : null }.OfType<string>());
+  var run = Model.Result.Run;
+  var blocking = one.State == DeliveryState.Check ? run?.Reasons.Where(reason => reason.Blocks).ToList() ?? [] : [];
+  var mayOpen = Model.MayOpen && blocking.Count == 0;
+  var alone = !mayOpen && (!Model.MayWork || one.State is not (DeliveryState.Unreadable or DeliveryState.Failed)); // without another button beside it there is room for its word on a phone
+  ViewData["Again"] = Model.Again;
 }
 <partial name="_FormNotes" model="Model" />
 @if (one.Before is { } before)
@@ -24,11 +28,50 @@
     }
   </div>
 }
+@if (blocking.Count > 0)
+{
+  <div class="mat-alert mat-alert--danger" data-news>
+    @UiHtml.Icon("x-circle")
+    <div class="mat-alert__body">
+      <strong class="mat-alert__title">@T["Delivery.Blocked"]</strong>
+      @foreach (var reason in blocking)
+      {
+        <p>@reason.Text(PageTexts.Language)</p>
+      }
+      @if (Model.MayOpen)
+      {
+        <form class="mat-alert__actions" method="post" action="@Model.Here?handler=Open" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--primary mat-btn--sm">@UiHtml.Icon("edit")<span>@T["Delivery.Open"]</span></button></form>
+      }
+      else if (!Model.MayEdit)
+      {
+        <p>@T["Delivery.Blocked.Others"]</p>
+      }
+    </div>
+  </div>
+}
+else if (run?.Reasons.Any(reason => reason.Code == CheckCode.Changed) is true && one.State == DeliveryState.Check)
+{
+  <div class="mat-alert mat-alert--warning" data-news>@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Check.Changed"]</div></div>
+}
 <div class="tf-split tf-split--wide">
+  <div class="tf-column">
   @switch (one.State)
   {
     case DeliveryState.Reading:
       <div class="mat-card"><div class="mat-card__body tf-state"><span class="mat-spinner mat-spinner--lg" aria-hidden="true"></span><strong>@T["Delivery.Reading"]</strong></div></div>
+      break;
+    case DeliveryState.Calculating:
+      <partial name="_Calculating" model="Model" />
+      break;
+    case DeliveryState.Check when run is not null:
+      @if (run.Read > 0)
+      {
+        <partial name="_Hints" model="Model" />
+      }
+      break;
+    case DeliveryState.Done when Model.Result.Written is not null:
+      <partial name="_Written" model="Model" />
+      <partial name="_Hints" model="Model" />
       break;
     case DeliveryState.Unreadable when one.Reason is { } reason:
       <div class="mat-alert mat-alert--danger" data-news>
@@ -39,12 +82,22 @@
     case DeliveryState.Failed:
       <div class="mat-alert mat-alert--danger" data-news>
         @UiHtml.Icon("alert")
-        <div class="mat-alert__body"><strong class="mat-alert__title">@T["Deliveries.Failed"]</strong><p>@T["Delivery.Failed.Do"]</p></div>
+        <div class="mat-alert__body"><strong class="mat-alert__title">@(one.Reason?.Heading(PageTexts.Language) ?? T[one.Kind is null ? "Deliveries.Failed" : "Deliveries.NotCalculated"])</strong><p>@(one.Reason?.WayOut(PageTexts.Language) ?? T["Delivery.Failed.Do"])</p></div>
       </div>
       break;
     default:
       <partial name="_Columns" model="Model" />
       break;
+  }
+  @if (one.State != DeliveryState.Done && Model.Result.Written is not null)
+  {
+    <partial name="_Written" model="Model" />
+  }
+  </div>
+  <div class="tf-column">
+  @if (one.State is DeliveryState.Check or DeliveryState.Done && run is { Read: > 0 })
+  {
+    <partial name="_PutOut" model="Model" />
   }
   <section class="mat-card">
     <div class="mat-card__head"><h2 class="mat-card__title">@T["Delivery.History"]</h2></div>
@@ -57,6 +110,7 @@
       </ol>
     </div>
   </section>
+  </div>
 </div>
 <form method="post" action="@Model.Here?handler=Delete" asp-antiforgery="true" class="mat-btn-row mat-btn-row--form">
   @if (Model.MayWork && one.State == DeliveryState.Unreadable)
@@ -67,10 +121,14 @@
   {
     <button type="submit" class="mat-btn mat-btn--primary" formaction="@Model.Here?handler=Retry">@UiHtml.Icon("refresh")<span>@T["Delivery.Retry"]</span></button>
   }
+  @if (mayOpen)
+  {
+    <button type="submit" class="mat-btn mat-btn--secondary" formaction="@Model.Here?handler=Open">@UiHtml.Icon("edit")<span>@T["Delivery.Open"]</span></button>
+  }
   <a class="mat-btn mat-btn--secondary @(alone ? "" : "mat-btn--collapse")" href="@Model.Here/original" download aria-label="@T["Delivery.Original"]">@UiHtml.Icon("download")<span>@T["Delivery.Original"]</span></a>
   @if (Model.MayDelete)
   {
     <span class="mat-btn-row__spacer"></span>
-    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", one.FileName]" data-confirm="@T[one.Draft is null ? "Delivery.Delete.Then" : "Delivery.Delete.ThenDraft"]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", one.FileName]" data-confirm="@T[one.Draft is not null ? "Delivery.Delete.ThenDraft" : Model.Result.Written is not null ? "Delivery.Delete.ThenFiles" : "Delivery.Delete.Then"]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
   }
 </form>

@@ -326,11 +326,17 @@ namespace MatTransform.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<long?>("ProfileId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Reason")
                         .HasColumnType("json");
 
                     b.Property<int?>("Rows")
                         .HasColumnType("integer");
+
+                    b.Property<long?>("RunId")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Sha256")
                         .IsRequired()
@@ -344,11 +350,18 @@ namespace MatTransform.Infrastructure.Migrations
                     b.Property<int>("State")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Supplier")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<long?>("WrittenRunId")
+                        .HasColumnType("bigint");
 
                     b.HasKey("Id");
 
@@ -356,11 +369,146 @@ namespace MatTransform.Infrastructure.Migrations
 
                     b.HasIndex("CreateDate");
 
+                    b.HasIndex("RunId");
+
                     b.HasIndex("Sha256");
 
                     b.HasIndex("State");
 
+                    b.HasIndex("WrittenRunId");
+
+                    b.HasIndex("ProfileId", "Id");
+
                     b.ToTable("Delivery", "public");
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Deliveries.DeliveryRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AppVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("DeliveryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Dropped")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Findings")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<int>("Good")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HeldBack")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Input")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<int>("Read")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reasons")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<string>("Sample")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<string>("Seen")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("VersionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeliveryId");
+
+                    b.HasIndex("VersionId");
+
+                    b.ToTable("DeliveryRun", "public");
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Deliveries.OutputFile", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ChangedCharacters")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("Guarded")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("OutputKey")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Rows")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("RunId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredAs")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId");
+
+                    b.ToTable("OutputFile", "public");
                 });
 
             modelBuilder.Entity("MatTransform.Core.Jobs.Job", b =>
@@ -453,6 +601,9 @@ namespace MatTransform.Infrastructure.Migrations
                     b.Property<int>("Level")
                         .HasColumnType("integer");
 
+                    b.Property<long?>("ProfileId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Values")
                         .IsRequired()
                         .HasColumnType("json");
@@ -464,6 +615,8 @@ namespace MatTransform.Infrastructure.Migrations
                     b.HasIndex("CreateDate");
 
                     b.HasIndex("DeliveryId", "Id");
+
+                    b.HasIndex("ProfileId", "Id");
 
                     b.ToTable("LogEntry", "public");
                 });
@@ -477,6 +630,9 @@ namespace MatTransform.Infrastructure.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
 
                     b.Property<long?>("AccountId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("BaseVersionId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Content")
@@ -508,6 +664,9 @@ namespace MatTransform.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<long?>("ProfileId")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Revision")
                         .HasColumnType("integer");
 
@@ -524,13 +683,143 @@ namespace MatTransform.Infrastructure.Migrations
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("BaseVersionId");
+
                     b.HasIndex("DeliveryId")
+                        .IsUnique()
+                        .HasFilter("\"ProfileId\" is null");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasFilter("\"ProfileId\" is null");
+
+                    b.HasIndex("ProfileId", "AccountId")
+                        .IsUnique();
+
+                    b.ToTable("ProfileDraft", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProfileDraft_Owner", "\"ProfileId\" is not null or \"DeliveryId\" is not null");
+                        });
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Profiles.ProfileVersion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("AccountId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("DeliveryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DraftId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Format")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ProfileId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("DeliveryId");
+
+                    b.HasIndex("DraftId");
+
+                    b.HasIndex("ProfileId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("ProfileVersion", "public");
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Profiles.SupplierProfile", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CurrentVersionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FileStem")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("KnownColumns")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("TargetId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrentVersionId");
+
+                    b.HasIndex("Key")
                         .IsUnique();
 
                     b.HasIndex("NameKey")
                         .IsUnique();
 
-                    b.ToTable("ProfileDraft", "public");
+                    b.HasIndex("TargetId");
+
+                    b.ToTable("SupplierProfile", "public");
                 });
 
             modelBuilder.Entity("MatTransform.Core.Rules.SavedRule", b =>
@@ -818,6 +1107,44 @@ namespace MatTransform.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MatTransform.Core.Profiles.SupplierProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MatTransform.Core.Deliveries.DeliveryRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MatTransform.Core.Deliveries.DeliveryRun", null)
+                        .WithMany()
+                        .HasForeignKey("WrittenRunId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Deliveries.DeliveryRun", b =>
+                {
+                    b.HasOne("MatTransform.Core.Deliveries.Delivery", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MatTransform.Core.Profiles.ProfileVersion", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Deliveries.OutputFile", b =>
+                {
+                    b.HasOne("MatTransform.Core.Deliveries.DeliveryRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MatTransform.Core.Log.LogEntry", b =>
@@ -831,6 +1158,11 @@ namespace MatTransform.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("DeliveryId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MatTransform.Core.Profiles.SupplierProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("MatTransform.Core.Profiles.ProfileDraft", b =>
@@ -840,10 +1172,53 @@ namespace MatTransform.Infrastructure.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("MatTransform.Core.Profiles.ProfileVersion", null)
+                        .WithMany()
+                        .HasForeignKey("BaseVersionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("MatTransform.Core.Deliveries.Delivery", null)
                         .WithMany()
                         .HasForeignKey("DeliveryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MatTransform.Core.Profiles.SupplierProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Profiles.ProfileVersion", b =>
+                {
+                    b.HasOne("MatTransform.Core.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MatTransform.Core.Deliveries.Delivery", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MatTransform.Core.Profiles.SupplierProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MatTransform.Core.Profiles.SupplierProfile", b =>
+                {
+                    b.HasOne("MatTransform.Core.Profiles.ProfileVersion", null)
+                        .WithMany()
+                        .HasForeignKey("CurrentVersionId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MatTransform.Core.Targets.Target", null)
+                        .WithMany()
+                        .HasForeignKey("TargetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MatTransform.Core.Targets.TargetOutput", b =>

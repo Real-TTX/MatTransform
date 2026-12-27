@@ -21,11 +21,14 @@ public enum DeliveryFilter
 
     /// <summary>What waits for a person.</summary>
     Open,
+
+    /// <summary>What has gone out.</summary>
+    Done,
     Unreadable,
 }
 
 /// <param name="Draft">The profile that somebody is making with it.</param>
-public sealed record DeliveryLine(long Id, string FileName, DateTime At, DeliveryState State, int? Rows, int? Columns, DraftLine? Draft = null);
+public sealed record DeliveryLine(long Id, string FileName, DateTime At, DeliveryState State, int? Rows, int? Columns, string? Supplier = null, DraftLine? Draft = null);
 
 /// <summary>How far a new profile is.</summary>
 /// <param name="Filled">How many fields of the target have a column or a value.</param>
@@ -36,11 +39,31 @@ public sealed record DraftLine(long Id, string Supplier, int Filled, int Fields,
 /// <param name="Before">The last one before it with the same content.</param>
 /// <param name="Draft">The profile that somebody is making with it.</param>
 public sealed record DeliveryView(long Id, string FileName, long Size, DeliveryState State, DeliveryReason? Reason, FileKind? Kind, int? Rows, int? ColumnCount, FoundList? Found, DateTime At, string PersonName,
-    EarlierDelivery? Before, IReadOnlyList<HistoryLine> History, DraftLine? Draft = null);
+    EarlierDelivery? Before, IReadOnlyList<HistoryLine> History, DraftLine? Draft = null)
+{
+    public string? Supplier { get; init; }
+
+    /// <summary>The profile it is calculated with; nothing when that is gone.</summary>
+    public long? ProfileId { get; init; }
+}
 
 /// <summary>A delivery nobody has a profile for yet, and what a new one would begin with.</summary>
 /// <param name="Supplier">Proposed after the name of the file.</param>
-public sealed record ProfileChoice(long Id, string FileName, FileKind Kind, int Rows, int Columns, string Supplier, IReadOnlyList<TargetChoice> Targets);
+public sealed record ProfileChoice(long Id, string FileName, FileKind Kind, int Rows, int Columns, string Supplier, IReadOnlyList<TargetChoice> Targets, IReadOnlyList<ProfileMatch> Profiles)
+{
+    /// <summary>The profile that knows most of the columns, when it knows more than half of its own.</summary>
+    public ProfileMatch? Best => Profiles is [{ Share: > 0.5m } best, ..] ? best : null;
+}
+
+/// <summary>A profile that somebody can choose for a list.</summary>
+/// <param name="There">How many of its columns are in the list.</param>
+/// <param name="All">How many it knows.</param>
+public sealed record ProfileMatch(long Id, string Name, int There, int All)
+{
+    public decimal Share => All == 0 ? 0 : (decimal)There / All;
+
+    internal static ProfileMatch Of(long id, string name, (int There, int All) match) => new(id, name, match.There, match.All);
+}
 
 public sealed record TargetChoice(string Key, string Name);
 

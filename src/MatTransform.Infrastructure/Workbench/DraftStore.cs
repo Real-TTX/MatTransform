@@ -21,14 +21,21 @@ internal sealed record LoadedDraft(BenchDraft Draft, PreparedRun Run, KnownFile?
 public sealed class DraftStore(AppDbContext db, RunInputs inputs)
 {
     /// <exception cref="NotFoundException">There is no such draft.</exception>
-    internal async Task<LoadedDraft> LoadAsync(long id, CancellationToken cancel) => await LoadAsync(await db.Drafts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException(), cancel);
+    internal async Task<LoadedDraft> LoadAsync(Person actor, long id, CancellationToken cancel) => await LoadAsync(await FindAsync(actor, id, cancel), cancel);
+
+    /// <exception cref="NotFoundException">There is no such draft, or it is somebody else's.</exception>
+    internal async Task<ProfileDraft> FindAsync(Person actor, long id, CancellationToken cancel) =>
+        await db.Drafts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancel) is { } draft && IsFor(draft, actor) ? draft : throw new NotFoundException();
+
+    /// <summary>A profile for a new supplier belongs to all who may change profiles, the changes at a known one to whoever makes them.</summary>
+    internal static bool IsFor(ProfileDraft draft, Person actor) => draft.ProfileId is null || draft.AccountId == actor.Id;
 
     /// <summary>The same with a profile that is not stored, to see what would become of it.</summary>
     internal async Task<LoadedDraft> LoadAsync(ProfileDraft draft, CancellationToken cancel)
     {
         var run = await inputs.BuildAsync(draft.Content, cancel);
         var file = await db.Deliveries.Where(x => x.Id == draft.DeliveryId).Select(x => new { x.Id, x.FileName, x.Kind, x.Size }).SingleOrDefaultAsync(cancel);
-        return new LoadedDraft(new BenchDraft(draft.Id, draft.Revision, draft.Name, draft.Content, run.Target.Id, file?.Id, file?.FileName), run,
+        return new LoadedDraft(new BenchDraft(draft.Id, draft.Revision, draft.Name, draft.Content, run.Target.Id, file?.Id, file?.FileName, await SavedAsync(draft, cancel)), run,
             file is null ? null : new KnownFile(file.Id, file.FileName, draft.Content.Profile.Reading.Kind ?? file.Kind ?? FileKind.Delimited, file.Size));
     }
 
@@ -46,6 +53,11 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs)
 
         var draft = await db.Drafts.FromSql($"""select * from "ProfileDraft" where "Id" = {id} for update""").SingleOrDefaultAsync(cancel) ?? throw new NotFoundException();
         await StillAllowed.DemandAsync(db, actor, Right.EditProfiles, cancel);
+        if (!IsFor(draft, actor))
+        {
+            throw new NotFoundException();
+        }
+
         if (draft.Revision != revision)
         {
             throw new ConflictException();
@@ -62,5 +74,17 @@ public sealed class DraftStore(AppDbContext db, RunInputs inputs)
         await db.SaveSupplierAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         db.ChangeTracker.Clear();
+    }
+
+    private async Task<BenchSaved?> SavedAsync(ProfileDraft draft, CancellationToken cancel)
+    {
+        if (draft.ProfileId is null)
+        {
+            return null;
+        }
+
+        var versions = await db.Versions.AsNoTracking().Where(x => x.Id == draft.BaseVersionId || db.Profiles.Any(profile => profile.Id == draft.ProfileId && profile.CurrentVersionId == x.Id)).OrderBy(x => x.Number).ToListAsync(cancel);
+        var (began, current) = (versions[0], versions[^1]);
+        return new BenchSaved(began.Number, current.Number, current.AuthorName, VersionDiff.Between(began.Content, draft.Content).Count);
     }
 }

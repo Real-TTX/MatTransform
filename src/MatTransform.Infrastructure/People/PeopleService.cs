@@ -103,12 +103,12 @@ public sealed class PeopleService(
     public async Task<string> DeleteAsync(Person actor, long id, CancellationToken cancel = default)
     {
         var name = "";
-        await ChangeAsync(actor, id, account =>
+        await ChangeAsync(actor, id, async account =>
         {
             name = account.Name;
             log.Add(LogAction.PersonDeleted, Severity.Info, actor, name);
             db.Accounts.Remove(account);
-            return Task.CompletedTask;
+            await db.Drafts.Where(x => x.AccountId == id && x.ProfileId != null).ExecuteDeleteAsync(cancel); // nobody else can see them
         }, cancel);
         return name;
     }

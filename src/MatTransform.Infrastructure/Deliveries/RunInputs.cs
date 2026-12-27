@@ -12,7 +12,16 @@ namespace MatTransform.Infrastructure.Deliveries;
 
 /// <summary>What a calculation needs, and what belongs to it.</summary>
 /// <param name="Rules">All saved rules, also those the profile does not use.</param>
-internal sealed record PreparedRun(RunInput Input, Target Target, IReadOnlyDictionary<string, RuleName> Rules);
+/// <param name="Outputs">All outputs of the target, also those the profile does not make.</param>
+internal sealed record PreparedRun(RunInput Input, Target Target, IReadOnlyDictionary<string, RuleName> Rules, IReadOnlyList<TargetOutput> Outputs)
+{
+    /// <summary>The same by their names, for a sentence.</summary>
+    public IReadOnlyList<string> GoneNames(ProfileContent content) => [.. GoneOf(content).Select(gone => gone.Name.Length > 0 ? gone.Name : gone.Id)];
+
+    /// <summary>Fields that the profile fills and the target does not have any more. One without a name was deleted before anybody remembered names.</summary>
+    public IReadOnlyList<GoneField> GoneOf(ProfileContent content) =>
+        [.. Input.GoneFields.Where(id => ProfileEdit.IsFilled(ProfileEdit.Of(content, id))).Select(id => Target.Fields.Gone.FirstOrDefault(gone => gone.Id == id) ?? new GoneField(id, ""))];
+}
 
 /// <summary>Brings together what a profile speaks of: the fields and outputs of its target, and the saved rules, all as they are at this moment.</summary>
 public sealed class RunInputs(AppDbContext db, FixedSettings settings)
@@ -22,7 +31,8 @@ public sealed class RunInputs(AppDbContext db, FixedSettings settings)
     {
         ArgumentNullException.ThrowIfNull(content);
         var target = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Key == content.Target, cancel) ?? throw new NotFoundException();
-        var outputs = await db.Outputs.AsNoTracking().Where(x => x.TargetId == target.Id && content.Outputs.Contains(x.Key)).OrderBy(x => x.Place).ToListAsync(cancel);
+        var all = await db.Outputs.AsNoTracking().Where(x => x.TargetId == target.Id).OrderBy(x => x.Place).ThenBy(x => x.Id).ToListAsync(cancel);
+        var outputs = all.Where(output => content.Outputs.Contains(output.Key)).ToList();
         var names = await db.Rules.Select(x => new { x.Key, x.Name, x.Stage }).ToDictionaryAsync(x => x.Key, x => new RuleName(x.Name, x.Stage), cancel);
         var used = ProfileCheck.RulesOf(content.Profile);
         var rules = used.Count == 0 ? [] : await db.Rules.AsNoTracking().Where(x => used.Contains(x.Key)).Select(x => new { x.Key, x.Content }).ToListAsync(cancel);
@@ -32,6 +42,6 @@ public sealed class RunInputs(AppDbContext db, FixedSettings settings)
         var profile = content.Profile with { TimeZone = settings.TimeZone, Fields = [.. content.Profile.Fields.Where(field => !gone.Contains(field.FieldId))] };
         var input = new RunInput(profile, fields, rules.ToDictionary(rule => rule.Key, rule => rule.Content), used.Where(names.ContainsKey).ToDictionary(key => key, key => names[key].Name),
             [.. outputs.Select(output => new RunOutput(output.Key, output.Name, output.Content))], gone);
-        return new PreparedRun(input, target, names);
+        return new PreparedRun(input, target, names, all);
     }
 }

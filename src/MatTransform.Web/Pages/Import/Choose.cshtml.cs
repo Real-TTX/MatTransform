@@ -1,15 +1,15 @@
+using MatTransform.Core.Common;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Deliveries;
-using MatTransform.Infrastructure.Workbench;
 using MatTransform.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MatTransform.Web.Pages.Import;
 
-/// <summary>A list is read, and no profile knows it yet: who sends it, and where does it go?</summary>
+/// <summary>A list is read: is there a profile for it, or who sends it, and where does it go?</summary>
 [Needs(Right.Deliver)]
-public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, WorkbenchService bench) : PersonPage
+public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, OrderService orders) : PersonPage
 {
     public ProfileChoice Choice { get; private set; } = null!;
 
@@ -19,8 +19,18 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, 
     [BindProperty]
     public string? Target { get; set; }
 
-    /// <summary>The profile that has the name already.</summary>
+    /// <summary>The profile that somebody has chosen.</summary>
+    [BindProperty]
+    public long? Profile { get; set; }
+
+    /// <summary>The draft that has the name already.</summary>
     public long? Taken { get; private set; }
+
+    /// <summary>The profile that has the name already.</summary>
+    public long? TakenProfile { get; private set; }
+
+    /// <summary>One of the profiles fits, so nobody needs a new one.</summary>
+    public bool KnowsIt => Choice.Best is not null;
 
     public string Here => $"/import/{Choice.Id}";
 
@@ -33,7 +43,7 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, 
             return Redirect($"/deliveries/{id}");
         }
 
-        (Name, Target) = (Choice.Supplier, Choice.Targets.Count > 0 ? Choice.Targets[0].Key : null);
+        (Name, Target) = (Proposed, Choice.Targets.Count > 0 ? Choice.Targets[0].Key : null);
         return Page();
     }
 
@@ -45,8 +55,24 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, 
             return Redirect($"/workbench/{draft}/fields");
         }
 
-        Taken = await bench.FindAsync(Person, Name, Ct);
+        (Taken, TakenProfile) = await start.FindAsync(Person, Name, Ct);
         return await LoadAsync(id) ? Page() : Redirect($"/deliveries/{id}");
+    }
+
+    public async Task<IActionResult> OnPostProfileAsync(long id)
+    {
+        if (await TryAsync(() => orders.ChooseAsync(Person, id, Profile, Ct)))
+        {
+            return Redirect($"/deliveries/{id}");
+        }
+
+        if (!await LoadAsync(id))
+        {
+            return Redirect($"/deliveries/{id}");
+        }
+
+        (Name, Target) = (Name ?? Proposed, Target ?? (Choice.Targets.Count > 0 ? Choice.Targets[0].Key : null));
+        return Page();
     }
 
     public async Task<IActionResult> OnPostDiscardAsync(long id)
@@ -58,6 +84,9 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, 
 
         return await LoadAsync(id) ? Page() : Redirect($"/deliveries/{id}");
     }
+
+    /// <summary>The name of the supplier as the file has it. Nothing when it has a profile already.</summary>
+    private string? Proposed => Choice.Profiles.Any(profile => NameKey.Same(profile.Name, Choice.Supplier ?? "")) ? null : Choice.Supplier;
 
     /// <returns>False when somebody has gone on with it in the meantime.</returns>
     private async Task<bool> LoadAsync(long id)

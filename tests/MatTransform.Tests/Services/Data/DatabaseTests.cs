@@ -1,3 +1,4 @@
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Common;
 using MatTransform.Infrastructure.Accounts;
@@ -114,12 +115,18 @@ public sealed class DatabaseStarterTests(TestDatabases databases)
             await db.GetService<IMigrator>().MigrateAsync(migrations[migrations.FindIndex(name => name.EndsWith("_OneProfilePerSupplier", StringComparison.Ordinal)) - 1]);
             foreach (var name in new[] { "Falkner", "falkner", "Falkner (2)", "Pellin", "FALKNER", "" , "  ", new string('x', 100), new string('X', 100) })
             {
-                await db.Database.ExecuteSqlAsync($"""insert into "ProfileDraft" ("Name", "Content", "Format", "Revision", "CreateDate", "UpdateDate", "CreateUserId", "UpdateUserId") values ({name}, {"{}"}::json, 1, 1, now(), now(), 0, 0)""");
+                await db.Database.ExecuteSqlAsync($"""
+                    with list as (insert into "Delivery" ("FileName", "Size", "Sha256", "State", "CreateDate", "PersonName") values ('Falkner.csv', 1, '', {DeliveryState.Choosing}, now(), 'Ada') returning "Id")
+                    insert into "ProfileDraft" ("Name", "DeliveryId", "Content", "Format", "Revision", "CreateDate", "UpdateDate", "CreateUserId", "UpdateUserId") select {name}, "Id", {"{}"}::json, 1, 1, now(), now(), 0, 0 from list
+                    """);
             }
+
+            await db.Database.ExecuteSqlAsync($"""insert into "ProfileDraft" ("Name", "Content", "Format", "Revision", "CreateDate", "UpdateDate", "CreateUserId", "UpdateUserId") values ('Tannhof', {"{}"}::json, 1, 1, now(), now(), 0, 0)"""); // its list is gone
 
             await StartAsync(connection);
             var names = await db.Drafts.OrderBy(x => x.Id).Select(x => new { x.Name, x.NameKey }).ToListAsync();
             Assert.Equal(["Falkner", "falkner (3)", "Falkner (2)", "Pellin", "FALKNER (4)"], names.Take(5).Select(one => one.Name));
+            Assert.DoesNotContain("Tannhof", names.Select(one => one.Name));
             Assert.Equal(names.Count, names.Select(one => one.NameKey).Distinct().Count());
             Assert.All(names, one => Assert.Equal(NameKey.Of(one.Name), one.NameKey));
         }

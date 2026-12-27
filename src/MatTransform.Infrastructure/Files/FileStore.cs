@@ -111,6 +111,33 @@ public sealed class FileStore
     public FileStream Open(long delivery) =>
         new(Path.Combine(FolderOf(delivery), Original), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 64 * 1024); // it may be deleted while somebody reads
 
+    /// <summary>A file that is about to be written.</summary>
+    internal StagedFile Stage() => new(Path.Combine(_temp, Path.GetRandomFileName()), () => HasRoomFor(0));
+
+    /// <summary>Gives a finished file to its delivery, whose folder is there because of the original.</summary>
+    /// <returns>What it is called on the disk.</returns>
+    internal string Keep(StagedFile file, long delivery)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var name = RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyz", 12);
+        File.Move(file.Path, Path.Combine(FolderOf(delivery), name));
+        return name;
+    }
+
+    /// <summary>A file that was written for a delivery.</summary>
+    /// <param name="name">What <see cref="Keep(StagedFile, long)"/> has said.</param>
+    /// <exception cref="IOException">The file is not there any more.</exception>
+    internal FileStream Open(long delivery, string name) =>
+        new(Path.Combine(FolderOf(delivery), name), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 64 * 1024);
+
+    internal void Delete(long delivery, IEnumerable<string> names)
+    {
+        foreach (var name in names)
+        {
+            Try(() => File.Delete(Path.Combine(FolderOf(delivery), name)));
+        }
+    }
+
     /// <summary>Deletes the files of a delivery. What cannot be deleted now goes with <see cref="ClearAsync"/>.</summary>
     public void Delete(long delivery) => Delete(FolderOf(delivery));
 
@@ -118,9 +145,9 @@ public sealed class FileStore
     /// Deletes files that never came in completely. Those of a delivery that the database does not know are set aside for a month: the database may be an old one that somebody has
     /// brought back.
     /// </summary>
-    /// <param name="existing">Which of these deliveries there are.</param>
+    /// <param name="existing">Which of these deliveries there are, with the names of the files that were written for them.</param>
     /// <returns>How many were set aside.</returns>
-    public async Task<int> ClearAsync(Func<IReadOnlyList<long>, Task<IReadOnlySet<long>>> existing)
+    public async Task<int> ClearAsync(Func<IReadOnlyList<long>, Task<IReadOnlyDictionary<long, IReadOnlySet<string>>>> existing)
     {
         ArgumentNullException.ThrowIfNull(existing);
         var now = _clock.GetUtcNow().UtcDateTime;
@@ -145,7 +172,12 @@ public sealed class FileStore
             }
 
             var there = await existing(numbers);
-            foreach (var number in numbers.Where(number => !there.Contains(number)))
+            foreach (var (number, written) in there)
+            {
+                ClearLost(number, written, now - Grace);
+            }
+
+            foreach (var number in numbers.Where(number => !there.ContainsKey(number)))
             {
                 Try(() =>
                 {
@@ -156,6 +188,13 @@ public sealed class FileStore
         }
 
         return aside;
+    }
+
+    /// <summary>A program that dies between writing a file and saying so to the database leaves one that nobody knows.</summary>
+    private void ClearLost(long delivery, IReadOnlySet<string> written, DateTime before)
+    {
+        var lost = new DirectoryInfo(FolderOf(delivery)).EnumerateFiles().Where(file => file.Name != Original && !written.Contains(file.Name) && file.LastWriteTimeUtc < before);
+        Delete(delivery, [.. lost.Select(file => file.Name)]);
     }
 
     /// <summary>The folder begins with the number, and the time makes it the only one of its name.</summary>

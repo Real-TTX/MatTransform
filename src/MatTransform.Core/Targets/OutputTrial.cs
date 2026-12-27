@@ -2,6 +2,7 @@ using System.Text;
 using MatTransform.Core.Documents;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
+using MatTransform.Engine.Running;
 using MatTransform.Engine.Writing;
 
 namespace MatTransform.Core.Targets;
@@ -9,28 +10,32 @@ namespace MatTransform.Core.Targets;
 /// <summary>A CSV as a table: the names, whether a column holds numbers, and the rows.</summary>
 public sealed record PreviewTable(IReadOnlyList<(string Name, bool Numbers)> Columns, IReadOnlyList<IReadOnlyList<string>> Rows);
 
-/// <summary>What an output looks like with the invented articles.</summary>
+/// <summary>What an output looks like with a few articles.</summary>
 /// <param name="Text">The file itself, cut when a template makes it very long.</param>
 /// <param name="Table">Only a CSV has one.</param>
 public sealed record OutputPreview(string FileName, string Text, PreviewTable? Table);
 
-/// <summary>Writes the file with the invented articles, exactly as it is written later. So a template that does not work is noticed in the form and not at night.</summary>
+/// <summary>Writes the file with a few articles, exactly as it is written later. So a template that does not work is noticed in the form and not at night.</summary>
 public static class OutputTrial
 {
     private const int LongestText = 20_000;
-    private const string Supplier = "Lindvogel";
-    private const string SourceFile = "lindvogel.xlsx";
+    public const string Supplier = "Lindvogel";
+    public const string SourceFile = "lindvogel.xlsx";
 
     /// <exception cref="RuleException">The settings do not work.</exception>
-    public static OutputPreview Run(Output output, IReadOnlyList<TargetField> fields, string language, DateTime now)
+    public static OutputPreview Run(Output output, IReadOnlyList<TargetField> fields, string language, DateTime now) => Run(output, fields, SampleRows.For(fields, language), SourceFile, Supplier, now);
+
+    /// <summary>The same with real articles.</summary>
+    /// <exception cref="RuleException">The settings do not work.</exception>
+    public static OutputPreview Run(Output output, IReadOnlyList<TargetField> fields, IReadOnlyList<ResultRow> rows, string sourceFile, string supplier, DateTime now)
     {
         ArgumentNullException.ThrowIfNull(output);
         var encoding = output.Format is CsvFormat { Encoding: OutputEncoding.Windows1252 } ? CodePagesEncodingProvider.Instance.GetEncoding(1252) : null;
-        var text = (encoding ?? Encoding.UTF8).GetString(Write(output, fields, language)).TrimStart('\uFEFF');
+        var text = (encoding ?? Encoding.UTF8).GetString(Write(output, fields, rows)).TrimStart('\uFEFF');
         return new OutputPreview(
-            FileNames.Build(output.FileName, SourceFile, Supplier, now, output.Format.FileEnding),
+            FileNames.Build(output.FileName, sourceFile, supplier, now, output.Format.FileEnding),
             CleanText.Cut(text, LongestText),
-            output.Format is CsvFormat csv ? Table(output, csv, fields, language) : null);
+            output.Format is CsvFormat csv ? Table(output, csv, fields, rows) : null);
     }
 
     /// <summary>Whether the file can be written with these fields.</summary>
@@ -39,7 +44,7 @@ public static class OutputTrial
         ArgumentNullException.ThrowIfNull(output);
         try
         {
-            Write(output, fields, language);
+            Write(output, fields, SampleRows.For(fields, language));
             return true;
         }
         catch (RuleException)
@@ -48,12 +53,12 @@ public static class OutputTrial
         }
     }
 
-    private static byte[] Write(Output output, IReadOnlyList<TargetField> fields, string language)
+    private static byte[] Write(Output output, IReadOnlyList<TargetField> fields, IReadOnlyList<ResultRow> rows)
     {
         using var file = new MemoryStream();
         try
         {
-            OutputWriter.Write(file, output, fields, SampleRows.For(fields, language));
+            OutputWriter.Write(file, output, fields, rows);
         }
         catch (OutputException ex)
         {
@@ -64,10 +69,10 @@ public static class OutputTrial
     }
 
     /// <summary>The same cells in a file that is easy to take apart again.</summary>
-    private static PreviewTable Table(Output output, CsvFormat csv, IReadOnlyList<TargetField> fields, string language)
+    private static PreviewTable Table(Output output, CsvFormat csv, IReadOnlyList<TargetField> fields, IReadOnlyList<ResultRow> rows)
     {
         var plain = output with { Format = csv with { Delimiter = ";", Quotes = CsvQuotes.Always, Encoding = OutputEncoding.Utf8, WindowsLineEnds = true, Header = true } };
-        using var file = new MemoryStream(Write(plain, fields, language));
+        using var file = new MemoryStream(Write(plain, fields, rows));
         using var table = SourceTable.Open(file, SourceFile, new ReadOptions { Kind = FileKind.Delimited, Delimiter = ';', HeaderRow = 1, Encoding = TextEncoding.Utf8 });
         var columns = output.Fields.Select(key => fields.First(field => field.Id == key)).Concat(output.AllOtherFields ? fields.Where(field => !output.Fields.Contains(field.Id)) : []);
         return new PreviewTable([.. columns.Select(field => (field.TechnicalName, FieldInput.HasLimits(field.Type)))], [.. table.Rows().Select(row => (IReadOnlyList<string>)[.. row.Cells.Select(cell => cell.AsText())])]);

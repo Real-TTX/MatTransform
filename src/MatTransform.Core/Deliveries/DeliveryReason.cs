@@ -26,6 +26,9 @@ public enum FileTrouble
 
     /// <summary>Somebody has set another kind than the file has. Nothing is wrong with the file.</summary>
     OtherKind,
+
+    /// <summary>The disk is full. Nothing is wrong with the file.</summary>
+    DiskFull,
 }
 
 /// <param name="Values">What goes into the places of the heading.</param>

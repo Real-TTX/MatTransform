@@ -15,7 +15,7 @@ internal static class DraftLines
             return new Dictionary<long, DraftLine>();
         }
 
-        var drafts = await db.Drafts.AsNoTracking().Where(x => x.DeliveryId != null && deliveries.Contains(x.DeliveryId.Value)).ToListAsync(cancel);
+        var drafts = await db.Drafts.AsNoTracking().Where(x => x.ProfileId == null && x.DeliveryId != null && deliveries.Contains(x.DeliveryId.Value)).ToListAsync(cancel);
         var keys = drafts.Select(draft => draft.Content.Target).ToList();
         var targets = await db.Targets.Where(x => keys.Contains(x.Key)).ToDictionaryAsync(x => x.Key, x => new { x.Fields, x.UpdateDate }, cancel);
         var rules = await db.Rules.MaxAsync(x => (DateTime?)x.UpdateDate, cancel);

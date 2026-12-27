@@ -1,0 +1,35 @@
+@model ShowModel
+@* The files that lie there to be downloaded. *@
+@{
+  var written = Model.Result.Written!;
+}
+<section class="mat-card tf-lines">
+  <div class="mat-card__head">
+    <h2 class="mat-card__title">@T["Delivery.Written"]</h2>
+    <span class="mat-pill mat-pill--ok">@T.Count(written.Good, "Out.Count")</span>
+    <p class="mat-card__sub">@T.At(written.EndedAt)</p>
+  </div>
+  <ul class="mat-itemlist tf-files">
+    @foreach (var file in Model.Result.Files)
+    {
+      var stays = file.Kind == OutputFileKind.HeldBack;
+      var name = stays ? T["Out.HeldBack"] : file.Name;
+      <li class="mat-item"><a class="mat-item__main" href="@Model.Here/files/@file.Id" download="@file.FileName" aria-label="@T["Out.Download", name]">
+        <span class="mat-item__lead"><span class="mat-item__tile @(stays ? "mat-item__tile--warn" : "mat-item__tile--ok")">@UiHtml.Icon(stays ? "alert" : "check")</span></span>
+        <span class="mat-item__body">
+          <span class="mat-item__title">@name</span>
+          <span class="mat-item__text">@file.FileName · @UiHtml.Bytes(file.Size)@(stays ? " · " + T.Count(file.Rows, "Deliveries.Rows") : "")</span>
+          @if (file.Guarded > 0)
+          {
+            <span class="mat-item__text">@T.Count(file.Guarded, "Out.Guarded")</span>
+          }
+          @if (file.ChangedCharacters is { } signs)
+          {
+            <span class="mat-item__text">@T["Out.Changed", string.Join(' ', signs.EnumerateRunes())]</span>
+          }
+        </span>
+        <span class="mat-item__end">@UiHtml.Icon("download")</span>
+      </a></li>
+    }
+  </ul>
+</section>

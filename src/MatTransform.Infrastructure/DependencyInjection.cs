@@ -8,6 +8,7 @@ using MatTransform.Infrastructure.Jobs;
 using MatTransform.Infrastructure.Log;
 using MatTransform.Infrastructure.Mail;
 using MatTransform.Infrastructure.People;
+using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Rules;
 using MatTransform.Infrastructure.Settings;
 using MatTransform.Infrastructure.Targets;
@@ -76,15 +77,22 @@ public static class DependencyInjection
         services.AddScoped<DeliveryService>();
         services.AddScoped<ProfileStart>();
         services.AddScoped<DeliveryKeeper>();
+        services.AddSingleton<RunProgress>();
+        services.AddScoped<RunInputs>();
+        services.AddScoped<Calculation>();
+        services.AddScoped<OrderService>();
+        services.AddScoped<ResultService>();
         services.AddScoped<IJobHandler, ReadHandler>();
+        services.AddScoped<IJobHandler, RunHandler>();
     }
 
     private static void AddWorkbench(this IServiceCollection services)
     {
         services.AddSingleton<Counter>();
         services.AddSingleton<BenchMemory>();
-        services.AddScoped<RunInputs>();
         services.AddScoped<DraftStore>();
+        services.AddScoped<DraftOpener>();
+        services.AddScoped<ProfileSaver>();
         services.AddScoped<WorkbenchService>();
     }
 

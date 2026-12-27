@@ -2,6 +2,7 @@ using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Deliveries;
+using MatTransform.Infrastructure.Workbench;
 using MatTransform.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,9 +10,16 @@ namespace MatTransform.Web.Pages.Deliveries;
 
 /// <summary>One delivery. What it shows depends on where the delivery stands.</summary>
 [SignedIn]
-public sealed class ShowModel(DeliveryService deliveries) : PersonPage
+public sealed class ShowModel(DeliveryService deliveries, ResultService results, OrderService orders, DraftOpener opener) : PersonPage
 {
+    public const int FirstHints = 8;
     private const int FirstColumns = 15;
+
+    /// <summary>The keys of the files that somebody wants.</summary>
+    [BindProperty]
+    public List<string> Outputs { get; set; } = [];
+
+    public DeliveryResult Result { get; private set; } = null!;
 
     public DeliveryView Delivery { get; private set; } = null!;
 
@@ -27,10 +35,19 @@ public sealed class ShowModel(DeliveryService deliveries) : PersonPage
 
     public bool MayEdit => MayWork && Person.Can(Right.EditProfiles);
 
+    /// <summary>The profile is there and can be changed with this list.</summary>
+    public bool MayOpen => MayEdit && Delivery.ProfileId is not null && DeliveryStates.Calculable.Contains(Delivery.State);
+
+    /// <summary>What the page looks like now, as long as something is going on.</summary>
+    public string? Again => DeliveryStates.Busy.Contains(Delivery.State) ? $"{Delivery.State} {Result.Progress?.File} {Result.Progress?.Done}".TrimEnd() : null;
+
+    /// <summary>What is wrong with the chosen files.</summary>
+    public string? OutputError => ModelState[nameof(Outputs)]?.Errors.FirstOrDefault()?.ErrorMessage;
+
     /// <summary>A profile that was begun with it would go too.</summary>
     public bool MayDelete => Delivery.State switch
     {
-        DeliveryState.Reading => false,
+        DeliveryState.Reading or DeliveryState.Calculating => false,
         DeliveryState.Drafting => MayEdit,
         _ => MayWork,
     };
@@ -42,15 +59,17 @@ public sealed class ShowModel(DeliveryService deliveries) : PersonPage
         return go is not null && MayEdit && Delivery.State == DeliveryState.Choosing ? Redirect($"/import/{id}") : Page();
     }
 
-    public async Task<IActionResult> OnPostRetryAsync(long id)
-    {
-        if (await TryAsync(() => deliveries.RetryAsync(Person, id, Ct)))
-        {
-            return Redirect($"/deliveries/{id}");
-        }
+    public Task<IActionResult> OnPostRetryAsync(long id) => DoAsync(id, () => deliveries.RetryAsync(Person, id, Ct));
 
-        await LoadAsync(id, all: false);
-        return Page();
+    /// <param name="run">The result that the page has shown.</param>
+    public Task<IActionResult> OnPostPutOutAsync(long id, long run) => DoAsync(id, () => orders.PutOutAsync(Person, id, run, Outputs, Ct));
+
+    /// <summary>Opens its profile in the workbench, with this list.</summary>
+    public async Task<IActionResult> OnPostOpenAsync(long id)
+    {
+        var draft = 0L;
+        var page = await DoAsync(id, async () => draft = await opener.OpenAsync(Person, id, Ct));
+        return draft == 0 ? page : Redirect($"/workbench/{draft}/fields");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(long id)
@@ -86,11 +105,33 @@ public sealed class ShowModel(DeliveryService deliveries) : PersonPage
         _ => null,
     };
 
+    /// <summary>What stands in the list of the hints. What stops everything stands above, and the rest at the button.</summary>
+    public static bool IsHint(CheckReason reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return reason.Code is CheckCode.FieldsGone or CheckCode.DamagedCharacters;
+    }
+
+    /// <summary>All files at first. After that those of the last time.</summary>
+    public bool IsWanted(string output) => !ModelState.IsValid ? Outputs.Contains(output) : Result.Written is null || Result.Files.Any(file => file.OutputKey == output);
+
+    private async Task<IActionResult> DoAsync(long id, Func<Task> change)
+    {
+        if (await TryAsync(change))
+        {
+            return Redirect($"/deliveries/{id}");
+        }
+
+        await LoadAsync(id, all: false);
+        return Page();
+    }
+
     private async Task LoadAsync(long id, bool all)
     {
         Delivery = await deliveries.GetAsync(Person, id, Ct);
+        Result = await results.GetAsync(Person, id, Ct);
         var found = Delivery.Found?.Columns ?? [];
-        ShowsAll = all && found.Count > FirstColumns;
+        ShowsAll = all && (found.Count > FirstColumns || Result.Run is not null);
         Columns = all ? found : [.. found.Take(FirstColumns)];
     }
 }

@@ -9,6 +9,7 @@ using MatTransform.Core.Deliveries;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Rules;
 using MatTransform.Core.Seed;
@@ -42,7 +43,8 @@ public sealed partial class TextTests
     private const string Choices = "*.*";
 
     /// <summary>What stands in the history of a delivery.</summary>
-    private static readonly string[] OfDeliveries = [nameof(LogAction.FileImported), nameof(LogAction.FileRead), nameof(LogAction.FileUnreadable), nameof(LogAction.FileFailed), nameof(LogAction.FileRetried), nameof(LogAction.ProfileBegun)];
+    private static readonly string[] OfDeliveries = [nameof(LogAction.FileImported), nameof(LogAction.FileRead), nameof(LogAction.FileUnreadable), nameof(LogAction.FileFailed), nameof(LogAction.FileRetried), nameof(LogAction.ProfileBegun),
+        nameof(LogAction.ProfileChosen), nameof(LogAction.ProfileSaved), nameof(LogAction.Calculated), nameof(LogAction.CalculationFailed), nameof(LogAction.FilesWritten)];
 
     /// <summary>What a star can stand for where a key is put together from pieces.</summary>
     private static readonly Dictionary<string, Func<IEnumerable<string>>> Families = new()
@@ -55,7 +57,7 @@ public sealed partial class TextTests
         ["Step.*.Text"] = () => StepCatalog.For(RuleStage.Field, inFile: true).Select(offer => offer.Key),
         ["Step.ReadNumber.*"] = Enum.GetNames<NumberStyle>,
         ["Step.ReadDate.*"] = Enum.GetNames<DateStyle>,
-        ["Step.Calculate.*.Line"] = Enum.GetNames<Calculation>,
+        ["Step.Calculate.*.Line"] = Enum.GetNames<Engine.Rules.Calculation>,
         ["OutputKind.*"] = Enum.GetNames<OutputKind>,
         ["Separator.*"] = Enum.GetNames<Separator>,
         ["DateChoice.*"] = Enum.GetNames<DateChoice>,
@@ -67,7 +69,9 @@ public sealed partial class TextTests
         ["Log.*"] = Enum.GetNames<LogAction>,
         ["FileTrouble.*"] = Enum.GetNames<FileTrouble>,
         ["FileTrouble.*.Do"] = Enum.GetNames<FileTrouble>,
-        ["History.*"] = () => [.. OfDeliveries, nameof(LogAction.FileRead) + ".One"],
+        ["History.*"] = () => [.. OfDeliveries, .. new[] { nameof(LogAction.FileRead), nameof(LogAction.Calculated), nameof(LogAction.FilesWritten) }.Select(name => name + ".One")],
+        ["Check.*"] = () => [.. Enum.GetNames<CheckCode>().Except([nameof(CheckCode.Unreadable)]), .. new[] { nameof(CheckCode.ColumnsMissing), nameof(CheckCode.RulesMissing), nameof(CheckCode.FieldsGone) }.Select(name => name + ".One")],
+        ["VersionPart.*"] = Enum.GetNames<VersionPart>,
         ["State.*"] = Enum.GetNames<DeliveryState>,
         ["Deliveries.Show.*"] = Enum.GetNames<DeliveryFilter>,
         ["LogPage.*"] = Enum.GetNames<LogFilter>,

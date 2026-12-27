@@ -18,17 +18,17 @@ internal static class BenchViews
             var filled = ProfileEdit.IsFilled(mapping);
             return new FieldMark(field, filled || !field.Field.Required ? FieldStatus.Empty : FieldStatus.Error, filled, mapping.Column, IsColumnGone: false);
         });
-        return new BenchView(draft, place, prepared.Rules, count, failure, [.. marks], []) { Gone = GoneOf(draft, prepared) };
+        return new BenchView(draft, place, prepared.Rules, count, failure, [.. marks], []) { Gone = prepared.GoneOf(draft.Content), Output = place.Station == BenchStation.Output ? OutputViews.Closed(prepared, draft.Content.Outputs) : null };
     }
 
     public static BenchView Open(BenchSource source, BenchPlace place, PreparedRun prepared, PersonMemory memory)
     {
         var marks = source.InOrder.Select(field => Mark(source, field)).ToList();
         var at = place.Station == BenchStation.Fields && place.Field != ProfileEdit.All ? place with { Field = (marks.Find(mark => mark.Key == place.Field) ?? First(marks))?.Key } : place;
-        var view = new BenchView(source.Draft, at, prepared.Rules, source.Count, null, marks, source.Columns()) { Gone = GoneOf(source.Draft, prepared) };
+        var view = new BenchView(source.Draft, at, prepared.Rules, source.Count, null, marks, source.Columns()) { Gone = prepared.GoneOf(source.Draft.Content) };
         return at switch
         {
-            { Station: BenchStation.Reading } or { Field: null } => view,
+            { Station: not BenchStation.Fields } or { Field: null } => view,
             { Field: ProfileEdit.All } => view with { Shared = SharedOf(source, marks) },
             _ => FieldViews.Draw(source, view, marks.Find(mark => mark.Key == at.Field)!, memory),
         };
@@ -43,10 +43,6 @@ internal static class BenchViews
 
     /// <summary>Where somebody begins who has not chosen a field. A target without fields has none.</summary>
     private static FieldMark? First(List<FieldMark> marks) => marks.Find(mark => mark.Status == FieldStatus.Error) ?? marks.Find(mark => mark.Status == FieldStatus.Hint) ?? marks.FirstOrDefault();
-
-    /// <summary>A field without a name was deleted before anybody remembered names.</summary>
-    private static IReadOnlyList<GoneField> GoneOf(BenchDraft draft, PreparedRun prepared) =>
-        [.. prepared.Input.GoneFields.Where(id => ProfileEdit.IsFilled(ProfileEdit.Of(draft.Content, id))).Select(id => prepared.Target.Fields.Gone.FirstOrDefault(gone => gone.Id == id) ?? new GoneField(id, ""))];
 
     private static FieldMark Mark(BenchSource source, FieldRow field)
     {

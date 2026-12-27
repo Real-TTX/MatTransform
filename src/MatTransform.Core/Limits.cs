@@ -89,6 +89,9 @@ public static class Limits
     /// <summary>How long a price list may take to be looked at once, in seconds.</summary>
     public const int ReadingSeconds = 120;
 
+    /// <summary>How long one pass over all rows may take while a delivery is calculated or a file is written, in seconds.</summary>
+    public const int RunSeconds = 600;
+
     /// <summary>Tries to sign in from one address in a minute.</summary>
     public const int SignInsAMinute = 30;
 

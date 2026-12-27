@@ -25,6 +25,8 @@
   {
     <partial name="_Failure" model="Model" />
   }
+  @if (view.Draft.Saved is null)
+  {
   <form method="post" action="@here?handler=Supplier" asp-antiforgery="true" data-choose="@here?handler=Supplier" novalidate>
     <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
     <mat-field name="Name" label="@T["Bench.Supplier"]" value="@(ViewData.ModelState["Name"]?.Errors.Count > 0 ? Model.Name : view.Draft.Name)" required msg-required="@T["Rule.SupplierMissing"]" maxlength="@Limits.Name" autocomplete="off" />
@@ -33,6 +35,7 @@
       <a class="mat-btn mat-btn--secondary mat-btn--sm" id="taken" href="/workbench/@other">@T["Choose.Taken"]</a>
     }
   </form>
+  }
   @if (Model.Targets.Count > 1)
   {
     <form method="post" action="@here?handler=Target" asp-antiforgery="true" data-choose="@here?handler=Target" data-ask="@T["Bench.Target.Then"]" data-ask-title="@T["Bench.Target.Ask"]" data-ask-ok="@T["Bench.Target.Ok"]" novalidate>

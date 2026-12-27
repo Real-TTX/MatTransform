@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using MatTransform.Core.Rights;
+using MatTransform.Engine.Writing;
 using MatTransform.Tests.Services.Targets;
 using MatTransform.Tests.Structure;
 using MatTransform.Tests.Support;
@@ -19,6 +20,9 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     private const int Away = 302;
     private const int No = 403;
 
+    /// <summary>A delivery that has gone out, and one of its files.</summary>
+    private (long Delivery, long File) _written = (1, 1);
+
     /// <summary>What opening an address answers: signed out, then in the order of <see cref="AppRole"/>.</summary>
     private static readonly Dictionary<string, int[]> Table = new(StringComparer.Ordinal)
     {
@@ -32,6 +36,8 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/account/theme"] = [Away, Away, Away, Away, Away],
         ["/deliveries"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
+        ["/deliveries/{id:long}/files/{file:long}"] = [Away, Ok, Ok, Ok, Ok],
+        ["/deliveries/{id:long}/result"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/original"] = [Away, Ok, Ok, Ok, Ok],
         ["/error"] = [404, 404, 404, 404, 404], // there is nothing to see when nothing went wrong
         ["/forgot"] = [Ok, Ok, Ok, Ok, Ok],
@@ -78,6 +84,8 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         var sender = await app.AddPersonAsync("Sender", AppRole.Editor);
         await app.ReadAsync(sender, "Falkner.csv", Lists.Csv()); // the first delivery, number 1
         await app.BeginAsync(sender, "Tannhof.csv", Lists.Csv()); // and the first draft
+        var sent = (await app.PutOutAsync(sender, await app.TargetAsync(new CsvFormat()), "Pellin")).Delivery!.Value;
+        _written = (sent, (await app.ResultAsync(sender, sent)).Files[0].Id);
         var wrong = new List<string>();
         foreach (var (address, expected) in Table)
         {
@@ -170,10 +178,11 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     /// <summary>The address with something in the places that stand for something.</summary>
     private string Real(string address, long person)
     {
-        var id = address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
+        var id = address.EndsWith("/result", StringComparison.Ordinal) || address.EndsWith("/{file:long}", StringComparison.Ordinal) ? _written.Delivery : address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
         return Places().Replace(address, place => place.Value switch
         {
             "{id:long}" => id.ToString(CultureInfo.InvariantCulture),
+            "{file:long}" => _written.File.ToString(CultureInfo.InvariantCulture),
             "{token}" => "nothing",
             "{field}" => "sku",
             "{draft:long}" => "1",

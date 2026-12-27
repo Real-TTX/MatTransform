@@ -1,5 +1,8 @@
+using MatTransform.Core.Deliveries;
+using MatTransform.Core.Documents;
 using MatTransform.Core.Jobs;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Deliveries;
 
 namespace MatTransform.Infrastructure.Jobs;
 
@@ -18,6 +21,9 @@ public sealed class JobQueue(AppDbContext db, JobSignal signal, TimeProvider clo
         db.Jobs.Add(new Job { Kind = kind, Lane = lane, Subject = subject, Payload = payload, RunAt = now, CreateDate = now });
         _lanes.Add(lane);
     }
+
+    /// <summary>Has a delivery calculated. The caller saves.</summary>
+    internal void AddRun(long delivery, RunOrder order) => Add(RunHandler.Name, FileLane.Name, delivery, EngineJson.Write(order));
 
     /// <summary>For jobs that were there already and may run now.</summary>
     internal void WakeUp(string lane) => _lanes.Add(lane);

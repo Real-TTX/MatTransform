@@ -51,6 +51,6 @@
     {
       <p class="tf-end">@UiHtml.Icon("columns")<span>@names</span></p>
     }
-    <a class="mat-btn @(mark.Status == FieldStatus.Error ? "mat-btn--secondary" : "mat-btn--primary")" id="next" href="/deliveries/@view.Draft.Delivery"><span>@T["Bench.ToDelivery"]</span>@UiHtml.Icon("chevron-right")</a>
+    <a class="mat-btn @(mark.Status == FieldStatus.Error ? "mat-btn--secondary" : "mat-btn--primary")" id="next" href="/workbench/@view.Draft.Id/output" data-fetch><span>@T["Bench.ToOutput"]</span>@UiHtml.Icon("chevron-right")</a>
   }
 </div>

@@ -7,15 +7,7 @@
   {
     <h3 class="tf-preview__sub">@T["Preview.Table"]</h3>
     <div class="tf-preview__table" tabindex="0" role="region" aria-label="@T["Preview.Table"]">
-      <table class="tf-sheet">
-        <thead><tr>@foreach (var (name, numbers) in table.Columns) { <th scope="col" class="@(numbers ? "tf-right" : "")">@name</th> }</tr></thead>
-        <tbody>
-          @foreach (var row in table.Rows)
-          {
-            <tr>@foreach (var (place, cell) in row.Index()) { <td data-label="@table.Columns[place].Name" class="@(table.Columns[place].Numbers ? "tf-right" : "")">@cell</td> }</tr>
-          }
-        </tbody>
-      </table>
+      <partial name="_Sheet" model="table" />
     </div>
   }
 }

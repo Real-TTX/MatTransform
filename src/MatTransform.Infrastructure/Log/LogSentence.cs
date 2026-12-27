@@ -1,7 +1,9 @@
 using System.Globalization;
 using MatTransform.Core;
 using MatTransform.Core.Deliveries;
+using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
+using MatTransform.Core.Profiles;
 
 namespace MatTransform.Infrastructure.Log;
 
@@ -15,7 +17,7 @@ internal static class LogSentence
     /// <summary>The same on the page of the delivery it is about, where nobody needs the name of the file.</summary>
     public static string InHistory(LogAction action, IReadOnlyList<string> values, string language)
     {
-        var single = action == LogAction.FileRead && values[1] == "1" ? ".One" : "";
+        var single = action is LogAction.FileRead or LogAction.Calculated or LogAction.FilesWritten && values[1] == "1" ? ".One" : "";
         return TextCatalog.Get(language, $"History.{action}{single}", [.. values.Select((value, place) => Word(action, place, value, language))]);
     }
 
@@ -24,7 +26,8 @@ internal static class LogSentence
     {
         (LogAction.Invited or LogAction.RoleChanged, 1) => TextCatalog.Get(language, "Role." + value),
         (LogAction.MailFailed, 1) => TextCatalog.Get(language, "MailTrouble." + value),
-        (LogAction.FileRead, 1 or 2) => int.Parse(value, CultureInfo.InvariantCulture).ToString("N0", CultureInfo.GetCultureInfo(language)),
+        (LogAction.ProfileSaved, 2) => EngineJson.Read<VersionTitle>(value).Text(language),
+        (LogAction.FileRead, 1 or 2) or (LogAction.Calculated or LogAction.FilesWritten, 1 or 2 or 3) => int.Parse(value, CultureInfo.InvariantCulture).ToString("N0", CultureInfo.GetCultureInfo(language)),
         _ => value,
     };
 }

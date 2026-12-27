@@ -24,6 +24,28 @@ public sealed record RunInput(Profile Profile, IReadOnlyList<TargetField> Fields
     /// <summary>The same for everything that gives files that look the same.</summary>
     public string OutputHash() => EngineJson.HashOf(new { Outputs, Fields = Fields.Select(field => new { field.Id, field.TechnicalName }) });
 
+    /// <summary>What somebody has looked at when they say that it may go out. With another one by now they have not.</summary>
+    public string Seen() => InputHash() + OutputHash();
+
+    /// <summary>Outputs that would stop at the first row. Nothing is read for that.</summary>
+    public IReadOnlyList<BrokenOutput> Broken()
+    {
+        var broken = new List<BrokenOutput>();
+        foreach (var output in Outputs)
+        {
+            try
+            {
+                OutputWriter.Write(Stream.Null, output.Output, Fields, []);
+            }
+            catch (OutputException ex)
+            {
+                broken.Add(new BrokenOutput(output.Name, ex.Problem, ex.Detail ?? ""));
+            }
+        }
+
+        return broken;
+    }
+
     /// <summary>The run over a table. Several may work on one table, as long as only one of them reads the file.</summary>
     public Transformation On(SourceTable table) => new(table, Fields, Profile, Library());
 

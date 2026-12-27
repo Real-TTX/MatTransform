@@ -279,7 +279,9 @@
     if (by) { by.classList.add('is-sent'); }
     queue.then(function () {
       if (by) { by.classList.remove('is-sent'); }
-      if (refusals === before && document.contains(form)) { form.requestSubmit(by && document.contains(by) ? by : undefined); }
+      var button = by && (document.contains(by) ? by : document.getElementById(by.id)); // the page may have been drawn anew since
+      var now = document.contains(form) ? form : button && button.form;
+      if (refusals === before && now && !(button && button.disabled)) { now.requestSubmit(button || undefined); }
     });
   }
 

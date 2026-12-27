@@ -1,0 +1,36 @@
+@model ShowModel
+@* What was found in the rows of the newest calculation. *@
+@{
+  var run = Model.Result.Run!;
+  var reasons = run.Reasons.Where(ShowModel.IsHint).ToList();
+  var findings = run.Findings.OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows).ToList();
+  var shown = Model.ShowsAll ? findings : findings.Take(ShowModel.FirstHints).ToList();
+  var names = run.Input.Fields.ToDictionary(field => field.Id, field => field.Name);
+}
+<section class="mat-card tf-lines">
+  <div class="mat-card__head"><h2 class="mat-card__title">@T["Bench.Hints"]</h2><p class="mat-card__sub">@T.Count(run.Read, "Deliveries.Rows")@(run.Dropped > 0 ? ", " + T.Count(run.Dropped, "Out.Dropped") : "")</p></div>
+  @if (reasons.Count + findings.Count == 0)
+  {
+    <p class="tf-clear">@UiHtml.Icon("check-circle")<span>@T["Bench.Hints.None"]</span></p>
+  }
+  else
+  {
+    <ul class="mat-itemlist tf-hints">
+      @foreach (var reason in reasons)
+      {
+        <li class="mat-item"><div class="mat-item__main">
+          <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--warn">@UiHtml.Icon("alert")</span></span>
+          <span class="mat-item__body"><span class="mat-item__title">@reason.Text(PageTexts.Language)</span></span>
+        </div></li>
+      }
+      @foreach (var finding in shown)
+      {
+        <li class="mat-item"><div class="mat-item__main"><partial name="_Hint" model="(finding, finding.Field is null ? null : names.GetValueOrDefault(finding.Field))" /></div></li>
+      }
+    </ul>
+    @if (shown.Count < findings.Count)
+    {
+      <div class="mat-card__foot"><a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here?all=true">@T["Home.AllWaiting", UiHtml.Number(findings.Count)]</a></div>
+    }
+  }
+</section>

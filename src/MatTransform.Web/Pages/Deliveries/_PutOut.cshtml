@@ -1,0 +1,49 @@
+@model ShowModel
+@* The result, and the button that lets it go out. *@
+@{
+  var (one, run, written) = (Model.Delivery, Model.Result.Run!, Model.Result.Written);
+  var again = one.State == DeliveryState.Done;
+  var mayPut = Model.MayWork && !run.IsBlocked;
+  var notes = run.Reasons.Where(reason => reason.Code is CheckCode.FirstTime or CheckCode.AlwaysAsk).ToList();
+}
+<section class="mat-card">
+  <div class="mat-card__head"><h2 class="mat-card__title">@T["Delivery.PutOut"]</h2></div>
+  <div class="mat-card__body">
+    <form class="tf-put" method="post" action="@Model.Here?handler=PutOut" asp-antiforgery="true">
+      <input type="hidden" name="Run" value="@run.Id" />
+      <p class="tf-big"><strong data-news>@UiHtml.Number(run.Good)</strong><span>@(run.HeldBack == 0 ? T[run.Good == 1 ? "Out.Articles.One" : "Out.Articles"] : T[run.Good == 1 ? "Out.ArticlesBut.One" : "Out.ArticlesBut", T.Count(run.HeldBack, "Out.StayOut")])</span></p>
+      @if (mayPut)
+      {
+        <fieldset class="mat-fieldset">
+          <legend class="mat-legend">@T["Bench.Outputs"]</legend>
+          <div class="mat-checks tf-outputs">
+            @foreach (var output in run.Input.Outputs)
+            {
+              <label class="mat-check"><input type="checkbox" id="output-@output.Key" name="Outputs" value="@output.Key" checked="@Model.IsWanted(output.Key)" /><span class="mat-check__text">@output.Name, @output.Output.Format.FileEnding[1..].ToUpperInvariant()</span></label>
+            }
+          </div>
+          @if (Model.OutputError is { } error)
+          {
+            <p class="mat-error" id="outputs-error">@error</p>
+          }
+        </fieldset>
+        @if (!again)
+        {
+          foreach (var note in notes)
+          {
+            <p class="mat-muted">@note.Text(PageTexts.Language)</p>
+          }
+        }
+        <button type="submit" class="mat-btn @(again ? "mat-btn--secondary" : "mat-btn--primary") mat-btn--block">@UiHtml.Icon("export")<span>@(again ? T["Out.Again"] : T[run.Good == 1 ? "Out.DoAll.One" : "Out.DoAll", UiHtml.Number(run.Good)])</span></button>
+        @if (written is not null)
+        {
+          <p class="mat-muted">@T["Out.Replaces", T.When(written.EndedAt)]</p>
+        }
+      }
+      @if (run.Good > 0)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--block" href="@Model.Here/result">@UiHtml.Icon("eye")<span>@T["Out.Look"]</span></a>
+      }
+    </form>
+  </div>
+</section>

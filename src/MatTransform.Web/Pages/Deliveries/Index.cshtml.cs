@@ -28,7 +28,7 @@ public sealed class IndexModel(DeliveryService deliveries) : PersonPage
 
     public bool MayImport => Person.Can(Right.Deliver);
 
-    /// <summary>As long as a file is being read this page looks how it goes on.</summary>
+    /// <summary>As long as something is going on this page looks how it goes on.</summary>
     public string? Again { get; private set; }
 
     public async Task OnGetAsync()
@@ -37,7 +37,7 @@ public sealed class IndexModel(DeliveryService deliveries) : PersonPage
         var search = ListQuery.Text(Request, "q");
         Lines = await deliveries.ListAsync(Person, Show, search, ListQuery.Page(Request), Ct);
         (Total, Open) = (await deliveries.CountAsync(Person, Ct), await deliveries.CountOpenAsync(Person, Ct));
-        Again = Lines.Rows.Any(line => line.State == DeliveryState.Reading) ? string.Join('-', Lines.Rows.Select(line => (int)line.State)) : null;
+        Again = Lines.Rows.Any(line => DeliveryStates.Busy.Contains(line.State)) ? string.Join('-', Lines.Rows.Select(line => (int)line.State)) : null;
         Toolbar = new ToolbarModel
         {
             Id = "deliveries",

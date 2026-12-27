@@ -315,64 +315,6 @@ form #taken { justify-self: start; margin-top: var(--mat-space-2); }
 .tf-refused { display: grid; gap: var(--mat-space-2); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .tf-refused span { display: block; }
 
-/* ---- deliveries ---- */
-.tf-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-1) var(--mat-space-3); }
-.tf-title h1 { min-width: 0; overflow-wrap: anywhere; }
-.tf-lines { overflow: hidden; } /* the last line has the round corners of the card */
-.tf-lines .mat-card__head .mat-btn { margin-left: auto; }
-/* head, rows and foot of a card begin and end at the same lines, and so does the word of a button without a frame */
-.tf-lines, .tf-split--wide > .mat-card { --mat-card-pad: var(--mat-space-6); }
-@media (max-width: 600px) { .tf-lines, .tf-split--wide > .mat-card { --mat-card-pad: var(--mat-space-5); } }
-.tf-lines .mat-itemlist { --mat-item-pad: var(--mat-card-pad); --mat-item-lead: 36px; border-block: 0; }
-.tf-found { --mat-table-pad-x: var(--mat-card-pad); }
-.tf-lines .mat-card__head .mat-btn--ghost { margin-right: calc(var(--mat-space-3) * -1); }
-:is(.tf-lines, .tf-split--wide) .mat-card__foot .mat-btn--ghost { margin-left: calc(var(--mat-space-3) * -1); }
-.tf-clear { display: flex; align-items: center; gap: var(--mat-space-3); margin: 0; padding: var(--mat-space-5) var(--mat-card-pad); color: var(--mat-text-muted); }
-.tf-clear .mat-icon { color: var(--mat-success-text); font-size: 1.25rem; }
-.mat-timeline > li:last-child { padding-bottom: 0; }
-.tf-state { display: flex; align-items: center; gap: var(--mat-space-4); }
-.tf-samples { display: flex; flex-wrap: wrap; gap: var(--mat-space-1); text-align: left; }
-.tf-samples > span { padding: 1px var(--mat-space-2); border-radius: var(--mat-radius-sm); background: var(--mat-surface-2); font-size: var(--mat-fs-sm); overflow-wrap: anywhere; }
-.tf-found.mat-table-wrap--sticky { max-height: min(70vh, 44rem); }
-.tf-found:focus-visible { outline: 2px solid var(--mat-accent); outline-offset: -2px; }
-.tf-narrow { display: none; }
-@media (min-width: 1100px) { .tf-split--wide { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); } }
-@media (min-width: 721px) {
-  .tf-deliveries table, .tf-found table { table-layout: fixed; }
-  .tf-deliveries th:nth-child(2) { width: 190px; }
-  .tf-deliveries th:nth-child(3) { width: 110px; }
-  .tf-deliveries th:nth-child(4) { width: 170px; }
-  .tf-deliveries a, .tf-found td { overflow-wrap: anywhere; }
-  .tf-found td:first-child { font-weight: 600; }
-  .tf-found th:nth-child(1) { width: 34%; }
-  .tf-found th:nth-child(2) { width: 90px; }
-}
-@media (max-width: 720px) { /* how often a column is filled stands at the right of its name, and the examples have a line of their own */
-  .tf-found tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--mat-space-1) var(--mat-space-3); }
-  .tf-found td { flex: none; width: auto; padding: 0; }
-  .tf-found td:first-child { flex: 1 1 0; min-width: 0; font-weight: 600; text-align: left; }
-  .tf-found td:last-child { flex: 1 1 100%; justify-content: flex-start; }
-  .tf-found td:nth-child(2) { gap: var(--mat-space-1); color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
-  .tf-found td:is(:first-child, :last-child)::before { content: none; }
-}
-@media (max-width: 700px) {
-  .tf-wide { display: none; }
-  .tf-narrow { display: inline; }
-  .tf-split--wide .mat-card__head { display: grid; gap: var(--mat-space-1); }
-  .tf-split--wide .mat-card__sub { margin-left: 0; white-space: normal; }
-}
-
-/* ---- a list that has no profile yet ---- */
-.tf-next-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-3) var(--mat-space-5); padding: var(--mat-space-4) var(--mat-space-5) var(--mat-space-4) var(--mat-space-6); }
-.tf-next-step p { margin: 0; overflow-wrap: anywhere; }
-.tf-file { display: flex; align-items: center; gap: var(--mat-space-4); padding: var(--mat-space-4) var(--mat-space-5); }
-.tf-file__text { display: grid; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.tf-file__text a { font-weight: 600; }
-.tf-file__text span { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
-.tf-file .mat-btn { flex: none; }
-@media (pointer: coarse) { .tf-file__text a { position: relative; padding-block: 12px; margin-block: -12px; } .tf-file .mat-btn { min-height: 44px; } }
-@media (max-width: 600px) { .tf-next-step { padding: var(--mat-space-4) var(--mat-space-5); } .tf-next-step .mat-btn { width: 100%; } .tf-file { flex-wrap: wrap; } .tf-file .mat-btn { width: 100%; } }
-
 /* ---- what somebody has clicked shows it at once, and when it takes longer it says so ---- */
 .tf-bench .is-sent, .tf-steps .is-sent { opacity: .6; }
 .tf-bench :is(.tf-station, .tf-fieldline, .tf-chip).is-sent { background: var(--mat-accent-soft-strong); opacity: 1; }

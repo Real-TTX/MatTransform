@@ -10,6 +10,7 @@ using MatTransform.Infrastructure.Accounts;
 using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Profiles;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Rules;
@@ -111,7 +112,7 @@ public sealed class RuleService(AppDbContext db, LogWriter log)
     /// <summary>The names of the suppliers and rules that use this one.</summary>
     private async Task<IReadOnlyList<string>> UsedByAsync(SavedRule rule, CancellationToken cancel) =>
     [
-        .. Uses.DraftsOf(rule, await db.Drafts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)).Select(draft => draft.Name),
+        .. Uses.ProfilesOf(rule, await ProfileLines.AllAsync(db, cancel)),
         .. Uses.RulesOf(rule.Key, await db.Rules.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)).Select(other => other.Name),
     ];
 

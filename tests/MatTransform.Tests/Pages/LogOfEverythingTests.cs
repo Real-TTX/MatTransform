@@ -1,8 +1,12 @@
+using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
+using MatTransform.Engine.Writing;
 using MatTransform.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 
@@ -65,6 +69,7 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
 
         await TargetsAndRulesAsync(ada);
         await DeliveriesAsync(ada);
+        await ResultsAsync(ada);
 
         Assert.Empty(Enum.GetValues<LogAction>().Except((await app.LogAsync()).Select(line => line.Action)));
     }
@@ -116,6 +121,27 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await ada.FillAsync((await ada.GetAsync(list)).Location!, ("Name", "Falkner"));
         await HandleAsync(ada, broken, "Delete");
         await HandleAsync(ada, "/deliveries/" + await app.FailAsync(await app.WithDbAsync(db => db.Accounts.Where(x => x.Name == "Ada").Select(x => new Person(x.Id, x.Name, x.Email, x.Language, x.Theme, x.Role)).SingleAsync()), "Tannhof.csv"), "Retry");
+    }
+
+    private async Task ResultsAsync(Browser ada)
+    {
+        var person = await app.WithDbAsync(db => db.Accounts.Where(x => x.Name == "Ada").Select(x => new Person(x.Id, x.Name, x.Email, x.Language, x.Theme, x.Role)).SingleAsync());
+        var bench = "/workbench/" + await app.BeginAsync(person, await app.TargetAsync(new CsvFormat()), "Lindvogel") + "/output";
+        await app.OutputAsync(person, await app.WithDbAsync(db => db.Drafts.Where(x => x.Name == "Lindvogel").Select(x => x.Id).SingleAsync()));
+        var saved = await ada.SendAsync(await ada.GetAsync(bench), ("putOut", "false"));
+        await app.WorkAsync("files");
+        var list = (await ada.UploadAsync("/import", ("Lindvogel neu.csv", Encoding.UTF8.GetBytes(PutOut.List)))).Location!.Split('?')[0];
+        await app.WorkAsync("files");
+        await ada.FillAsync(list.Replace("/deliveries", "/import", StringComparison.Ordinal), ("Profile", await app.WithDbAsync(db => db.Profiles.Select(x => x.Id.ToString()).SingleAsync())));
+        await app.WorkAsync("files");
+        var result = await ada.GetAsync(saved.Location!);
+        await HandleAsync(ada, saved.Location!, "PutOut", ("Run", result.Values("Run")[0]), ("Outputs", result.Values("Outputs")[0]));
+        await app.WorkAsync("files");
+        var id = long.Parse(list.Split('/')[^1], CultureInfo.InvariantCulture);
+        await app.WithDbAsync(db => db.Deliveries.Where(x => x.Id == id).ExecuteUpdateAsync(set => set.SetProperty(x => x.State, DeliveryState.Failed)));
+        await HandleAsync(ada, list, "Retry");
+        await app.WithDbAsync(db => db.Jobs.ExecuteUpdateAsync(set => set.SetProperty(x => x.Lost, 2))); // the program has died twice over it
+        await app.WorkAsync("files");
     }
 
     /// <summary>Another button of the form on this page.</summary>

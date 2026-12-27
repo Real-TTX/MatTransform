@@ -1,0 +1,103 @@
+using MatTransform.Core.Bench;
+using MatTransform.Engine.Mapping;
+using MatTransform.Engine.Reading;
+using MatTransform.Engine.Running;
+using MatTransform.Engine.Writing;
+
+namespace MatTransform.Core.Deliveries;
+
+/// <summary>Goes over all rows of a list, once for every file that comes out of it. The first time it also counts, keeps the first articles and writes down what stays out.</summary>
+/// <param name="progress">Hears the number of rows that are done in this pass.</param>
+public sealed class RunPass(SourceTable table, RunInput input, Action<int> progress)
+{
+    private readonly Transformation _run = input.On(table);
+    private readonly FindingValues _values = new();
+    private readonly List<ResultRow> _first = [];
+
+    /// <summary>The row that is being calculated, as it stands in the file: a rule may have changed the one in the result.</summary>
+    private SourceRow? _original;
+
+    public RunReport Report { get; } = new();
+
+    public IReadOnlyList<string> MissingColumns => [.. _run.MissingColumns];
+
+    public IReadOnlyList<string> MissingRules => [.. _run.MissingRules];
+
+    /// <summary>The columns of the file.</summary>
+    public IReadOnlyList<string> Columns => [.. table.Columns.Select(column => column.Name)];
+
+    public IReadOnlyList<TargetField> Fields => input.Fields;
+
+    public int DamagedCharacters => table.DamagedCharacters;
+
+    /// <summary>Counts all rows without writing a file.</summary>
+    public void Count()
+    {
+        foreach (var _ in FirstTime(null))
+        {
+        }
+    }
+
+    /// <summary>Counts all rows and writes the first file.</summary>
+    /// <param name="heldBack">Asked for the table of the rows that stay out as soon as there is one.</param>
+    public WriteResult CountAndWrite(RunOutput output, Stream target, Func<HeldBackCsv> heldBack)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return Checked(OutputWriter.Write(target, output.Output, input.Fields, FirstTime(heldBack)));
+    }
+
+    /// <summary>Writes one more file.</summary>
+    /// <exception cref="InvalidOperationException">It has another number of articles than the first one.</exception>
+    public WriteResult Write(RunOutput output, Stream target)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return Checked(OutputWriter.Write(target, output.Output, input.Fields, _run.Rows(Originals())));
+    }
+
+    /// <summary>Writes the numbers down.</summary>
+    public void Fill(DeliveryRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        (run.Read, run.Good, run.HeldBack, run.Dropped) = (Report.Read, Report.Good, Report.HeldBack, Report.Dropped);
+        run.Findings = _values.Of(Report);
+        run.Sample = ResultSample.Of(input.Fields, _first);
+    }
+
+    private IEnumerable<ResultRow> FirstTime(Func<HeldBackCsv>? heldBack)
+    {
+        var stayOut = (HeldBackCsv?)null;
+        foreach (var row in _run.Rows(Originals(), Report))
+        {
+            foreach (var problem in row.Problems)
+            {
+                _values.Add(problem);
+            }
+
+            if (row.HeldBack && heldBack is not null)
+            {
+                (stayOut ??= heldBack()).Add(_original!, row);
+            }
+            else if (!row.HeldBack && _first.Count < ResultSample.Most)
+            {
+                _first.Add(row);
+            }
+
+            yield return row;
+        }
+    }
+
+    private IEnumerable<SourceRow> Originals()
+    {
+        var done = 0;
+        foreach (var row in table.Rows())
+        {
+            _original = row;
+            progress(++done);
+            yield return row;
+        }
+    }
+
+    /// <summary>A file with fewer articles than were counted must never go out.</summary>
+    private WriteResult Checked(WriteResult written) =>
+        written.Rows == Report.Good ? written : throw new InvalidOperationException($"The file has {written.Rows} articles, but {Report.Good} were counted.");
+}

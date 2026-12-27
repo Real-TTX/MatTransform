@@ -7,6 +7,7 @@ using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Deliveries;
+using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Workbench;
 using MatTransform.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -19,7 +20,7 @@ namespace MatTransform.Web.Pages.Workbench;
 /// </summary>
 [Needs(Right.EditProfiles)]
 [RequestSizeLimit(Limits.RuleRequest)]
-public sealed class IndexModel(WorkbenchService bench) : PersonPage
+public sealed partial class IndexModel(WorkbenchService bench, ProfileStart starts, ProfileSaver saver, DraftOpener opener) : PersonPage
 {
     private const string FormId = "bench";
     private const string NewStep = "step-new";
@@ -121,7 +122,7 @@ public sealed class IndexModel(WorkbenchService bench) : PersonPage
     public async Task<IActionResult> OnPostSupplierAsync()
     {
         var page = await DoAsync(() => bench.RenameAsync(Person, Draft, Revision, Name, Ct));
-        Taken = ModelState.IsValid ? null : await bench.FindAsync(Person, Name, Ct) is { } other && other != Draft ? other : null;
+        Taken = ModelState.IsValid ? null : (await starts.FindAsync(Person, Name, Ct)).Draft is { } other && other != Draft ? other : null;
         return page;
     }
 

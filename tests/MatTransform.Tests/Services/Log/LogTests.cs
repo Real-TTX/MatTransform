@@ -2,6 +2,7 @@ using System.Text;
 using MatTransform.Core;
 using MatTransform.Core.Accounts;
 using MatTransform.Core.Common;
+using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Data;
@@ -108,7 +109,7 @@ public sealed class LogTests(TestApp app) : IClassFixture<TestApp>, IAsyncLifeti
     [InlineData("-12,50", "-12,50")]
     [InlineData("+49 30 123456", "+49 30 123456")]
     [InlineData("a=b", "a=b")]
-    public void A_cell_is_guarded_only_when_it_could_be_a_formula(string text, string cell) => Assert.Equal(cell, LogFile.Cell(text, ';'));
+    public void A_cell_is_guarded_only_when_it_could_be_a_formula(string text, string cell) => Assert.Equal(cell, SpreadsheetCell.Write(text, ';'));
 
     [DbFact]
     public async Task Only_administrators_read_it()

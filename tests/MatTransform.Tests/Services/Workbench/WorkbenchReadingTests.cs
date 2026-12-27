@@ -109,7 +109,7 @@ public sealed class WorkbenchReadingTests(SampleApp app) : IClassFixture<SampleA
         var tries = await Task.WhenAll(deliveries.Select((one, i) => Record.ExceptionAsync(() => app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, one, i % 2 == 0 ? name : name.ToUpperInvariant(), target)))));
         Assert.Single(tries, one => one is null);
         Assert.All(tries.OfType<Exception>(), one => Assert.Equal("Rule.SupplierTaken", Assert.IsType<RuleException>(one).Key));
-        Assert.NotNull(await WithAsync(service => service.FindAsync(person, $"  {name.ToUpperInvariant()} ")));
+        Assert.NotNull((await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().FindAsync(person, $"  {name.ToUpperInvariant()} "))).Draft);
     }
 
     [DbFact]
@@ -129,7 +129,7 @@ public sealed class WorkbenchReadingTests(SampleApp app) : IClassFixture<SampleA
         await app.WithAsync(async sp =>
         {
             var targets = sp.GetRequiredService<TargetService>();
-            Assert.Contains("Supplier " + person.Id, await targets.DraftsOfAsync(person, app.Target, "category"));
+            Assert.Contains("Supplier " + person.Id, await targets.ProfilesOfAsync(person, app.Target, "category"));
             await targets.DeleteFieldAsync(person, app.Target, "category", (await targets.GetAsync(person, app.Target)).Parts.SeenField("category"));
         });
         var gone = Assert.Single((await ExactAsync(person, id, "sku")).Gone);

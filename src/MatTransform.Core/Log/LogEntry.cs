@@ -15,6 +15,9 @@ public class LogEntry
     /// <summary>The delivery it is about; the line stays when that is deleted.</summary>
     public long? DeliveryId { get; set; }
 
+    /// <summary>The same for a profile.</summary>
+    public long? ProfileId { get; set; }
+
     /// <summary>The name the person had then; it stays when the account is deleted. Empty: MatTransform itself.</summary>
     public string? ActorName { get; set; }
 
@@ -85,4 +88,9 @@ public enum LogAction
     FileRetried,
     DeliveryDeleted,
     ProfileBegun,
+    ProfileChosen,
+    ProfileSaved,
+    Calculated,
+    CalculationFailed,
+    FilesWritten,
 }

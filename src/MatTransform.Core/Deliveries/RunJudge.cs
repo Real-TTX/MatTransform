@@ -1,0 +1,139 @@
+using MatTransform.Engine.Reading;
+using MatTransform.Engine.Writing;
+
+namespace MatTransform.Core.Deliveries;
+
+/// <summary>Why somebody has to look at a result. The names are stored; each has the sentence <c>Check.&lt;name&gt;</c>.</summary>
+public enum CheckCode
+{
+    /// <summary>Something has changed between looking at the result and putting it out.</summary>
+    Changed,
+
+    /// <summary>The list or the sheet that the profile reads is not in this file.</summary>
+    ListMissing,
+
+    /// <summary>The file has fewer rows than the one with the headings.</summary>
+    HeaderMissing,
+
+    /// <summary>The file cannot be read the way the profile says, see <see cref="FileTrouble"/>.</summary>
+    Unreadable,
+    ColumnsMissing,
+    RulesMissing,
+    NoOutput,
+
+    /// <summary>An output cannot be written, see <see cref="OutputProblem"/>.</summary>
+    OutputBroken,
+    NoRowGood,
+    FieldsGone,
+    DamagedCharacters,
+    AlwaysAsk,
+    FirstTime,
+}
+
+/// <param name="Values">What goes into the places of the sentence.</param>
+public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Values)
+{
+    /// <summary>Nothing can go out before it is solved.</summary>
+    public bool Blocks => Code is CheckCode.ListMissing or CheckCode.HeaderMissing or CheckCode.Unreadable or CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.NoOutput or CheckCode.OutputBroken or CheckCode.NoRowGood;
+
+    /// <summary>The file cannot be read with the settings of the profile.</summary>
+    public static CheckReason Of(ReadException error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return error.Problem switch
+        {
+            ReadProblem.ListMissing => new(CheckCode.ListMissing, error.Detail ?? ""),
+            ReadProblem.HeaderRowMissing => new(CheckCode.HeaderMissing),
+            _ => Of(DeliveryReason.Of(error)),
+        };
+    }
+
+    public static CheckReason Of(DeliveryReason reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return new(CheckCode.Unreadable, [reason.Trouble.ToString(), .. reason.Values]);
+    }
+
+    public string Text(string language) => Code switch
+    {
+        CheckCode.Unreadable => new DeliveryReason(Enum.Parse<FileTrouble>(Values[0]), [.. Values.Skip(1)]).Heading(language) + ".",
+        CheckCode.OutputBroken => TextCatalog.Get(language, "Check.OutputBroken", Values[0], TextCatalog.Get(language, "OutputProblem." + Values[1], Values[2])),
+        CheckCode.ColumnsMissing or CheckCode.RulesMissing or CheckCode.FieldsGone => TextCatalog.Get(language, $"Check.{Code}{(Values.Count == 1 ? ".One" : "")}", string.Join(", ", Values)),
+        _ => TextCatalog.Get(language, "Check." + Code, [.. Values]),
+    };
+}
+
+/// <summary>What is known about a delivery after all its rows were calculated.</summary>
+/// <param name="Good">Rows that can go out.</param>
+/// <param name="MissingColumns">Columns that the profile uses and the file does not have.</param>
+/// <param name="MissingRules">The names of saved rules that are gone.</param>
+/// <param name="GoneFields">The names of fields that are gone.</param>
+/// <param name="Outputs">How many files there are to write.</param>
+/// <param name="Broken">Outputs that cannot be written, with what is wrong.</param>
+/// <param name="AlwaysAsk">What the profile says.</param>
+/// <param name="IsFirst">Nothing has gone out with this profile yet.</param>
+public sealed record Examined(int Good, IReadOnlyList<string> MissingColumns, IReadOnlyList<string> MissingRules, IReadOnlyList<string> GoneFields, int DamagedCharacters, int Outputs, IReadOnlyList<BrokenOutput> Broken, bool AlwaysAsk, bool IsFirst);
+
+/// <param name="Name">What the output is called.</param>
+public sealed record BrokenOutput(string Name, OutputProblem Problem, string Detail);
+
+/// <summary>Says why a result needs a person, the worst first. What blocks can never go out: a missing column would leave a whole field empty.</summary>
+public static class RunJudge
+{
+    public static IReadOnlyList<CheckReason> Of(Examined run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var reasons = Blocking(run).ToList();
+        if (reasons.Count == 0 && run.Good == 0)
+        {
+            reasons.Add(new CheckReason(CheckCode.NoRowGood));
+        }
+
+        if (run.GoneFields.Count > 0)
+        {
+            reasons.Add(new CheckReason(CheckCode.FieldsGone, run.GoneFields));
+        }
+
+        if (run.DamagedCharacters > 0)
+        {
+            reasons.Add(new CheckReason(CheckCode.DamagedCharacters, run.DamagedCharacters.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if (run.AlwaysAsk)
+        {
+            reasons.Add(new CheckReason(CheckCode.AlwaysAsk));
+        }
+
+        if (run.IsFirst)
+        {
+            reasons.Add(new CheckReason(CheckCode.FirstTime));
+        }
+
+        return reasons;
+    }
+
+    /// <summary>What stops the files before a single row was calculated.</summary>
+    public static IEnumerable<CheckReason> Blocking(Examined run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (run.MissingColumns.Count > 0)
+        {
+            yield return new CheckReason(CheckCode.ColumnsMissing, run.MissingColumns);
+        }
+
+        if (run.MissingRules.Count > 0)
+        {
+            yield return new CheckReason(CheckCode.RulesMissing, run.MissingRules);
+        }
+
+        if (run.Outputs == 0)
+        {
+            yield return new CheckReason(CheckCode.NoOutput);
+        }
+
+        foreach (var output in run.Broken)
+        {
+            yield return new CheckReason(CheckCode.OutputBroken, output.Name, output.Problem.ToString(), output.Detail);
+        }
+    }
+}

@@ -8,6 +8,9 @@ public enum BenchStation
 {
     Reading,
     Fields,
+
+    /// <summary>What goes out, and saving the profile.</summary>
+    Output,
 }
 
 /// <summary>What somebody looks at in the workbench. It stands in the address, so going back and links work.</summary>
@@ -17,7 +20,7 @@ public enum BenchStation
 public sealed record BenchPlace(BenchStation Station, string? Field = null, int? Row = null, string? Shape = null)
 {
     public static BenchPlace Of(string? station, string? field, int? row, string? shape) =>
-        string.Equals(station, nameof(BenchStation.Reading), StringComparison.OrdinalIgnoreCase) ? new(BenchStation.Reading) : new(BenchStation.Fields, field, row, shape);
+        Enum.TryParse<BenchStation>(station, ignoreCase: true, out var known) && known is BenchStation.Reading or BenchStation.Output ? new(known) : new(BenchStation.Fields, field, row, shape);
 
     /// <summary>The address behind the number of the draft.</summary>
     public string Address

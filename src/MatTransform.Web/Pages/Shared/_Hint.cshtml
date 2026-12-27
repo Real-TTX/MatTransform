@@ -1,0 +1,10 @@
+@using MatTransform.Core.Bench
+@using MatTransform.Web.Pages.Workbench
+@model (CountedFinding Finding, string? Field)
+@* What was found in some rows, and what that means for them. *@
+@{
+  var (finding, field) = Model;
+  var then = T[(finding.Blocks ? "Hint.StaysOut" : "Hint.GoesOut") + (finding.Rows == 1 ? ".One" : "")];
+}
+<span class="mat-item__lead"><span class="mat-item__tile @(finding.Blocks ? "mat-item__tile--error" : "mat-item__tile--warn")">@UiHtml.Icon(finding.Blocks ? "x-circle" : "alert")</span></span>
+<span class="mat-item__body"><span class="mat-item__title">@BenchText.Finding(finding)</span><span class="mat-item__text">@(field is null ? then : $"{field}. {then}")</span></span>

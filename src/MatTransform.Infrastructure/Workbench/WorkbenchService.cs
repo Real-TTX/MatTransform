@@ -13,12 +13,14 @@ using MatTransform.Engine.Rules;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Files;
+using MatTransform.Infrastructure.Profiles;
+using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Workbench;
 
 /// <summary>What the workbench can do. Every change is stored at once, and every answer shows the whole place anew.</summary>
-public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFiles files, Counter counter, BenchMemory memory, TimeProvider clock)
+public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFiles files, Counter counter, BenchMemory memory, FixedSettings settings, TimeProvider clock)
 {
     /// <summary>So long a page waits for the file or for exact numbers. Most lists are counted by then, and nobody sees a number that changes.</summary>
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
@@ -36,7 +38,7 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     public async Task<BenchView> ViewAsync(Person actor, long id, BenchPlace place, CancellationToken cancel = default)
     {
         Check(actor);
-        return await DrawAsync(actor, await drafts.LoadAsync(id, cancel), place, Short, Short, cancel);
+        return await DrawAsync(actor, await drafts.LoadAsync(actor, id, cancel), place, Short, Short, cancel);
     }
 
     /// <summary>The same as soon as there is something new to say.</summary>
@@ -44,7 +46,7 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     public async Task<BenchView> NumbersAsync(Person actor, long id, BenchPlace place, bool isOpen, CancellationToken cancel = default)
     {
         Check(actor);
-        return await DrawAsync(actor, await drafts.LoadAsync(id, cancel), place, Long, isOpen ? Long : Short, cancel);
+        return await DrawAsync(actor, await drafts.LoadAsync(actor, id, cancel), place, Long, isOpen ? Long : Short, cancel);
     }
 
     /// <param name="change">Gets the profile and the fields of its target.</param>
@@ -80,9 +82,14 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     public async Task RenameAsync(Person actor, long id, int revision, string? name, CancellationToken cancel = default)
     {
         Check(actor);
-        var supplier = await SupplierAsync(db, name, id, cancel);
+        var supplier = await ProfileLines.SupplierAsync(db, name, id, cancel);
         await drafts.ChangeAsync(actor, id, revision, draft =>
         {
+            if (draft.ProfileId is not null)
+            {
+                throw new NotFoundException(); // its page has no field for the name
+            }
+
             draft.Content = ProfileEdit.Rename(draft.Content, draft.Name, supplier);
             (draft.Name, draft.NameKey) = (supplier, NameKey.Of(supplier));
             return Task.CompletedTask;
@@ -104,12 +111,16 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         }, cancel, into);
     }
 
-    /// <summary>The profile for a supplier, so that nobody makes a second one.</summary>
-    public async Task<long?> FindAsync(Person actor, string? supplier, CancellationToken cancel = default)
+    /// <param name="outputs">The keys of the files that are to be made.</param>
+    /// <exception cref="ConflictException">One of them is gone, or somebody else has changed something in the meantime.</exception>
+    public Task SetOutputsAsync(Person actor, long id, int revision, IReadOnlyList<string> outputs, bool alwaysAsk, CancellationToken cancel = default)
     {
         Check(actor);
-        var key = NameKey.Of(supplier?.Trim() ?? "");
-        return await db.Drafts.Where(x => x.NameKey == key).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel);
+        return drafts.ChangeAsync(actor, id, revision, async draft =>
+        {
+            var there = await db.Outputs.Where(x => db.Targets.Any(target => target.Id == x.TargetId && target.Key == draft.Content.Target)).OrderBy(x => x.Place).Select(x => x.Key).ToListAsync(cancel);
+            draft.Content = outputs.Except(there).Any() ? throw new ConflictException() : draft.Content with { Outputs = [.. there.Where(outputs.Contains)], AlwaysAsk = alwaysAsk };
+        }, cancel);
     }
 
     /// <summary>Reads the file once more as it was found.</summary>
@@ -136,7 +147,7 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
     public async Task<IReadOnlyList<TriedValue>> TryStepAsync(Person actor, long id, string field, int? row, Func<ProfileContent, FieldList, (ProfileContent Content, int At)> change, CancellationToken cancel = default)
     {
         Check(actor);
-        var stored = await db.Drafts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException();
+        var stored = await drafts.FindAsync(actor, id, cancel);
         var (content, at) = change(stored.Content, await FieldsAsync(stored.Content.Target, cancel));
         stored.Content = ProfileCheck.Normalise(content);
         var loaded = await drafts.LoadAsync(stored, cancel);
@@ -149,14 +160,6 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         {
             return StepPreview.Run(new BenchSource(loaded.Draft, loaded.Run, rented.File, new BenchCount("", true, false, 0, null, counter.LastOf(id))), field, at, row);
         }
-    }
-
-    /// <summary>The name of a supplier that nobody uses yet.</summary>
-    internal static async Task<string> SupplierAsync(AppDbContext db, string? typed, long? except, CancellationToken cancel)
-    {
-        var name = Typed.Name(typed, "Rule.SupplierMissing", "Name");
-        var key = NameKey.Of(name);
-        return await db.Drafts.AnyAsync(x => x.Id != except && x.NameKey == key, cancel) ? throw new RuleException("Rule.SupplierTaken", "Name") : name;
     }
 
     private async Task<BenchView> DrawAsync(Person actor, LoadedDraft loaded, BenchPlace place, TimeSpan forFile, TimeSpan forNumbers, CancellationToken cancel)
@@ -194,6 +197,11 @@ public sealed class WorkbenchService(AppDbContext db, DraftStore drafts, OpenFil
         if (count.IsExact)
         {
             await RememberAsync(view, cancel);
+        }
+
+        if (place.Station == BenchStation.Output)
+        {
+            return view with { Output = OutputViews.Draw(source, loaded.Run, settings.Now(clock)) };
         }
 
         if (place.Station != BenchStation.Reading)

@@ -1,0 +1,65 @@
+@using MatTransform.Core.Bench
+@model IndexModel
+@{
+  var view = Model.View;
+  var part = view.Output!;
+  var (draft, saved, tally) = (view.Draft, view.Draft.Saved, view.Count.Tally);
+  var (good, heldBack) = (tally?.Good ?? 0, tally?.HeldBack ?? 0);
+  var block = view.IsCounting || view.Failure is not null || draft.Delivery is null ? null : part.Block;
+  var ready = view.Count.IsExact && view.IsOpen && block is null && good > 0;
+  var isSame = saved is { Changes: 0 };
+  var next = (saved?.Current ?? 0) + 1;
+  var articles = UiHtml.Number(good);
+}
+<div class="tf-pane__head"><h2 id="output-title">@T["Bench.Output"]</h2></div>
+<form class="tf-pane__body" id="bench" method="post" action="@Model.Here?handler=Save" asp-antiforgery="true" data-choose="@Model.Here?handler=Outputs" data-scroll="output">
+  <input type="hidden" name="Revision" value="@draft.Revision" data-now />
+  <input type="hidden" name="Seen" value="@part.Seen" />
+  @if (view.IsOpen)
+  {
+    <p class="tf-big @(view.IsCounting ? "is-old" : "")"><strong>@(tally is null ? "…" : articles)</strong><span>@(tally is null ? T["Bench.Opening"] : heldBack == 0 ? T[good == 1 ? "Out.Ready.One" : "Out.Ready"] : T[good == 1 ? "Out.ReadyBut.One" : "Out.ReadyBut", T.Count(heldBack, "Out.StayOut")])</span></p>
+    @if (tally is { Dropped: > 0 and var dropped })
+    {
+      <p class="mat-muted">@T.Count(dropped, "Out.Dropped")</p>
+    }
+  }
+  <fieldset class="mat-fieldset">
+    <legend class="mat-legend">@T["Bench.Outputs"]</legend>
+    @if (part.Outputs.Count == 0)
+    {
+      <a class="mat-btn mat-btn--secondary mat-btn--sm" id="to-outputs" href="/targets/@draft.TargetId/outputs">@UiHtml.Icon("plus")<span>@T["Bench.Outputs.None"]</span></a>
+    }
+    <div class="mat-checks tf-outputs">
+      @foreach (var output in part.Outputs)
+      {
+        <label class="mat-check"><input type="checkbox" id="output-@output.Key" name="Outputs" value="@output.Key" checked="@output.IsChosen" /><span class="mat-check__text">@output.Name, @output.Ending</span></label>
+      }
+    </div>
+  </fieldset>
+  <mat-field name="AlwaysAsk" kind="radios" label="@T["Bench.NextTime"]" value="@(view.Content.AlwaysAsk ? "true" : "false")" options="@(new Choice[] { new("false", T["Bench.NextTime.AtOnce"]), new("true", T["Bench.NextTime.Ask"]) })" />
+</form>
+<div class="tf-pane__foot">
+  @if (block is not null)
+  {
+    <p class="tf-end is-error">@UiHtml.Icon("x-circle")<span>@block.Text(PageTexts.Language)</span></p>
+  }
+  @if (saved is not { IsOvertaken: true })
+  {
+    @if (draft.Delivery is not null && view.Failure is null)
+    {
+      <button type="submit" form="bench" class="mat-btn mat-btn--primary" id="next" name="putOut" value="true" disabled="@(!ready)">@UiHtml.Icon("export")<span>@(isSame ? T["Out.Do", articles] : T["Bench.SaveAndOut", articles])</span></button>
+    }
+    @if (isSame)
+    {
+      <a class="mat-btn mat-btn--secondary" id="back" href="@(draft.Delivery is { } delivery ? $"/deliveries/{delivery}" : "/deliveries")">@T["Bench.ToDelivery"]</a>
+    }
+    else
+    {
+      <button type="submit" form="bench" class="mat-btn mat-btn--secondary" id="save-only" name="putOut" value="false">@UiHtml.Icon("save")<span>@(saved is null ? T["Bench.SaveOnly"] : T["Bench.SaveAs", next])</span></button>
+      @if (saved is not null)
+      {
+        <button type="submit" form="bench" class="mat-btn mat-btn--ghost" id="discard" formaction="@Model.Here?handler=Discard" data-confirm-title="@T["Bench.Discard.Ask"]" data-confirm="@T["Bench.Discard.Then", saved.Current]" data-confirm-ok="@T["Bench.Discard"]" data-confirm-danger>@T["Bench.Discard"]</button>
+      }
+    }
+  }
+</div>

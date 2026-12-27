@@ -1,0 +1,11 @@
+@model MatTransform.Core.Targets.PreviewTable
+@* A few rows of a file, with the names it gives its columns. *@
+<table class="tf-sheet">
+  <thead><tr>@foreach (var (name, numbers) in Model.Columns) { <th scope="col" class="@(numbers ? "tf-right" : "")">@name</th> }</tr></thead>
+  <tbody>
+    @foreach (var row in Model.Rows)
+    {
+      <tr>@foreach (var (place, cell) in row.Index()) { <td data-label="@Model.Columns[place].Name" class="@(Model.Columns[place].Numbers ? "tf-right" : "")">@cell</td> }</tr>
+    }
+  </tbody>
+</table>

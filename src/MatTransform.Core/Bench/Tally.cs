@@ -8,6 +8,9 @@ namespace MatTransform.Core.Bench;
 /// <param name="Shared">What the shared steps change, by the field.</param>
 public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadOnlyList<CountedFinding> Findings, IReadOnlyDictionary<string, ColumnTally> Columns, IReadOnlyDictionary<string, SharedTally> Shared)
 {
+    /// <summary>The first articles without an error.</summary>
+    public IReadOnlyList<ResultRow> First { get; init; } = [];
+
     public TimeSpan Took { get; init; }
 
     public IEnumerable<CountedFinding> Of(string field) => Findings.Where(finding => finding.Stage == Stage.Field && finding.Field == field);
@@ -18,7 +21,10 @@ public sealed record Tally(int Read, int Good, int HeldBack, int Dropped, IReadO
 /// <param name="Values">Different values with their number of rows, the most frequent first. Not more than the first few kinds.</param>
 /// <param name="HasMore">There are other values too.</param>
 /// <param name="FirstRows">The numbers of the first rows.</param>
-public sealed record CountedFinding(Stage Stage, string? Field, ProblemCode Code, decimal? Limit, bool Blocks, int Rows, IReadOnlyList<(string Text, int Rows)> Values, bool HasMore, IReadOnlyList<int> FirstRows);
+public sealed record CountedFinding(Stage Stage, ProblemCode Code, bool Blocks, int Rows, IReadOnlyList<CountedValue> Values, bool HasMore, IReadOnlyList<int> FirstRows, string? Field = null, decimal? Limit = null);
+
+/// <summary>A value of the file and in how many rows it stands.</summary>
+public sealed record CountedValue(string Text, int Rows);
 
 /// <summary>The spellings of a column.</summary>
 /// <param name="Values">The values themselves, when there are only a few.</param>

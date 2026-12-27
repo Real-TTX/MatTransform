@@ -8,6 +8,8 @@ using MatTransform.Core.Targets;
 using MatTransform.Engine.Mapping;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Profiles;
+using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Targets;
@@ -19,7 +21,7 @@ namespace MatTransform.Infrastructure.Targets;
 public sealed record OutputView(string Target, FieldList Fields, OutputInput Input, string Seen);
 
 /// <summary>The files that come out of a target.</summary>
-public sealed class OutputService(AppDbContext db, LogWriter log, TimeProvider clock)
+public sealed class OutputService(AppDbContext db, LogWriter log, FixedSettings settings, TimeProvider clock)
 {
     /// <param name="id">Nothing for a new output: it begins with the fields that everybody needs.</param>
     public async Task<OutputView> GetAsync(Person actor, long targetId, long? id, CancellationToken cancel = default)
@@ -65,9 +67,9 @@ public sealed class OutputService(AppDbContext db, LogWriter log, TimeProvider c
         {
             var output = await FindAsync(targetId, id, seen, cancel);
             name = output.Name;
-            if (Uses.DraftsOf(output, await db.Drafts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)) is { Count: > 0 } drafts)
+            if (Uses.ProfilesOf(output, await ProfileLines.AllAsync(db, cancel)) is { Count: > 0 } profiles)
             {
-                throw new RuleException("Rule.OutputInUse", null, string.Join(", ", drafts.Select(draft => draft.Name)));
+                throw new RuleException("Rule.OutputInUse", null, string.Join(", ", profiles));
             }
 
             db.Outputs.Remove(output);
@@ -96,7 +98,7 @@ public sealed class OutputService(AppDbContext db, LogWriter log, TimeProvider c
     /// <summary>What the list carries along.</summary>
     public static string SeenOrder(IEnumerable<string> keys) => EngineJson.HashOf(keys);
 
-    /// <summary>The file with invented articles, for a form that is still being filled in.</summary>
+    /// <summary>The file with the first articles that went out last, or with invented ones, for a form that is still being filled in.</summary>
     /// <exception cref="RuleException">The settings do not work yet.</exception>
     public async Task<OutputPreview> PreviewAsync(Person actor, long targetId, OutputInput input, CancellationToken cancel = default)
     {
@@ -104,10 +106,15 @@ public sealed class OutputService(AppDbContext db, LogWriter log, TimeProvider c
         ArgumentNullException.ThrowIfNull(input);
         var target = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Id == targetId, cancel) ?? throw new NotFoundException();
         var fields = target.Fields.ForEngine();
-        return Try(input.Read(fields), fields, actor);
+        var output = input.Read(fields);
+        var last = await db.Runs.AsNoTracking().Where(run => db.Deliveries.Any(x => x.WrittenRunId == run.Id && db.Profiles.Any(profile => profile.Id == x.ProfileId && profile.TargetId == targetId)))
+            .OrderByDescending(run => run.Id).Select(run => run.Sample).FirstOrDefaultAsync(cancel);
+        return last is { Rows.Count: > 0 }
+            ? OutputTrial.Run(output, fields, [.. last.For(fields).Take(SampleRows.Count)], OutputTrial.SourceFile, OutputTrial.Supplier, settings.Now(clock))
+            : Try(output, fields, actor);
     }
 
-    private OutputPreview Try(Engine.Writing.Output output, IReadOnlyList<TargetField> fields, Person actor) => OutputTrial.Run(output, fields, actor.Language, clock.GetLocalNow().DateTime);
+    private OutputPreview Try(Engine.Writing.Output output, IReadOnlyList<TargetField> fields, Person actor) => OutputTrial.Run(output, fields, actor.Language, settings.Now(clock));
 
     /// <summary>The article and what it costs.</summary>
     private static IReadOnlyList<string> FirstFields(IReadOnlyList<TargetField> fields)

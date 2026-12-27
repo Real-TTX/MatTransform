@@ -43,7 +43,7 @@ public sealed class TallyTests
         Assert.Equal((11, 7, 4, 0), (tally.Read, tally.Good, tally.HeldBack, tally.Dropped));
         var unreadable = Assert.Single(tally.Of("price"), finding => finding.Code == ProblemCode.NotANumber);
         Assert.Equal((3, true, false), (unreadable.Rows, unreadable.Blocks, unreadable.HasMore));
-        Assert.Equal([("auf Anfrage", 2), ("a. A.", 1)], unreadable.Values);
+        Assert.Equal([new("auf Anfrage", 2), new("a. A.", 1)], unreadable.Values);
         Assert.Equal([3, 5, 6], unreadable.FirstRows);
         Assert.Equal(1, Assert.Single(tally.Of("price"), finding => finding.Code == ProblemCode.Missing).Rows);
 

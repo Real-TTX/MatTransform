@@ -99,7 +99,7 @@ public sealed class FieldModel(TargetService targets) : TargetPage(targets)
         Row = Target.Parts.Fields.Find(field) ?? throw new NotFoundException();
         Place = Target.Parts.Fields.Rows.Index().First(row => row.Item == Row).Index + 1;
         Outputs = (await Targets.OutputsOfAsync(Person, id, field, Ct)).Count;
-        Drafts = await Targets.DraftsOfAsync(Person, id, field, Ct);
+        Drafts = await Targets.ProfilesOfAsync(Person, id, field, Ct);
     }
 
     private void Fill()

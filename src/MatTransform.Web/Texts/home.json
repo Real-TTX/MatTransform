@@ -17,5 +17,6 @@
   "Drop.Choose": { "de": "Preisliste wählen", "en": "Choose a price list" },
   "Drop.Busy": { "de": "Wird hochgeladen …", "en": "Uploading …" },
   "Drop.TooMany": { "de": "Das sind {0} Dateien. Wähle höchstens {1}.", "en": "These are {0} files. Choose at most {1}." },
-  "Drop.TooLarge": { "de": "Zusammen sind es {0} MB. Wähle höchstens {1} MB.", "en": "Together they have {0} MB. Choose at most {1} MB." }
+  "Drop.TooLarge": { "de": "Zusammen sind es {0} MB. Wähle höchstens {1} MB.", "en": "Together they have {0} MB. Choose at most {1} MB." },
+  "Home.Check": { "de": "Ergebnis prüfen und ausgeben", "en": "Check the result and put it out" }
 }

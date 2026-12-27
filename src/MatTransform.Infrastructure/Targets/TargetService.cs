@@ -8,6 +8,7 @@ using MatTransform.Core.Targets;
 using MatTransform.Engine.Writing;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Profiles;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Targets;
@@ -74,9 +75,9 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var target = await TargetLock.HoldAsync(db, actor, id, cancel);
-        if (Uses.DraftsOf(target, await db.Drafts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)) is { Count: > 0 } drafts)
+        if (Uses.ProfilesOf(target, await ProfileLines.AllAsync(db, cancel)) is { Count: > 0 } profiles)
         {
-            throw new RuleException("Rule.TargetInUse", null, string.Join(", ", drafts.Select(draft => draft.Name)));
+            throw new RuleException("Rule.TargetInUse", null, string.Join(", ", profiles));
         }
 
         db.Targets.Remove(target);
@@ -121,11 +122,11 @@ public sealed class TargetService(AppDbContext db, LogWriter log)
     }
 
     /// <summary>The profiles that fill the field.</summary>
-    public async Task<IReadOnlyList<string>> DraftsOfAsync(Person actor, long id, string field, CancellationToken cancel = default)
+    public async Task<IReadOnlyList<string>> ProfilesOfAsync(Person actor, long id, string field, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var target = await db.Targets.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancel) ?? throw new NotFoundException();
-        return [.. Uses.DraftsOf(target, field, await db.Drafts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancel)).Select(draft => draft.Name)];
+        return Uses.ProfilesOf(target, field, await ProfileLines.AllAsync(db, cancel));
     }
 
     /// <summary>The field is missing in the outputs from then on, its words go too, and what a profile has set for it counts no more.</summary>

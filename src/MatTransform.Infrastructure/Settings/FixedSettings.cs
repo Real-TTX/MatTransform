@@ -18,6 +18,13 @@ public sealed record FixedSettings(string? PublicUrl, MailServer? Mail, string? 
     /// <summary>The port of the mail relay of the Mat apps.</summary>
     private const int RelayPort = 2025;
 
+    /// <summary>What a clock on the wall shows at this moment.</summary>
+    public DateTime Now(TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        return TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, TimeZoneInfo.FindSystemTimeZoneById(TimeZone));
+    }
+
     /// <exception cref="FixedSettingException">The program must not start with it.</exception>
     public static FixedSettings Read(IConfiguration configuration)
     {

@@ -15,7 +15,7 @@ public class Delivery
     public string Sha256 { get; set; } = "";
     public DeliveryState State { get; set; }
 
-    /// <summary>Why the file cannot be read.</summary>
+    /// <summary>Why the file cannot be read, or why the files could not be written.</summary>
     public DeliveryReason? Reason { get; set; }
 
     /// <summary>What the file is. Nothing until it was read once.</summary>
@@ -27,6 +27,16 @@ public class Delivery
 
     /// <summary>What was found when nobody had said yet how to read the file.</summary>
     public FoundList? Found { get; set; }
+
+    /// <summary>The name of the supplier. It stays when the profile is deleted.</summary>
+    public string? Supplier { get; set; }
+    public long? ProfileId { get; set; }
+
+    /// <summary>The newest calculation.</summary>
+    public long? RunId { get; set; }
+
+    /// <summary>The one whose files can be downloaded.</summary>
+    public long? WrittenRunId { get; set; }
     public DateTime CreateDate { get; set; }
     public long? AccountId { get; set; }
 
@@ -52,10 +62,25 @@ public enum DeliveryState
 
     /// <summary>Somebody is making a profile for a new supplier with it.</summary>
     Drafting = 4,
+
+    /// <summary>All rows are being calculated with the profile of the supplier, or the files are being written.</summary>
+    Calculating = 5,
+
+    /// <summary>The result is there, and somebody has to look at it before it goes out.</summary>
+    Check = 6,
+
+    /// <summary>The files are written.</summary>
+    Done = 7,
 }
 
 public static class DeliveryStates
 {
     /// <summary>The states in which a delivery waits for a person.</summary>
-    public static readonly DeliveryState[] Waiting = [DeliveryState.Choosing, DeliveryState.Failed, DeliveryState.Drafting];
+    public static readonly DeliveryState[] Waiting = [DeliveryState.Choosing, DeliveryState.Failed, DeliveryState.Drafting, DeliveryState.Check];
+
+    /// <summary>The states in which MatTransform works on a delivery, and nobody else can do anything with it.</summary>
+    public static readonly DeliveryState[] Busy = [DeliveryState.Reading, DeliveryState.Calculating];
+
+    /// <summary>The states in which a delivery has a profile and can be calculated anew.</summary>
+    public static readonly DeliveryState[] Calculable = [DeliveryState.Check, DeliveryState.Done, DeliveryState.Failed];
 }

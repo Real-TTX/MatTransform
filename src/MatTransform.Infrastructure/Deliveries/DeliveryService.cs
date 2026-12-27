@@ -58,19 +58,20 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         return new Arrival(added, refused);
     }
 
-    /// <param name="search">A part of the name of the file.</param>
+    /// <param name="search">A part of the name of the file or of the supplier.</param>
     public async Task<PageOf<DeliveryLine>> ListAsync(Person actor, DeliveryFilter filter, string? search, int page, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var lines = filter switch
         {
             DeliveryFilter.Open => db.Deliveries.Where(x => DeliveryStates.Waiting.Contains(x.State)),
+            DeliveryFilter.Done => db.Deliveries.Where(x => x.State == DeliveryState.Done),
             DeliveryFilter.Unreadable => db.Deliveries.Where(x => x.State == DeliveryState.Unreadable),
             _ => db.Deliveries,
         };
         if (SearchPattern.Of(search) is { } pattern)
         {
-            lines = lines.Where(x => EF.Functions.ILike(x.FileName, pattern, SearchPattern.Escape));
+            lines = lines.Where(x => EF.Functions.ILike(x.FileName, pattern, SearchPattern.Escape) || EF.Functions.ILike(x.Supplier ?? db.Drafts.Where(draft => draft.ProfileId == null && draft.DeliveryId == x.Id).Select(draft => draft.Name).FirstOrDefault() ?? "", pattern, SearchPattern.Escape));
         }
 
         var total = await lines.CountAsync(cancel);
@@ -109,10 +110,14 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         var lines = await db.Log.AsNoTracking().Where(x => x.DeliveryId == id).OrderByDescending(x => x.Id).Take(HistoryLines).ToListAsync(cancel);
         var draft = one.State == DeliveryState.Drafting ? (await DraftLines.OfAsync(db, [id], cancel)).GetValueOrDefault(id) : null;
         return new DeliveryView(one.Id, one.FileName, one.Size, one.State, one.Reason, one.Kind, one.Rows, one.ColumnCount, one.Found, one.CreateDate, one.PersonName, before,
-            [.. lines.Select(line => new HistoryLine(line.CreateDate, line.Level, LogSentence.InHistory(line.Action, line.Values, actor.Language), line.ActorName))], draft);
+            [.. lines.Select(line => new HistoryLine(line.CreateDate, line.Level, LogSentence.InHistory(line.Action, line.Values, actor.Language), line.ActorName))], draft)
+        {
+            Supplier = one.Supplier ?? draft?.Supplier,
+            ProfileId = one.ProfileId,
+        };
     }
 
-    /// <summary>Reads a file once more after something went wrong.</summary>
+    /// <summary>Reads or calculates a file once more after something went wrong. The files that were asked for have to be asked for again.</summary>
     /// <exception cref="ConflictException">Somebody else has done it already.</exception>
     public async Task RetryAsync(Person actor, long id, CancellationToken cancel = default)
     {
@@ -124,14 +129,28 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
             throw new ConflictException();
         }
 
-        delivery.State = DeliveryState.Reading;
-        jobs.Add(ReadHandler.Name, FileLane.Name, id, null);
+        delivery.Reason = null;
+        if (delivery.Kind is null)
+        {
+            delivery.State = DeliveryState.Reading;
+            jobs.Add(ReadHandler.Name, FileLane.Name, id, null);
+        }
+        else if (delivery.ProfileId is null) // the profile is gone, but what is in the file is known
+        {
+            delivery.State = DeliveryState.Choosing;
+        }
+        else
+        {
+            delivery.State = DeliveryState.Calculating;
+            jobs.AddRun(id, RunOrder.Judge());
+        }
+
         log.Add(LogAction.FileRetried, Severity.Info, actor, id, delivery.FileName);
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
     }
 
-    /// <summary>A profile that was begun with it goes too, so whoever deletes it has to be allowed to change profiles.</summary>
+    /// <summary>A profile that was begun with it goes too, so whoever deletes it has to be allowed to change profiles. Changes at the profile of a known supplier stay: they need another list.</summary>
     /// <returns>The name of the file, for the note afterwards.</returns>
     /// <exception cref="RuleException">The file is being read.</exception>
     public async Task<string> DeleteAsync(Person actor, long id, CancellationToken cancel = default)
@@ -139,12 +158,12 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var delivery = await HoldAsync(actor, id, cancel);
-        if (delivery.State == DeliveryState.Reading)
+        if (DeliveryStates.Busy.Contains(delivery.State))
         {
-            throw new RuleException("Rule.StillReading");
+            throw new RuleException(delivery.State == DeliveryState.Reading ? "Rule.StillReading" : "Rule.StillCalculating");
         }
 
-        if (await db.Drafts.SingleOrDefaultAsync(x => x.DeliveryId == id, cancel) is { } draft)
+        if (await db.Drafts.SingleOrDefaultAsync(x => x.DeliveryId == id && x.ProfileId == null, cancel) is { } draft)
         {
             await StillAllowed.DemandAsync(db, actor, Right.EditProfiles, cancel);
             counter.Forget(draft.Id);
@@ -176,8 +195,9 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         }
     }
 
-    private static IQueryable<DeliveryLine> Lines(IQueryable<Delivery> deliveries) =>
-        deliveries.OrderByDescending(x => x.Id).Select(x => new DeliveryLine(x.Id, x.FileName, x.CreateDate, x.State, x.Rows, x.ColumnCount, null));
+    private IQueryable<DeliveryLine> Lines(IQueryable<Delivery> deliveries) =>
+        deliveries.OrderByDescending(x => x.Id).Select(x => new DeliveryLine(x.Id, x.FileName, x.CreateDate, x.State, x.Rows, x.ColumnCount,
+            x.Supplier ?? db.Drafts.Where(draft => draft.ProfileId == null && draft.DeliveryId == x.Id).Select(draft => draft.Name).FirstOrDefault(), null));
 
     private async Task<ReceivedFile?> ReceiveAsync(SentFile file, CancellationToken cancel)
     {

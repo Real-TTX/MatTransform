@@ -2,7 +2,7 @@
 @model IndexModel
 @{
   var view = Model.View;
-  var reading = view.Place.Station == BenchStation.Reading;
+  var (reading, output) = (view.Place.Station == BenchStation.Reading, view.Place.Station == BenchStation.Output);
 }
 @* What js/parts.js exchanges. "place" says where that is, and whether somebody has to ask again for the numbers. *@
 <div class="mat-sr-only" data-part="place">
@@ -28,6 +28,12 @@
     <partial name="_FormNotes" model="Model" />
   }
 </div>
+<div class="tf-notes" data-part="saving">
+  @if (view.Draft.Saved is not null)
+  {
+    <partial name="_SaveBar" model="Model" />
+  }
+</div>
 <div class="tf-notes" data-part="notes">
   @if (view.IsReadWrong && !reading)
   {
@@ -43,8 +49,18 @@
   }
 </div>
 <nav class="tf-stations" data-part="stations" aria-label="@T["Bench.Stations"]"><partial name="_Stations" model="view" /></nav>
-<div class="tf-panes @(reading ? "tf-panes--two" : "")" data-part="panes">
-  @if (view.Failure is not null && !reading)
+<div class="tf-panes @(reading || output ? "tf-panes--two" : "")" data-part="panes">
+  @if (view.Draft.Delivery is null)
+  {
+    <section class="tf-pane tf-pane--alone">
+      <div class="mat-empty">
+        <span class="mat-empty__icon">@UiHtml.Icon("file")</span>
+        <div class="mat-empty__title">@T["Bench.NoFile"]</div>
+        <a class="mat-btn mat-btn--primary" href="/deliveries">@T["Nav.Deliveries"]</a>
+      </div>
+    </section>
+  }
+  else if (view.Failure is not null && !reading)
   {
     <section class="tf-pane tf-pane--alone"><partial name="_Failure" model="Model" /></section>
   }
@@ -56,6 +72,11 @@
   {
     <section class="tf-pane" data-part="raw" aria-label="@T["Bench.FirstRows"]"><partial name="_ReadingLeft" model="Model" /></section>
     <section class="tf-pane" data-part="options" aria-labelledby="options-title"><partial name="_ReadingRight" model="Model" /></section>
+  }
+  else if (view.Output is not null)
+  {
+    <section class="tf-pane" data-part="hints" aria-labelledby="hints-title"><partial name="_OutputLeft" model="Model" /></section>
+    <section class="tf-pane" data-part="output" aria-labelledby="output-title"><partial name="_OutputRight" model="Model" /></section>
   }
   else
   {

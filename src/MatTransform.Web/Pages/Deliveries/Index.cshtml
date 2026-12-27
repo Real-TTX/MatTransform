@@ -30,7 +30,7 @@ else
     @if (Model.Lines.Rows.Count > 0)
     {
       <mat-table caption="@T["Nav.Deliveries"]" class="tf-deliveries">
-        <thead><tr><th scope="col">@T["Deliveries.File"]</th><th scope="col">@T["Deliveries.At"]</th><th scope="col" class="mat-num">@T["Deliveries.RowsHead"]</th><th scope="col">@T["Deliveries.State"]</th></tr></thead>
+        <thead><tr><th scope="col">@T["Deliveries.File"]</th><th scope="col">@T["Deliveries.Supplier"]</th><th scope="col">@T["Deliveries.At"]</th><th scope="col" class="mat-num">@T["Deliveries.RowsHead"]</th><th scope="col">@T["Deliveries.State"]</th></tr></thead>
         <tbody>
           @foreach (var line in Model.Lines.Rows)
           {
@@ -39,6 +39,7 @@ else
               <td data-label="@T["Deliveries.File"]" class="mat-table__primary">
                 <div class="mat-table__name"><span class="mat-item__tile @look.Tile" aria-hidden="true">@UiHtml.Icon(look.Icon)</span><span class="tf-name"><a href="/deliveries/@line.Id">@line.FileName</a></span></div>
               </td>
+              <td data-label="@T["Deliveries.Supplier"]" class="@(line.Supplier is null ? "mat-hide-sm" : "")">@(line.Supplier ?? "–")</td>
               <td data-label="@T["Deliveries.At"]">@T.At(line.At)</td>
               <td data-label="@T["Deliveries.RowsHead"]" class="mat-num @(line.Rows is null ? "mat-hide-sm" : "mat-table__keep-label")">@(line.Rows is { } rows ? UiHtml.Number(rows) : "–")</td>
               <td data-label="@T["Deliveries.State"]"><partial name="_State" model="look" /></td>

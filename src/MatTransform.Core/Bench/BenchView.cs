@@ -15,7 +15,7 @@ namespace MatTransform.Core.Bench;
 /// <param name="Columns">Nothing while the file is still being opened.</param>
 /// <param name="Failure">Why the file cannot be read the way it is set.</param>
 public sealed record BenchView(BenchDraft Draft, BenchPlace Place, IReadOnlyDictionary<string, RuleName> Rules, BenchCount Count, DeliveryReason? Failure, IReadOnlyList<FieldMark> Marks, IReadOnlyList<BenchColumn> Columns,
-    ReadingPart? Reading = null, FieldPart? Field = null, SharedPart? Shared = null)
+    ReadingPart? Reading = null, FieldPart? Field = null, SharedPart? Shared = null, OutputPart? Output = null)
 {
     public ProfileContent Content => Draft.Content;
 
@@ -53,7 +53,19 @@ public sealed record RuleName(string Name, RuleStage Stage);
 /// <summary>What is being worked on.</summary>
 /// <param name="Name">The supplier.</param>
 /// <param name="TargetId">The number of the target.</param>
-public sealed record BenchDraft(long Id, int Revision, string Name, ProfileContent Content, long TargetId, long? Delivery, string? FileName);
+/// <param name="Saved">Nothing for a new supplier.</param>
+public sealed record BenchDraft(long Id, int Revision, string Name, ProfileContent Content, long TargetId, long? Delivery, string? FileName, BenchSaved? Saved = null);
+
+/// <summary>How a draft stands to the profile that new lists are calculated with.</summary>
+/// <param name="Began">The number of the version it began with.</param>
+/// <param name="Current">The number of the version that holds now.</param>
+/// <param name="By">Who has saved that one.</param>
+/// <param name="Changes">How many parts are different from the one it began with.</param>
+public sealed record BenchSaved(int Began, int Current, string By, int Changes)
+{
+    /// <summary>Somebody else has saved in the meantime, and saving now would undo it.</summary>
+    public bool IsOvertaken => Current != Began && Changes > 0;
+}
 
 /// <summary>How far the counting is.</summary>
 /// <param name="Key">Names what is counted. Another profile has another one.</param>

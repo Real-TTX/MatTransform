@@ -29,14 +29,14 @@ public static class Uses
         [.. rules.Where(other => other.Key != rule && Names(other.Content, rule))];
 
     /// <summary>The profiles that use the target.</summary>
-    public static IReadOnlyList<ProfileDraft> DraftsOf(Target target, IEnumerable<ProfileDraft> drafts) => [.. drafts.Where(draft => draft.Content.Target == target.Key)];
+    public static IReadOnlyList<string> ProfilesOf(Target target, IEnumerable<NamedProfile> profiles) => Named(profiles, content => content.Target == target.Key);
 
-    public static IReadOnlyList<ProfileDraft> DraftsOf(TargetOutput output, IEnumerable<ProfileDraft> drafts) => [.. drafts.Where(draft => draft.Content.Outputs.Contains(output.Key))];
+    public static IReadOnlyList<string> ProfilesOf(TargetOutput output, IEnumerable<NamedProfile> profiles) => Named(profiles, content => content.Outputs.Contains(output.Key));
 
     /// <summary>The profiles that fill the field.</summary>
-    public static IReadOnlyList<ProfileDraft> DraftsOf(Target target, string field, IEnumerable<ProfileDraft> drafts) => [.. DraftsOf(target, drafts).Where(draft => ProfileEdit.IsFilled(ProfileEdit.Of(draft.Content, field)))];
+    public static IReadOnlyList<string> ProfilesOf(Target target, string field, IEnumerable<NamedProfile> profiles) => Named(profiles, content => content.Target == target.Key && ProfileEdit.IsFilled(ProfileEdit.Of(content, field)));
 
-    public static IReadOnlyList<ProfileDraft> DraftsOf(SavedRule rule, IEnumerable<ProfileDraft> drafts) => [.. drafts.Where(draft => ProfileCheck.RulesOf(draft.Content.Profile).Contains(rule.Key))];
+    public static IReadOnlyList<string> ProfilesOf(SavedRule rule, IEnumerable<NamedProfile> profiles) => Named(profiles, content => ProfileCheck.RulesOf(content.Profile).Contains(rule.Key));
 
     /// <summary>The output without a field that is about to go.</summary>
     public static Output Without(this Output output, string field)
@@ -44,6 +44,9 @@ public static class Uses
         ArgumentNullException.ThrowIfNull(output);
         return output with { Fields = [.. output.Fields.Where(key => key != field)] };
     }
+
+    /// <summary>The suppliers whose profile does it. A profile and the changes that somebody is making at it are one.</summary>
+    private static IReadOnlyList<string> Named(IEnumerable<NamedProfile> profiles, Func<ProfileContent, bool> does) => [.. profiles.Where(one => does(one.Content)).Select(one => one.Name).Distinct()];
 
     private static bool Names(RuleContent content, string rule) => content.Steps?.Any(step => step is SavedSteps saved && saved.Name == rule) is true || content.Row is SavedRowRule row && row.Name == rule;
 }

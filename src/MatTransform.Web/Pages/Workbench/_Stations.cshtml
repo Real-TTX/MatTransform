@@ -3,13 +3,15 @@
 @{
   var address = $"/workbench/{Model.Draft.Id}";
   var failed = Model.Failure is not null;
-  var onReading = Model.Place.Station == BenchStation.Reading;
+  var tally = Model.Count.Tally;
   var stations = new[]
   {
-    (Url: address + "/reading", Name: T["Bench.Reading"], Here: onReading, Bad: failed, Done: Model.IsOpen,
+    (Url: address + "/reading", Name: T["Bench.Reading"], Here: Model.Place.Station == BenchStation.Reading, Bad: failed, Done: Model.IsOpen,
      Text: failed ? T["Bench.Reading.Failed"] : Model.Count.Rows is { } rows ? T.Count(rows, "Deliveries.Rows") : T["Bench.Opening"]),
-    (Url: address + "/fields", Name: T["Bench.Fields"], Here: !onReading, Bad: Model.IsOpen && Model.Wrong > 0, Done: Model.IsOpen && !Model.IsCounting && Model.Wrong == 0,
+    (Url: address + "/fields", Name: T["Bench.Fields"], Here: Model.Place.Station == BenchStation.Fields, Bad: Model.IsOpen && Model.Wrong > 0, Done: Model.IsOpen && !Model.IsCounting && Model.Wrong == 0,
      Text: Model.IsOpen && Model.Wrong > 0 ? T["Bench.Wrong", Model.Wrong] : T["Bench.Filled", Model.Filled, Model.Marks.Count]),
+    (Url: address + "/output", Name: T["Bench.Output"], Here: Model.Place.Station == BenchStation.Output, Bad: Model.IsOpen && !Model.IsCounting && tally is { Good: 0 }, Done: false,
+     Text: Model.IsOpen && tally is not null ? T["Bench.Ready", UiHtml.Number(tally.Good)] : T["Bench.Ready.Unknown"]),
   };
 }
 <ol>

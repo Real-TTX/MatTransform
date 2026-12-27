@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using MatTransform.Core.Deliveries;
-using MatTransform.Core.Documents;
 using MatTransform.Core.Profiles;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Running;
@@ -11,8 +10,7 @@ namespace MatTransform.Core.Bench;
 /// <summary>The one pass over all rows that counts everything the workbench shows.</summary>
 public static class Tallying
 {
-    private const int MostValues = 20;
-    private const int LongestValue = 200;
+    private const int FirstArticles = 8;
 
     /// <param name="rows">All rows of the table, or some of them for a first look.</param>
     /// <param name="keep">Gets the rows that somebody may want to look at afterwards.</param>
@@ -21,7 +19,7 @@ public static class Tallying
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(input);
         var watch = Stopwatch.StartNew();
-        var (report, values) = (new RunReport(), new Dictionary<FindingKey, ValueCount>());
+        var (report, values) = (new RunReport(), new FindingValues());
         var columns = new Dictionary<int, ColumnCount>();
         var fields = new Dictionary<string, ColumnCount>(StringComparer.Ordinal);
         foreach (var mapping in input.Profile.Fields)
@@ -32,6 +30,7 @@ public static class Tallying
             }
         }
 
+        var first = new List<ResultRow>();
         var shared = input.Profile.SharedSteps.Any(step => !step.Step.Off) ? new SharedCount(table, input) : null;
         foreach (var row in input.On(table).Rows(rows, report))
         {
@@ -43,11 +42,16 @@ public static class Tallying
 
             foreach (var problem in row.Problems)
             {
-                worth |= Count(values, problem);
+                worth |= values.Add(problem);
                 if (problem is { Problem.Blocks: true, FieldId: { } field } && fields.TryGetValue(field, out var bad))
                 {
                     bad.MarkBad(field);
                 }
+            }
+
+            if (!row.HeldBack && first.Count < FirstArticles)
+            {
+                first.Add(row);
             }
 
             shared?.Add(row.Source);
@@ -57,62 +61,8 @@ public static class Tallying
             }
         }
 
-        return new Tally(report.Read, report.Good, report.HeldBack, report.Dropped, [.. report.Findings.Select(finding => Counted(finding, values))],
-            columns.ToDictionary(one => table.Columns[one.Key].Name, one => one.Value.Result(), StringComparer.OrdinalIgnoreCase), shared?.Result() ?? new Dictionary<string, SharedTally>()) { Took = watch.Elapsed };
-    }
-
-    /// <returns>Whether the row is one of the first with this problem.</returns>
-    private static bool Count(Dictionary<FindingKey, ValueCount> values, RowProblem problem)
-    {
-        var key = new FindingKey(problem.Stage, problem.FieldId, problem.Rule, problem.Problem.Code, problem.Problem.Limit);
-        if (!values.TryGetValue(key, out var count))
-        {
-            values.Add(key, count = new ValueCount());
-        }
-
-        return count.Add(problem.Problem.Found);
-    }
-
-    private static CountedFinding Counted(Finding finding, Dictionary<FindingKey, ValueCount> values)
-    {
-        var count = values[new FindingKey(finding.Stage, finding.FieldId, finding.Rule, finding.Code, finding.Limit)];
-        return new CountedFinding(finding.Stage, finding.FieldId, finding.Code, finding.Limit, finding.Blocks, finding.Rows, count.Values, count.HasMore, finding.FirstRows);
-    }
-
-    private readonly record struct FindingKey(Stage Stage, string? Field, int? Rule, ProblemCode Code, decimal? Limit);
-
-    private sealed class ValueCount
-    {
-        private const int RowsToKeep = 10;
-
-        private readonly Dictionary<string, int> _values = new(StringComparer.Ordinal);
-        private int _rows;
-
-        public bool HasMore { get; private set; }
-
-        public IReadOnlyList<(string Text, int Rows)> Values => [.. _values.Select(one => (one.Key, one.Value)).OrderByDescending(one => one.Value)];
-
-        public bool Add(string? found)
-        {
-            if (found is not null)
-            {
-                var text = CleanText.Cut(found, LongestValue);
-                if (_values.TryGetValue(text, out var rows))
-                {
-                    _values[text] = rows + 1;
-                }
-                else if (_values.Count < MostValues)
-                {
-                    _values.Add(text, 1);
-                }
-                else
-                {
-                    HasMore = true;
-                }
-            }
-
-            return ++_rows <= RowsToKeep;
-        }
+        return new Tally(report.Read, report.Good, report.HeldBack, report.Dropped, values.Of(report),
+            columns.ToDictionary(one => table.Columns[one.Key].Name, one => one.Value.Result(), StringComparer.OrdinalIgnoreCase), shared?.Result() ?? new Dictionary<string, SharedTally>()) { First = first, Took = watch.Elapsed };
     }
 
     /// <summary>Runs beside the rows and looks at what comes out of the shared steps alone.</summary>
