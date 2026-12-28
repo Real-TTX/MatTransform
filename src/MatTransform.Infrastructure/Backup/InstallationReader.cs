@@ -18,7 +18,7 @@ public sealed class InstallationReader(AppDbContext db, TimeProvider clock)
         var keep = await db.Settings.Select(x => x.KeepDeliveries).SingleAsync(cancel);
         var keys = targets.ToDictionary(target => target.Id, target => target.Key);
         return new BackupContent(BackupKind.Backup, clock.GetUtcNow().UtcDateTime,
-            [.. targets.Select(target => new BackupTarget(target.Key, target.Name, target.TechnicalName, target.Fields, target.Words, [.. outputs[target.Id]], target.Description))],
+            [.. targets.Select(target => new BackupTarget(target.Key, target.Name, target.TechnicalName, target.Fields, target.Words.WithoutDeliveries(), [.. outputs[target.Id]], target.Description))],
             [.. rules.Select(rule => new BackupRule(rule.Key, rule.Name, rule.Stage, rule.Content, rule.TargetId is { } target ? keys[target] : null, rule.Description, rule.TestValues))],
             [], new BackupSettings(keep));
     }

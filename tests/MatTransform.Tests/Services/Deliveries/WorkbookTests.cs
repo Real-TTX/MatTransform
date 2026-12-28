@@ -69,7 +69,7 @@ public sealed class WorkbookTests(TestApp app) : IClassFixture<TestApp>
         var target = await app.TargetAsync(new CsvFormat());
         await app.ForgetAsync();
         var delivery = await app.ReadAsync(person, "preise.xlsx", first);
-        var saved = await app.SaveAsync(person, await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery.Id, "Pellin " + _tag, target)));
+        var saved = await app.SaveAsync(person, (await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery.Id, "Pellin " + _tag, target))).Draft);
         await app.WorkAsync("files");
         return new Known(app, person, saved.Profile, delivery.Id, "Pellin " + _tag, _tag, target);
     }

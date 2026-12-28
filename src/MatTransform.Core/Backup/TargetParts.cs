@@ -50,11 +50,11 @@ internal static class TargetParts
         {
             if (known.TryGetValue(KeyOf(row), out var mine))
             {
-                return mine.Word?.FieldId == row.Word?.FieldId ? mine : mine with { Entry = row.Entry };
+                return mine.Word?.FieldId == row.Word?.FieldId ? mine : mine with { Entry = row.Entry, Delivery = null };
             }
 
             var key = keys.Add(row.Key) ? row.Key : EngineJson.HashOf(KeyOf(row))[..Keys.Longest];
-            return row with { Key = key, LearnedFrom = row.LearnedFrom is { } from ? suppliers.GetValueOrDefault(from, from) : null };
+            return row with { Key = key, Delivery = null, LearnedFrom = row.LearnedFrom is { } from ? suppliers.GetValueOrDefault(from, from) : null };
         }
     }
 

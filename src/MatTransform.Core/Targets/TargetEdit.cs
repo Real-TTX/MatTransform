@@ -64,7 +64,7 @@ public sealed record TargetEdit(FieldList Fields, WordList Words)
         return this with { Fields = Fields with { Rows = [.. Fields.Rows.Select(row => row.Group == group ? sorted.Dequeue() : row)] } };
     }
 
-    /// <summary>A new word goes to the top: whoever types one wants it to win.</summary>
+    /// <summary>A new word goes to the top: whoever types one wants it to win. A word that a list has taught belongs to the person who has changed it, and no list takes it away again.</summary>
     /// <param name="key">Nothing for a new word.</param>
     /// <returns>The word as it is now.</returns>
     /// <exception cref="ConflictException">The word has changed or is gone.</exception>
@@ -82,7 +82,7 @@ public sealed record TargetEdit(FieldList Fields, WordList Words)
             throw new RuleException("Rule.WordTaken", nameof(input.Column));
         }
 
-        var saved = new WordRow(key ?? Keys.New(), new WordEntry(word, field.Field.Id), Words.Find(key)?.LearnedFrom);
+        var saved = new WordRow(key ?? Keys.New(), new WordEntry(word, field.Field.Id));
         return (this with { Words = Checked(key is null ? [saved, .. Words.Rows] : [.. Words.Rows.Select(row => row.Key == key ? saved : row)]) }, saved);
     }
 

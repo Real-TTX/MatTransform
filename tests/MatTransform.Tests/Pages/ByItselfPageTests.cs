@@ -32,6 +32,24 @@ public sealed class ByItselfPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains(known.Name + " februar.csv · von selbst · 40 Artikel an A", home, StringComparison.Ordinal);
     }
 
+    /// <summary>A wrong list has taught the profile a column, and somebody has saved another version since then. Only that person can say whether the column still counts.</summary>
+    [DbFact]
+    public async Task What_a_list_has_left_behind_is_said_once_with_a_way_there()
+    {
+        var known = await Known.BeginAsync(app);
+        var wrong = await known.SendAsync(Known.List(known.Tag, heading: "price net"));
+        await known.AnswerAsync(wrong.Id, new TypedAnswer("price", AnswerKind.Always, "price net"));
+        await app.WorkAsync("files");
+        await known.ChangeAsync(content => content with { AlwaysAsk = true });
+        using var browser = await app.BrowserAsync(known.Person);
+        var here = $"/deliveries/{wrong.Id}";
+        var next = (await browser.PostAsync(here + "?handler=Delete", await browser.TokenAsync(here))).Location!;
+        var page = await browser.GetAsync(next);
+        Assert.Contains($"{known.Name} liest weiter aus „price net“, weil das Profil noch auf dieser Liste beruht. Profil ansehen", page.Text, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/profiles/{known.Profile}\"", page.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("liest weiter aus", (await browser.GetAsync(next)).Text, StringComparison.Ordinal);
+    }
+
     [DbFact]
     public async Task What_became_of_files_that_came_together_is_said_as_soon_as_it_is_known()
     {

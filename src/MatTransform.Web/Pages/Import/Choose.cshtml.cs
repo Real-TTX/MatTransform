@@ -55,10 +55,11 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, 
 
     public async Task<IActionResult> OnPostAsync(long id)
     {
-        var draft = 0L;
-        if (await TryAsync(async () => draft = await start.BeginAsync(Person, id, Name, Target, Ct), keepTyped: true))
+        (long Draft, LessonLeft? Left) begun = default;
+        if (await TryAsync(async () => begun = await start.BeginAsync(Person, id, Name, Target, Ct), keepTyped: true))
         {
-            return Redirect($"/workbench/{draft}/fields");
+            Tell(begun.Left);
+            return Redirect($"/workbench/{begun.Draft}/fields");
         }
 
         (Taken, TakenProfile) = await start.FindAsync(Person, Name, Ct);
@@ -67,7 +68,7 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, 
 
     public async Task<IActionResult> OnPostProfileAsync(long id)
     {
-        if (await TryAsync(() => orders.ChooseAsync(Person, id, Profile, Ct)))
+        if (await TryAsync(async () => Tell(await orders.ChooseAsync(Person, id, Profile, Ct))))
         {
             return Redirect($"/deliveries/{id}");
         }
@@ -83,7 +84,7 @@ public sealed class ChooseModel(ProfileStart start, DeliveryService deliveries, 
 
     public async Task<IActionResult> OnPostDiscardAsync(long id)
     {
-        if (await TryAsync(() => deliveries.DeleteAsync(Person, id, Ct)))
+        if (await TryAsync(async () => Tell(await deliveries.DeleteAsync(Person, id, Ct))))
         {
             return Redirect("/import");
         }

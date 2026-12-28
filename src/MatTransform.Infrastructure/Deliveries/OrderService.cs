@@ -23,16 +23,17 @@ public sealed record ChangedSince(bool IsProfile, int Version, string Seen);
 public sealed class OrderService(AppDbContext db, RunInputs inputs, JobQueue jobs, LogWriter log, OtherProfile others)
 {
     /// <summary>Says by hand which supplier it is, and calculates the list. When it belongs to another one until now, it leaves that one.</summary>
+    /// <returns>What it has taught that one and nobody has taken back.</returns>
     /// <exception cref="RuleException">There is no such profile any more.</exception>
     /// <exception cref="ConflictException">The delivery does not wait for that any more.</exception>
-    public async Task ChooseAsync(Person actor, long id, long? profile, CancellationToken cancel = default)
+    public async Task<LessonLeft?> ChooseAsync(Person actor, long id, long? profile, CancellationToken cancel = default)
     {
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
         var delivery = await HoldAsync(actor, id, cancel);
         if (delivery.ProfileId is not null && delivery.ProfileId == profile)
         {
-            return; // a second click
+            return null; // a second click
         }
 
         if (delivery.State != DeliveryState.Choosing && !OtherProfile.IsPossible(delivery.State, delivery.ProfileId is not null))
@@ -43,13 +44,14 @@ public sealed class OrderService(AppDbContext db, RunInputs inputs, JobQueue job
         // both at once and in one order, so that two people who change two lists the other way round do not wait for each other
         var both = await db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {profile} or "Id" = {delivery.ProfileId} order by "Id" for update""").ToListAsync(cancel);
         var supplier = both.Find(one => one.Id == profile) ?? throw new RuleException("Rule.ProfileMissing", "Profile");
-        IReadOnlyList<string> files = delivery.ProfileId is null ? [] : await others.LeaveAsync(actor, delivery, both.Single(one => one.Id == delivery.ProfileId), cancel);
+        var (files, left) = delivery.ProfileId is null ? ([], null) : await others.LeaveAsync(actor, delivery, both.Single(one => one.Id == delivery.ProfileId), cancel);
         (delivery.State, delivery.ProfileId, delivery.Supplier) = (DeliveryState.Calculating, supplier.Id, supplier.Name);
-        jobs.AddRun(id, RunOrder.Judge(actor.Language) with { Because = CheckCode.ChosenByHand }); // MatTransform was not sure, so somebody has to see what comes of it
+        jobs.AddRun(id, RunOrder.Judge(actor.Language) with { Because = CheckCode.ChosenByHand });
         log.AddProfile(LogAction.ProfileChosen, actor, id, supplier.Id, supplier.Name);
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         others.Drop(id, files);
+        return left;
     }
 
     /// <summary>Has the files written.</summary>

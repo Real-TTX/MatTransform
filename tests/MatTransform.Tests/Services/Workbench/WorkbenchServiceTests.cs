@@ -35,7 +35,7 @@ public sealed class WorkbenchServiceTests(SampleApp app) : IClassFixture<SampleA
         var choice = await StartAsync(service => service.GetAsync(person, delivery.Id));
         Assert.Equal(("Tannhof", 40, 4), (choice!.Supplier, choice.Rows, choice.Columns));
 
-        var id = await StartAsync(service => service.BeginAsync(person, delivery.Id, "  Tannhof Werkzeuge ", choice.Targets[0].Key));
+        var (id, _) = await StartAsync(service => service.BeginAsync(person, delivery.Id, "  Tannhof Werkzeuge ", choice.Targets[0].Key));
         var view = await ExactAsync(person, id, Price);
         Assert.Equal(("Tannhof Werkzeuge", 4), (view.Draft.Name, view.Filled)); // three columns and the supplier
         Assert.Equal("Netto-EK", view.Field!.Mark.Column);

@@ -119,13 +119,13 @@ public sealed class TargetEditTests
     }
 
     [Fact]
-    public void A_new_word_stands_on_top_and_an_old_one_stays_where_it_is()
+    public void A_new_word_stands_on_top_and_an_old_one_stays_where_it_is_and_belongs_to_whoever_has_changed_it()
     {
         var (after, added) = Start.SaveWord(null, new WordInput(" VK1 ", "ek"), "");
         Assert.Equal([added.Key, "w1", "w2", "samename", "w3"], after.Words.Rows.Select(row => row.Key));
         Assert.Equal("VK1", added.Word!.Word);
         var changed = Start.SaveWord("w3", new WordInput("EAN*", "nr"), Start.SeenWord("w3")).After;
-        Assert.Equal(new WordRow("w3", new WordEntry("EAN*", "nr"), "Falkner"), changed.Words.Rows[3]);
+        Assert.Equal(new WordRow("w3", new WordEntry("EAN*", "nr")), changed.Words.Rows[3]);
     }
 
     [Fact]

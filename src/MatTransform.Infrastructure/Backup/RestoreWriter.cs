@@ -59,7 +59,7 @@ public sealed class RestoreWriter(AppDbContext db, VersionWriter versions, Fixed
 
         foreach (var (key, row) in targets)
         {
-            var words = plan.WordsOf(key);
+            var words = plan.WordsOf(key).WithDeliveriesOf(row.Words);
             row.Words = Together.AreSame(words, row.Words) ? row.Words : words;
         }
 

@@ -98,7 +98,7 @@ public sealed class NewVersionTests(SampleApp app) : IClassFixture<SampleApp>
         await Assert.ThrowsAsync<ConflictException>(() => app.OrdersAsync(orders => orders.ChooseAsync(person, delivery, wrong.Profile))); // not while it is being written
         await app.WorkAsync("files");
         var written = await app.DeliveryAsync(delivery);
-        var begun = await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery, "Lindvogel " + person.Id, target)); // it is a new supplier after all
+        var (begun, _) = await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery, "Lindvogel " + person.Id, target)); // it is a new supplier after all
         free = await app.DeliveryAsync(delivery);
         Assert.Equal((DeliveryState.Drafting, null, written.WrittenRunId, written.WrittenRunId), (free.State, free.ProfileId, free.RunId, free.WrittenRunId));
         Assert.Equal(delivery, (await app.WithDbAsync(db => db.Drafts.SingleAsync(x => x.Id == begun))).DeliveryId);

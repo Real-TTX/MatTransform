@@ -46,18 +46,18 @@ internal sealed class Learning(AppDbContext db, RunInputs inputs, VersionWriter 
 
         var person = Person.Of(people[learned[^1].By!.Value]);
         await versions.AddAsync(person, profile, content, VersionTitle.Answered(learned), current.Number + 1, delivery.Id, cancel);
-        await AddWordsAsync(person, profile, current.Content, learned, cancel);
+        await AddWordsAsync(person, profile, delivery.Id, current.Content, learned, cancel);
         return content;
     }
 
     /// <summary>The next supplier with a column of this name gets it proposed.</summary>
-    private async Task AddWordsAsync(Person person, SupplierProfile profile, ProfileContent before, IReadOnlyList<ColumnAnswer> learned, CancellationToken cancel)
+    private async Task AddWordsAsync(Person person, SupplierProfile profile, long delivery, ProfileContent before, IReadOnlyList<ColumnAnswer> learned, CancellationToken cancel)
     {
         var target = await db.Targets.FromSql($"""select * from "Target" where "Id" = {profile.TargetId} for update""").SingleAsync(cancel);
         foreach (var answer in learned)
         {
             var field = before.Profile.Fields.Where(mapping => string.Equals(mapping.Column, answer.Column, StringComparison.OrdinalIgnoreCase)).Select(mapping => target.Fields.Find(mapping.FieldId)).FirstOrDefault(row => row is not null)?.Field;
-            if (field is not null && target.Words.Learn(answer.NewColumn!, field.Id, profile.Name) is { } words)
+            if (field is not null && target.Words.Learn(answer.NewColumn!, field.Id, profile.Name, delivery) is { } words)
             {
                 target.Words = words;
                 log.Add(LogAction.WordAdded, Severity.Info, person, target.Name, answer.NewColumn!, field.Name);

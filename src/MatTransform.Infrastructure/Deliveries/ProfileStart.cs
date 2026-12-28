@@ -64,10 +64,10 @@ public sealed class ProfileStart(AppDbContext db, LogWriter log, OtherProfile ot
 
     /// <summary>Begins a profile for a new supplier. It starts with a column for every field where there is a reason for one.</summary>
     /// <param name="target">The key of the target.</param>
-    /// <returns>The number of the draft.</returns>
+    /// <returns>The number of the draft, and what the list has taught another supplier and nobody has taken back.</returns>
     /// <exception cref="RuleException">The name is missing or taken.</exception>
     /// <exception cref="ConflictException">Somebody else has begun already.</exception>
-    public async Task<long> BeginAsync(Person actor, long id, string? supplier, string? target, CancellationToken cancel = default)
+    public async Task<(long Draft, LessonLeft? Left)> BeginAsync(Person actor, long id, string? supplier, string? target, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         actor.Demand(Right.Deliver);
@@ -82,7 +82,7 @@ public sealed class ProfileStart(AppDbContext db, LogWriter log, OtherProfile ot
         }
 
         var old = delivery.ProfileId is { } has ? await db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {has} for update""").SingleAsync(cancel) : null;
-        var files = old is null ? [] : await others.LeaveAsync(actor, delivery, old, cancel);
+        var (files, left) = old is null ? ([], null) : await others.LeaveAsync(actor, delivery, old, cancel);
 
         var name = await ProfileLines.SupplierAsync(db, supplier, null, cancel);
         var chosen = await db.Targets.Where(x => x.Key == target).Select(x => (long?)x.Id).SingleOrDefaultAsync(cancel) ?? throw new RuleException("Rule.TargetMissing", "Target");
@@ -95,7 +95,7 @@ public sealed class ProfileStart(AppDbContext db, LogWriter log, OtherProfile ot
         await db.SaveSupplierAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         others.Drop(id, files);
-        return draft.Id;
+        return (draft.Id, left);
     }
 
     /// <summary>How the files of a supplier are read as long as nobody says anything else. In JSON and XML another list could look better as soon as there are fewer articles.</summary>

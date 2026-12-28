@@ -1,5 +1,6 @@
 using MatTransform.Core.Accounts;
 using MatTransform.Infrastructure.Accounts;
+using MatTransform.Infrastructure.Deliveries;
 
 namespace MatTransform.Web.Infrastructure;
 
@@ -96,7 +97,18 @@ public abstract class SignInPage(SessionService sessions, SessionCookie cookie) 
 /// <summary>A page for somebody who is signed in.</summary>
 public abstract class PersonPage : PortalPage
 {
+    public const string LeftKey = "Left";
+
     public Session Session => Visitor.Session ?? throw new InvalidOperationException("Nobody is signed in: the access attribute of the page is wrong.");
 
     public Person Person => Session.Person;
+
+    /// <summary>The next page says what a list has taught a profile and nobody has taken back, see _Left.cshtml.</summary>
+    protected void Tell(LessonLeft? left)
+    {
+        if (left is not null)
+        {
+            (TempData[LeftKey], TempData[LeftKey + "Url"]) = (T("Lesson.Left", left.Supplier, string.Join(", ", left.Columns)), $"/profiles/{left.Profile}");
+        }
+    }
 }

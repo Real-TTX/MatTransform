@@ -107,7 +107,7 @@ public sealed class ShowModel(DeliveryService deliveries, ResultService results,
 
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
-        if (await TryAsync(() => deliveries.DeleteAsync(Person, id, Ct)))
+        if (await TryAsync(async () => Tell(await deliveries.DeleteAsync(Person, id, Ct))))
         {
             Flash(T("Delivery.Deleted"));
             return Redirect("/deliveries");

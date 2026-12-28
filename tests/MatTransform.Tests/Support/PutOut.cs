@@ -75,7 +75,7 @@ internal static class PutOut
     {
         await app.ForgetAsync();
         var delivery = await app.ReadAsync(actor, supplier + ".csv", Encoding.UTF8.GetBytes(list));
-        return await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(actor, delivery.Id, supplier, target));
+        return (await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(actor, delivery.Id, supplier, target))).Draft;
     }
 
     /// <summary>The station where the files go out, when all rows are counted.</summary>

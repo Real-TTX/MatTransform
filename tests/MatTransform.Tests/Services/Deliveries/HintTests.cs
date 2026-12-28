@@ -94,7 +94,7 @@ public sealed class HintTests(SampleApp app) : IClassFixture<SampleApp>
         var (person, target) = await BeginAsync(new CsvFormat());
         var delivery = await app.ReadAsync(person, "lindvogel.json", TwoLists());
         Assert.Equal(["articles", "accessories"], delivery.Found!.Others!.All);
-        var draft = await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery.Id, "Lindvogel " + person.Id, target));
+        var (draft, _) = await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery.Id, "Lindvogel " + person.Id, target));
         var view = await app.OutputAsync(person, draft);
         Assert.False(view.Others!.IsKnown);
         Assert.Contains(view.Output!.Reasons, reason => reason is { Code: CheckCode.OtherLists, IsHint: true, Blocks: false });
@@ -133,7 +133,7 @@ public sealed class HintTests(SampleApp app) : IClassFixture<SampleApp>
     {
         var (person, target) = await BeginAsync(new CsvFormat());
         var delivery = await app.ReadAsync(person, "lindvogel.json", TwoLists());
-        var draft = await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery.Id, "Lindvogel " + person.Id, target));
+        var (draft, _) = await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(person, delivery.Id, "Lindvogel " + person.Id, target));
         await app.BenchAsync(service => service.ReadAsync(person, draft, 1, content => ProfileEdit.Read(content, new ReadOptions { List = "/accessories" }, null, null)));
         var view = await app.OutputAsync(person, draft);
         Assert.Equal(("accessories", true), (view.Others!.Read, view.Others.IsKnown));

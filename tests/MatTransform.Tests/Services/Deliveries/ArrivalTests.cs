@@ -135,7 +135,7 @@ public sealed class ArrivalTests(TestApp app) : IClassFixture<TestApp>
         var store = await app.WithAsync(sp => Task.FromResult(sp.GetRequiredService<FileStore>()));
         await store.Open(waits).DisposeAsync();
 
-        Assert.Equal("Pellin.csv", await app.DeliveriesAsync(service => service.DeleteAsync(checker, waits)));
+        Assert.Null(await app.DeliveriesAsync(service => service.DeleteAsync(checker, waits))); // it has taught nobody anything
         Assert.Throws<DirectoryNotFoundException>(() => store.Open(waits));
         await Assert.ThrowsAsync<NotFoundException>(() => app.DeliveriesAsync(service => service.GetAsync(checker, waits)));
         await Assert.ThrowsAsync<NotFoundException>(() => app.DeliveriesAsync(service => service.OriginalAsync(checker, waits)));

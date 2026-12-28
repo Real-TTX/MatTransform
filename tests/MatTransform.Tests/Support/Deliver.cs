@@ -28,7 +28,7 @@ internal static class Deliver
         await app.ForgetAsync();
         var delivery = await app.ReadAsync(actor, name, content);
         var target = await app.WithDbAsync(db => db.Targets.OrderBy(x => x.Id).Select(x => x.Key).FirstAsync());
-        return await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(actor, delivery.Id, supplier ?? Path.GetFileNameWithoutExtension(name), target));
+        return (await app.WithAsync(sp => sp.GetRequiredService<ProfileStart>().BeginAsync(actor, delivery.Id, supplier ?? Path.GetFileNameWithoutExtension(name), target))).Draft;
     }
 
     /// <summary>Takes a file in and lets the reading fail: its file is not there for a moment.</summary>

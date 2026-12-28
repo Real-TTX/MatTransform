@@ -13,6 +13,7 @@ using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Writing;
 using MatTransform.Infrastructure.Backup;
+using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Targets;
 using MatTransform.Tests.Support;
 using Microsoft.EntityFrameworkCore;
@@ -112,6 +113,37 @@ public sealed class RestoreTests(TestApp app, TestDatabases databases) : IClassF
         Assert.Equal((3, person.Name), (newest.Number, newest.AuthorName));
         Assert.StartsWith("Aus der Sicherung vom ", newest.Title.Text("de"), StringComparison.Ordinal);
         Assert.False(after.Profiles.Single(one => one.Name == changed.Name).Content.AlwaysAsk);
+    }
+
+    /// <summary>Which list has taught a word is known here only. A number in a file could be the one of quite another list.</summary>
+    [DbFact]
+    public async Task A_learned_word_travels_without_its_list_and_keeps_it_where_it_is_the_same()
+    {
+        var person = await app.ManagerAsync();
+        var known = await Known.BeginAsync(app);
+        var second = await known.SendAsync(Known.List(known.Tag, heading: "price net"));
+        await known.AnswerAsync(second.Id, new TypedAnswer("price", AnswerKind.Always, "price net"));
+        await app.WorkAsync("files");
+        Assert.Equal(second.Id, await TaughtByAsync(app));
+
+        var content = await app.ContentAsync(person);
+        var saved = content.Targets.Single(target => target.Key == known.Target);
+        Assert.All(saved.Words.Rows, row => Assert.Null(row.Delivery));
+        Assert.DoesNotContain("Delivery", Backups.Text(content), StringComparison.Ordinal);
+        await app.RestoreAsync(person, Backups.Write(Only(content, saved with { Name = "Other " + known.Tag, Words = Numbered(saved.Words) })));
+        Assert.Equal(second.Id, await TaughtByAsync(app)); // the word is as it was, so it can still be taken back
+
+        await WithOtherAsync(async (other, manager) =>
+        {
+            await other.RestoreAsync(manager, Backups.Write(Only(content, saved with { Words = Numbered(saved.Words) })));
+            Assert.Null(await TaughtByAsync(other));
+        });
+
+        Task<long?> TaughtByAsync(TestApp where) => where.WithDbAsync(async db => (await db.Targets.AsNoTracking().SingleAsync(x => x.Key == known.Target)).Words.Rows.Single(row => row.Word?.Word == "price net").Delivery);
+
+        static WordList Numbered(WordList words) => new([.. words.Rows.Select(row => row with { Delivery = 4711 })]);
+
+        BackupContent Only(BackupContent all, BackupTarget target) => new(BackupKind.Backup, all.Created, [target], [.. all.Rules.Where(rule => rule.Target == target.Key)], []);
     }
 
     [DbFact]

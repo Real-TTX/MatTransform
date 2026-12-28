@@ -41,6 +41,10 @@ public sealed record VersionTitle(int Changes, VersionPart? Only = null, string?
     /// <param name="number">The version that holds again.</param>
     public static VersionTitle Back(int number) => new(0, Origin: VersionOrigin.Restored, Names: [number.ToString(CultureInfo.InvariantCulture)]);
 
+    /// <summary>A list has turned out to be none of this supplier, and what it has taught does not hold any more.</summary>
+    /// <param name="number">The version that holds again.</param>
+    public static VersionTitle Undone(int number) => new(0, Origin: VersionOrigin.Undone, Names: [number.ToString(CultureInfo.InvariantCulture)]);
+
     /// <summary>What stood in a backup holds again.</summary>
     /// <param name="made">The day on which the backup was made.</param>
     public static VersionTitle FromBackup(DateOnly made) => new(0, Origin: VersionOrigin.Backup, Names: [made.ToString("O", CultureInfo.InvariantCulture)]);
@@ -84,6 +88,7 @@ public enum VersionOrigin
     Answered,
     Renamed,
     Backup,
+    Undone,
 }
 
 /// <summary>Compares two versions of a profile.</summary>

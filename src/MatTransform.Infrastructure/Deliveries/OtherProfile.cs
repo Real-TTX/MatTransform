@@ -26,21 +26,21 @@ public sealed class OtherProfile(AppDbContext db, FileStore store, LogWriter log
     /// <summary>Takes the profile away from a list, because somebody has just said what it is instead. What it has taught the profile is forgotten, and what has gone out stays until something new does.</summary>
     /// <param name="delivery">Held by the caller, who gives it another profile in the same transaction.</param>
     /// <param name="profile">The one it has. Held for update.</param>
-    /// <returns>Files that nobody needs any more. They are deleted behind the transaction, see <see cref="Drop"/>.</returns>
+    /// <returns>Files that nobody needs any more; they are deleted behind the transaction, see <see cref="Drop"/>. And what is not forgotten.</returns>
     /// <exception cref="ConflictException">The delivery is being worked on.</exception>
-    internal async Task<IReadOnlyList<string>> LeaveAsync(Person actor, Delivery delivery, SupplierProfile profile, CancellationToken cancel)
+    internal async Task<(IReadOnlyList<string> Files, LessonLeft? Left)> LeaveAsync(Person actor, Delivery delivery, SupplierProfile profile, CancellationToken cancel)
     {
         if (!IsPossible(delivery.State, delivery.ProfileId is not null))
         {
             throw new ConflictException();
         }
 
-        await unlearning.ForgetAsync(actor, delivery, profile, isWrong: true, cancel);
+        var left = await unlearning.ForgetAsync(actor, delivery, profile, isWrong: true, cancel);
         (delivery.Reason, delivery.ProfileId, delivery.Supplier, delivery.RunId, delivery.Answers) = (null, null, null, delivery.WrittenRunId, []);
         log.AddProfile(LogAction.ProfileReleased, actor, delivery.Id, profile.Id, profile.Name);
         await db.SaveChangesAsync(cancel);
         await db.Drafts.Where(x => x.DeliveryId == delivery.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.DeliveryId, (long?)null).SetProperty(x => x.Wrong, (int?)null).SetProperty(x => x.Revision, x => x.Revision + 1), cancel); // what somebody has changed at the profile stays for its next list
-        return await ClearAsync(delivery, cancel);
+        return (await ClearAsync(delivery, cancel), left);
     }
 
     internal void Drop(long delivery, IReadOnlyList<string> files) => store.Delete(delivery, files);

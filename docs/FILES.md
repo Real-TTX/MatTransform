@@ -17,7 +17,7 @@ What happens to a price list between the upload and the page that shows its colu
 5. Saving turns the draft into a `SupplierProfile` with a `ProfileVersion` (`ProfileSaver`) and sends the list on, see the next part. The next list of the supplier is recognised, see
    [below](#the-next-list-of-a-supplier). When it is not, `/import/{id}` proposes the profile of which more than half of the columns are there. When two fit equally well the name of the file decides, and when it does not, nobody is proposed. Names that MatTransform has made up for columns without
    one (`MadeUpName`) count for nothing. A wrong choice can be replaced by another profile (`OrderService.ChooseAsync`, `OtherProfile`); only the choice changes something, looking does not, and files that have gone out stay until others are there.
-   What the wrong list has taught the supplier is taken back (`Unlearning`): its columns, and the version and the words that came from its answers as long as nobody has saved another version since then.
+   What the wrong list has taught the supplier is taken back, see [below](#what-a-list-has-taught).
 6. What cannot be read becomes `Unreadable` with a `FileTrouble`, which has a heading and a way out. What went wrong for another reason becomes `Failed` and can be tried again.
 
 ## The way out
@@ -81,6 +81,14 @@ the profile and a word of the target. Until then an answer lives with the list: 
 begins with it. When the answer has made a strange list of it, it waits like any other.
 
 A file that has gone out is never replaced by itself. When the profile has changed since then the page offers to calculate it anew; the old files stay until somebody exports the new ones or keeps the old.
+
+### What a list has taught
+
+A list that goes out teaches the profile its columns, and an answer "from now on" a version and a word (`Learning`). The version carries the number of the delivery, and so does the word (`WordRow.Delivery`), as long as it is as it was learned: whoever
+changes the word makes it their own.
+
+When a list is given to another supplier, or the last one is deleted, all of that is taken back (`Unlearning`), whichever list goes first. The profile goes back to the newest version that a person has made, or that a list has gone out with which stays, as a new version. The
+words of the lists that are gone go with the columns that the profile does not read any more. When somebody has saved another version on top, that one stays, and the page says so with a link to the profile.
 
 ## Files and database belong together
 

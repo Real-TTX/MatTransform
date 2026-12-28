@@ -197,9 +197,9 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
     }
 
     /// <summary>A profile that was begun with it goes too, so whoever deletes it has to be allowed to change profiles. Changes at the profile of a known supplier stay: they need another list.</summary>
-    /// <returns>The name of the file, for the note afterwards.</returns>
+    /// <returns>What it has taught its supplier and nobody has taken back.</returns>
     /// <exception cref="RuleException">The file is being read.</exception>
-    public async Task<string> DeleteAsync(Person actor, long id, CancellationToken cancel = default)
+    public async Task<LessonLeft?> DeleteAsync(Person actor, long id, CancellationToken cancel = default)
     {
         Check(actor);
         await using var work = await db.Database.BeginTransactionAsync(cancel);
@@ -216,10 +216,8 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
             db.Drafts.Remove(draft);
         }
 
-        if (await db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {delivery.ProfileId} for update""").SingleOrDefaultAsync(cancel) is { } profile)
-        {
-            await unlearning.ForgetAsync(actor, delivery, profile, isWrong: false, cancel);
-        }
+        var profile = await db.Profiles.FromSql($"""select * from "SupplierProfile" where "Id" = {delivery.ProfileId} for update""").SingleOrDefaultAsync(cancel);
+        var left = profile is null ? null : await unlearning.ForgetAsync(actor, delivery, profile, isWrong: false, cancel);
 
         open.Forget(id);
         db.Deliveries.Remove(delivery);
@@ -227,7 +225,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
         store.Delete(id);
-        return delivery.FileName;
+        return left;
     }
 
     /// <summary>The file as it came. The caller closes it.</summary>
