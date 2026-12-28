@@ -91,6 +91,54 @@ public sealed class RetentionTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(DeliveryState.Done, (await known.SendAsync(name: "nächste.csv")).State); // it goes out by itself, because there is something to compare it with
     }
 
+    /// <summary>The next list is compared with the last one, and that one with the one before when it is calculated anew.</summary>
+    [DbFact]
+    public async Task The_last_two_that_the_profile_has_written_stay_and_not_the_third()
+    {
+        await KeepAsync(Kept);
+        var (other, known) = (await Known.BeginAsync(app), await Known.BeginAsync(app));
+        var own = await app.CopyAsync(known.First, 2);
+        var foreign = await app.CopyAsync(other.First, Kept, hours: 100);
+        await app.WithDbAsync(db => db.Deliveries.Where(x => foreign.Contains(x.Id)).ExecuteUpdateAsync(set => set.SetProperty(x => x.ProfileId, known.Profile)));
+        await app.CareAsync();
+        Assert.Equal([.. own, .. foreign], await FinishedAsync(known.Profile));
+    }
+
+    /// <summary>What may go is found first and held afterwards. In between somebody may have deleted a newer one by hand, and then the older one is among those that stay.</summary>
+    [DbFact]
+    public async Task A_delivery_that_has_moved_up_in_the_meantime_stays()
+    {
+        await KeepAsync(Kept);
+        var known = await Known.BeginAsync(app);
+        var copies = await app.CopyAsync(known.First, Kept);
+        Task? care = null;
+        await app.WhileAsync($"""delete from "Delivery" where "Id" = {copies[^1]}""", async waiting =>
+        {
+            await app.WhileAsync($"""select 1 from "SupplierProfile" where "Id" = {known.Profile} for update""", async inner =>
+            {
+                care = app.CareAsync();
+                await inner(1);
+            });
+        }, stays: true);
+        await care!;
+        Assert.Contains(known.First, await FinishedAsync(known.Profile));
+    }
+
+    /// <summary>The page says on which day the list went out last, so the day never goes back.</summary>
+    [DbFact]
+    public async Task Of_the_same_list_the_last_day_is_remembered()
+    {
+        await KeepAsync(Kept);
+        var known = await Known.BeginAsync(app);
+        var delivery = await app.DeliveryAsync(known.First);
+        var later = new DateTime(2099, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        await app.WithDbAsync(db => db.Database.ExecuteSqlAsync($"""insert into "PastList" ("ProfileId", "Sha256", "Prices", "At") values ({known.Profile}, {delivery.Sha256}, '', {later})"""));
+        await app.CopyAsync(known.First, Kept, hash: new string('0', 64));
+        await app.CareAsync();
+        Assert.DoesNotContain(known.First, await FinishedAsync(known.Profile));
+        Assert.Equal(later, await app.WithDbAsync(db => db.PastLists.Where(x => x.ProfileId == known.Profile).Select(x => x.At).SingleAsync()));
+    }
+
     [DbFact]
     public async Task A_delivery_with_which_somebody_changes_a_profile_stays()
     {

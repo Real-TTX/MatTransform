@@ -10,8 +10,9 @@ public static class BackupReader
 {
     private static readonly JsonSerializerOptions Options = new(EngineJson.Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
-    /// <exception cref="RuleException">It is no backup, or it is damaged, too large or from a newer program.</exception>
-    public static BackupContent Read(Stream file)
+    /// <param name="now">In UTC. Nothing in a backup is from later than tomorrow.</param>
+    /// <exception cref="RuleException">It is no backup, or it is damaged, too large or from a newer program. When only profiles are damaged it names them.</exception>
+    public static BackupContent Read(Stream file, DateTime now)
     {
         ArgumentNullException.ThrowIfNull(file);
         if (file.Length > Limits.Backup)
@@ -32,13 +33,16 @@ public static class BackupReader
             DemandWhole(bytes);
             DemandNoGaps(bytes);
             var written = JsonSerializer.Deserialize<Envelope>(bytes, Options)!;
-            return BackupCheck.Demand(new BackupContent(written.Kind, written.Created, written.Targets, written.Rules, written.Profiles, written.Settings));
+            return BackupCheck.Demand(new BackupContent(written.Kind, written.Created, written.Targets, written.Rules, written.Profiles, written.Settings), now);
         }
-        catch (Exception ex) when (ex is JsonException or RuleException or ArgumentException or FormatException or OverflowException or InvalidOperationException or NotSupportedException)
+        catch (Exception ex) when (IsDamage(ex) && ex is not RuleException { Key: "Rule.BackupProfile" })
         {
             throw new RuleException("Rule.BackupDamaged", "File");
         }
     }
+
+    /// <summary>What comes of values that nobody could have set up here.</summary>
+    internal static bool IsDamage(Exception error) => error is JsonException or RuleException or ArgumentException or FormatException or OverflowException or InvalidOperationException or NotSupportedException;
 
     /// <summary>Looks at the first two values only. A file that does not begin with them is something else.</summary>
     private static int? FormatOf(ReadOnlySpan<byte> bytes)

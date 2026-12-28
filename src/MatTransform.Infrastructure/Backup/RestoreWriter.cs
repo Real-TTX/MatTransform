@@ -5,6 +5,7 @@ using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Core.Targets;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Deliveries;
 using MatTransform.Infrastructure.Profiles;
 using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -12,17 +13,19 @@ using Microsoft.EntityFrameworkCore;
 namespace MatTransform.Infrastructure.Backup;
 
 /// <summary>Writes down what a <see cref="RestorePlan"/> says. The caller holds everything that is there, and whatever goes wrong here is taken back with its transaction.</summary>
-public sealed class RestoreWriter(AppDbContext db, VersionWriter versions, FixedSettings settings)
+public sealed class RestoreWriter(AppDbContext db, VersionWriter versions, RunInputs inputs, FixedSettings settings)
 {
     /// <summary>No name begins with it. Two things may have exchanged their names, so all that change let go of the old ones first.</summary>
     private const string Between = "\u0001";
 
     internal async Task WriteAsync(Person actor, RestorePlan plan, CancellationToken cancel)
     {
+        var before = await EffectsAsync(plan, cancel);
         await LetGoAsync(plan, cancel);
         await WriteTargetsAsync(plan, cancel);
         await WriteRulesAsync(plan, cancel);
         await db.SaveChangesAsync(cancel);
+        await MarkAsync(plan, before, cancel);
         await WriteProfilesAsync(actor, plan, cancel); // last: whatever waits for a supplier is calculated with the new target
         if (plan.KeepDeliveries is { } keep)
         {
@@ -34,6 +37,34 @@ public sealed class RestoreWriter(AppDbContext db, VersionWriter versions, Fixed
 
     private static List<Restored<T>> Changed<T>(IEnumerable<Restored<T>> all)
         where T : class => [.. all.Where(one => one.IsChanged)];
+
+    /// <summary>What the profiles do that are here and whose target, outputs or rules are restored, by the number of the profile. Their own content is as it was, before and after.</summary>
+    private async Task<Dictionary<long, string>> EffectsAsync(RestorePlan plan, CancellationToken cancel)
+    {
+        var targets = Changed(plan.Targets).Select(one => one.After.Key).Concat(plan.Outputs.Select(one => one.Target)).ToHashSet(StringComparer.Ordinal);
+        var rules = Changed(plan.Rules).Select(one => one.After.Key).ToHashSet(StringComparer.Ordinal);
+        var effects = new Dictionary<long, string>();
+        if (targets.Count + rules.Count > 0)
+        {
+            foreach (var version in await db.Versions.AsNoTracking().Where(x => db.Profiles.Any(profile => profile.CurrentVersionId == x.Id)).ToListAsync(cancel))
+            {
+                if (targets.Contains(version.Content.Target) || ProfileCheck.RulesOf(version.Content.Profile).Any(rules.Contains))
+                {
+                    effects[version.ProfileId] = (await inputs.BuildAsync(version.Content, cancel)).Input.Basis();
+                }
+            }
+        }
+
+        return effects;
+    }
+
+    /// <summary>Whatever does something else from now on waits for a person once, see <see cref="SupplierProfile.AskNext"/>.</summary>
+    private async Task MarkAsync(RestorePlan plan, Dictionary<long, string> before, CancellationToken cancel)
+    {
+        var others = (await EffectsAsync(plan, cancel)).Where(one => before[one.Key] != one.Value).Select(one => one.Key).ToHashSet();
+        var changed = plan.Profiles.Where(one => one.Before is { } was && !Together.DoTheSame(was.Content, one.After.Content)).Select(one => one.After.Key).ToHashSet(StringComparer.Ordinal);
+        await db.Profiles.Where(x => others.Contains(x.Id) || changed.Contains(x.Key)).ForEachAsync(x => x.AskNext = plan.File.Kind, cancel);
+    }
 
     private async Task LetGoAsync(RestorePlan plan, CancellationToken cancel)
     {

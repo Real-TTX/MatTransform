@@ -7,7 +7,7 @@
   var focus = Model.FocusOn("Name");
 }
 <form class="mat-form" method="post" action="/register" novalidate asp-antiforgery="true">
-  <partial name="_MatFormSummary" model="ViewData.ModelState" />
+  <partial name="_Problem" model="ViewData.ModelState" />
   <mat-field name="Name" label="@T["Register.Name"]" required value="@Model.Name" autocomplete="name" autofocus="@(focus == "Name")" maxlength="@Limits.PersonName" msg-required="@T["Rule.Name"]" />
   <partial name="_Email" model="@(new EmailField(Model.Email, focus == "Email", "username"))" />
   <partial name="_Password" model="@(new PasswordField(New: true, focus == "Password"))" />

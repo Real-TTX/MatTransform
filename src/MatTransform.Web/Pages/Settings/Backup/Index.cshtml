@@ -7,17 +7,22 @@
   ViewData["Title"] = T["Backup.Title"];
   var (lines, view) = (Model.Lines, Model.View);
 }
-@if (view.Failure is { } failure && ViewData.ModelState.IsValid) @* otherwise the button has just said the same *@
+@if (view.Worry is { } worry && ViewData.ModelState.IsValid) @* otherwise the button has just said the same *@
 {
-  <div class="mat-alert mat-alert--danger" role="alert" id="failed">@UiHtml.Icon("x-circle")<div class="mat-alert__body"><strong>@T["Backup.Failed", T.When(failure.At)]</strong> @failure.Reason</div></div>
+  var isBad = worry.Kind is BackupWorryKind.Folder or BackupWorryKind.Failed;
+  <div class="mat-alert @(isBad ? "mat-alert--danger" : "mat-alert--warning")" role="alert" id="worry">@UiHtml.Icon(isBad ? "x-circle" : "alert")<div class="mat-alert__body">@BackupWorryText.Of(worry, isLong: true)</div></div>
 }
-<partial name="_MatFormSummary" model="ViewData.ModelState" />
+<partial name="_Problem" model="ViewData.ModelState" />
 <section class="mat-card" id="backups">
   <div class="mat-card__head tf-head">
     <div><h2 class="mat-card__title">@T["Backup.List"]</h2><p class="mat-card__sub">@T["Backup.When", BackupStore.KeepDays]</p></div>
     <form method="post" action="/settings/backup?handler=Make" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--primary" id="make">@UiHtml.Icon("archive")<span>@T["Backup.Make"]</span></button></form>
   </div>
-  @if (lines.Count == 0)
+  @if (view.Worry?.Kind == BackupWorryKind.Folder)
+  {
+    <div class="mat-card__foot tf-foot"><p class="mat-muted">@T["Backup.What"]</p></div>
+  }
+  else if (lines.Count == 0)
   {
     <partial name="_MatEmpty" model="@(new EmptyStateModel("archive", T["Backup.None"], T["Backup.What"], true))" />
   }
@@ -54,12 +59,33 @@
 </section>
 <section class="mat-card" id="restore">
   <div class="mat-card__head"><div><h2 class="mat-card__title">@T["Backup.Restore"]</h2><p class="mat-card__sub">@T["Backup.Restore.Sub"]</p></div></div>
-  <div class="mat-card__body"><partial name="_Send" /></div>
+  <div class="mat-card__body"><partial name="_Send" model="false" /></div>
 </section>
 <section class="mat-card" id="keep">
   <div class="mat-card__head"><div><h2 class="mat-card__title">@T["Keep.Title"]</h2><p class="mat-card__sub">@T["Keep.Sub"]</p></div></div>
-  <form class="mat-card__body tf-keep" method="post" action="/settings/backup?handler=Keep" novalidate asp-antiforgery="true">
-    <mat-field name="Keep" kind="select" label="@T["Keep.Label"]" options="@IndexModel.KeepChoices" value="@Model.Keep" />
-    <button type="submit" class="mat-btn mat-btn--secondary">@UiHtml.Icon("check")<span>@T["Page.Save"]</span></button>
-  </form>
+  @if (Model.Going is { } going)
+  {
+    <form class="mat-card__body" method="post" action="/settings/backup?handler=Keep" asp-antiforgery="true">
+      <input type="hidden" name="Keep" value="@Model.Keep" />
+      <input type="hidden" name="IsSure" value="true" />
+      <div class="mat-alert mat-alert--warning" role="alert" id="going">
+        @UiHtml.Icon("alert")
+        <div class="mat-alert__body">
+          <strong>@T.Count(going, "Keep.Ask")</strong>
+          @T[going == 1 ? "Keep.Ask.Then.One" : "Keep.Ask.Then"]
+          <div class="mat-alert__actions">
+            <button type="submit" class="mat-btn mat-btn--danger mat-btn--sm">@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+            <a class="mat-btn mat-btn--ghost mat-btn--sm" href="/settings/backup#keep">@T["Dialog.Cancel"]</a>
+          </div>
+        </div>
+      </div>
+    </form>
+  }
+  else
+  {
+    <form class="mat-card__body tf-keep" method="post" action="/settings/backup?handler=Keep#keep" novalidate asp-antiforgery="true">
+      <mat-field name="Keep" kind="select" label="@T["Keep.Label"]" options="@IndexModel.KeepChoices" value="@Model.Keep" />
+      <button type="submit" class="mat-btn mat-btn--secondary">@UiHtml.Icon("check")<span>@T["Page.Save"]</span></button>
+    </form>
+  }
 </section>

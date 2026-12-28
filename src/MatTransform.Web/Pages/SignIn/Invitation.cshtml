@@ -9,7 +9,7 @@
 @if (Model.Invitation is { } invitation)
 {
   <form class="mat-form" method="post" action="@HttpContext.Request.Path" novalidate asp-antiforgery="true">
-    <partial name="_MatFormSummary" model="ViewData.ModelState" />
+    <partial name="_Problem" model="ViewData.ModelState" />
     <div class="mat-field">
       <label class="mat-label" for="Email">@T["Email.Label"]</label>
       <input class="mat-input" type="email" id="Email" value="@invitation.Email" autocomplete="username" readonly />

@@ -36,16 +36,23 @@ internal sealed class BackupHandler(AppDbContext db, BackupMaker maker, JobQueue
 
     public async Task RunAsync(Job job, CancellationToken cancel)
     {
+        ArgumentNullException.ThrowIfNull(job);
+        if (job.Lost > 1) // the program has died twice on it, and a third time helps nobody
+        {
+            throw new BackupException(BackupTrouble.Stopped);
+        }
+
         await maker.MakeAsync(BackupOccasion.Nightly, null, cancel);
-        await PlanAsync(CancellationToken.None);
+        await AddNextAsync(CancellationToken.None);
     }
 
     public async Task<TimeSpan?> FailAsync(Job job, Exception error)
     {
         ArgumentNullException.ThrowIfNull(job);
         var trouble = (error as BackupException)?.Trouble ?? BackupTrouble.Other;
+        var isNews = job.Error is null; // the tries after it are not worth another mail
         job.Error = trouble.ToString();
-        if (job.Attempt == 1) // the tries after it are not worth another mail
+        if (isNews)
         {
             log.Add(LogAction.BackupFailed, Severity.Error, null, job.Error);
             foreach (var account in (await db.Accounts.AsNoTracking().Where(x => !x.Disabled).ToListAsync()).Where(account => account.Role.Has(Right.Manage)))
@@ -63,8 +70,16 @@ internal sealed class BackupHandler(AppDbContext db, BackupMaker maker, JobQueue
         return null;
     }
 
-    /// <summary>Sees to it that a backup is waiting for the next night.</summary>
+    /// <summary>Sees to it that a backup is waiting for the next night. One that is being made at this moment plans the next one itself, and when it fails it comes back in an hour.</summary>
     public async Task PlanAsync(CancellationToken cancel)
+    {
+        if (!await db.Jobs.AnyAsync(x => x.Kind == Name && x.State == JobState.Running, cancel))
+        {
+            await AddNextAsync(cancel);
+        }
+    }
+
+    private async Task AddNextAsync(CancellationToken cancel)
     {
         if (!await db.Jobs.AnyAsync(x => x.Kind == Name && x.State == JobState.Waiting, cancel))
         {

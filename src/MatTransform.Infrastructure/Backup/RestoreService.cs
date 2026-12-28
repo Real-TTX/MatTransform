@@ -20,19 +20,21 @@ namespace MatTransform.Infrastructure.Backup;
 public sealed record RestoreSource(string? Name, string? Sent);
 
 /// <summary>What the backup would change.</summary>
-/// <param name="Supplier">Whose profile it is, when there is only one in it.</param>
+/// <param name="Supplier">Whose profile it is, when the file is one profile and no backup of everything.</param>
+/// <param name="Profile">That profile as it is here already.</param>
 /// <param name="Created">When it was made, in UTC.</param>
 /// <param name="Seen">What the form carries along: only this is ever done.</param>
-public sealed record RestoreView(string? Supplier, DateTime Created, IReadOnlyList<AreaCount> Areas, string Seen);
+/// <param name="Keep">How many deliveries stay here and in the backup; nothing when it does not say it.</param>
+/// <param name="Rivals">Suppliers here whose lists are not recognised any more after that, see <see cref="RestorePlan.Rivals"/>.</param>
+public sealed record RestoreView(string? Supplier, long? Profile, DateTime Created, IReadOnlyList<AreaCount> Areas, string Seen, KeepCompared? Keep, IReadOnlyList<string> Rivals);
 
 /// <summary>What was done.</summary>
-public sealed record RestoreDone(int New, int Changed);
+/// <param name="Profile">The one from the file, when the file is one profile.</param>
+public sealed record RestoreDone(int New, int Changed, long? Profile = null);
 
 /// <summary>Restores a backup, step by step: look at it, choose, and then all of it at once or nothing.</summary>
-public sealed class RestoreService(AppDbContext db, BackupStore store, BackupMaker maker, InstallationReader installation, RestoreWriter writer, LogWriter log, FixedSettings settings)
+public sealed class RestoreService(AppDbContext db, BackupStore store, BackupMaker maker, InstallationReader installation, RestoreWriter writer, LogWriter log, FixedSettings settings, TimeProvider clock)
 {
-    /// <summary>Two people who restore at once do it one after the other. Whoever comes second finds that something has changed.</summary>
-    private const int RestoreLock = 7131;
 
     /// <summary>Takes in a file from somebody's computer. Nothing is changed by that.</summary>
     /// <returns>By this the same person finds it again within the next hour.</returns>
@@ -52,10 +54,11 @@ public sealed class RestoreService(AppDbContext db, BackupStore store, BackupMak
         var file = Read(actor, source);
         await using var moment = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancel);
         var plan = RestorePlan.Of(file, await installation.NowAsync(cancel), RestorePlan.AllAreas, await installation.BegunAsync(cancel));
-        return new RestoreView(file.Kind == BackupKind.Profile ? file.Profiles[0].Name : null, file.Created, [.. plan.Counts.Where(count => count.Area != RestoreArea.Settings || file.Settings is not null)], plan.Seen);
+        var isProfile = file.Kind == BackupKind.Profile;
+        return new RestoreView(isProfile ? file.Profiles[0].Name : null, await ProfileAsync(file, cancel), file.Created, [.. plan.Counts.Where(count => count.IsInFile || (!isProfile && count.OnlyHere > 0))], plan.Seen, plan.Keep, plan.Rivals);
     }
 
-    /// <summary>Makes a backup of what is here, and then does what the person has seen.</summary>
+    /// <summary>Makes a backup of what is here, and then does what the person has seen. When nothing comes of it that backup goes again.</summary>
     /// <param name="areas">What to take. The rest stays as it is.</param>
     /// <param name="seen">From <see cref="LookAsync"/>.</param>
     /// <exception cref="ConflictException">Something has changed since then. Nothing was done.</exception>
@@ -70,8 +73,13 @@ public sealed class RestoreService(AppDbContext db, BackupStore store, BackupMak
         }
 
         var file = Read(actor, source);
-        await SaveBeforeAsync(actor, cancel);
-        var done = await ChangeAsync(actor, file, areas, seen, cancel);
+        var hasNews = false;
+        await using (await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancel))
+        {
+            hasNews = (await PlanAsync(file, areas, seen, cancel)).Counts.Any(count => count.HasNews); // what cannot be done is said before anything is made
+        }
+
+        var done = hasNews ? await ChangeAsync(actor, file, areas, seen, await SaveBeforeAsync(actor, cancel), cancel) : new RestoreDone(0, 0, await ProfileAsync(file, cancel));
         if (source.Sent is { } sent)
         {
             store.DropSent(actor.Id, sent);
@@ -80,11 +88,19 @@ public sealed class RestoreService(AppDbContext db, BackupStore store, BackupMak
         return done;
     }
 
-    private async Task SaveBeforeAsync(Person actor, CancellationToken cancel)
+    /// <exception cref="ConflictException">It is not what the person has seen.</exception>
+    private async Task<RestorePlan> PlanAsync(BackupContent file, IReadOnlySet<RestoreArea> areas, string seen, CancellationToken cancel)
+    {
+        var (here, begun) = (await installation.NowAsync(cancel), await installation.BegunAsync(cancel));
+        return RestorePlan.Of(file, here, RestorePlan.AllAreas, begun).Seen == seen ? RestorePlan.Of(file, here, areas, begun) : throw new ConflictException();
+    }
+
+    /// <returns>What it is called.</returns>
+    private async Task<string> SaveBeforeAsync(Person actor, CancellationToken cancel)
     {
         try
         {
-            await maker.MakeAsync(BackupOccasion.Before, actor, cancel);
+            return await maker.MakeAsync(BackupOccasion.Before, actor, cancel);
         }
         catch (BackupException ex)
         {
@@ -92,29 +108,22 @@ public sealed class RestoreService(AppDbContext db, BackupStore store, BackupMak
         }
     }
 
-    private async Task<RestoreDone> ChangeAsync(Person actor, BackupContent file, IReadOnlySet<RestoreArea> areas, string seen, CancellationToken cancel)
+    /// <param name="before">The backup of what is here. It only stays when something may have changed since.</param>
+    private async Task<RestoreDone> ChangeAsync(Person actor, BackupContent file, IReadOnlySet<RestoreArea> areas, string seen, string before, CancellationToken cancel)
     {
+        var mayBeDone = false;
         try
         {
             await using var work = await db.Database.BeginTransactionAsync(cancel);
             await HoldAsync(cancel);
             await StillAllowed.DemandAsync(db, actor, Right.Manage, cancel);
-            var (here, begun) = (await installation.NowAsync(cancel), await installation.BegunAsync(cancel));
-            if (RestorePlan.Of(file, here, RestorePlan.AllAreas, begun).Seen != seen)
-            {
-                throw new ConflictException();
-            }
-
-            var plan = RestorePlan.Of(file, here, areas, begun);
+            var plan = await PlanAsync(file, areas, seen, cancel);
             var done = new RestoreDone(plan.Counts.Sum(count => count.New), plan.Counts.Sum(count => count.Changed));
-            if (done is { New: 0, Changed: 0 })
-            {
-                return done;
-            }
-
             await writer.WriteAsync(actor, plan, cancel);
             log.Add(LogAction.BackupRestored, Severity.Info, actor, DateOnly.FromDateTime(settings.Local(file.Created)).ToString("O", CultureInfo.InvariantCulture), Text(done.New), Text(done.Changed));
             await db.SaveChangesAsync(cancel);
+            done = done with { Profile = await ProfileAsync(file, cancel) };
+            mayBeDone = true; // when the connection breaks off now, nobody knows
             await work.CommitAsync(CancellationToken.None);
             return done;
         }
@@ -129,26 +138,35 @@ public sealed class RestoreService(AppDbContext db, BackupStore store, BackupMak
         finally
         {
             db.ChangeTracker.Clear();
+            if (!mayBeDone)
+            {
+                store.Delete(before);
+            }
         }
 
         static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Holds everything there is until the end, in the order in which everybody does: the profiles, then the targets. The lists themselves are not held: whoever calculates one looks again.</summary>
+    /// <summary>
+    /// Holds everything there is until the end, in the order in which everybody does: the profiles, then the targets. The lists themselves are not held: whoever calculates one looks again. The
+    /// settings are always there, so of two people who restore at once the second one waits here, also when there is nothing else yet, and finds that something has changed.
+    /// </summary>
     private async Task HoldAsync(CancellationToken cancel)
     {
-        await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({RestoreLock})", cancel);
         await db.Database.ExecuteSqlAsync($"""select 1 from "SupplierProfile" order by "Id" for update""", cancel);
         await db.Database.ExecuteSqlAsync($"""select 1 from "Target" order by "Id" for update""", cancel);
         await db.Database.ExecuteSqlAsync($"""select 1 from "SavedRule" order by "Id" for update""", cancel);
         await db.Database.ExecuteSqlAsync($"""select 1 from "Setting" for update""", cancel);
     }
 
+    private async Task<long?> ProfileAsync(BackupContent file, CancellationToken cancel) =>
+        file.Kind != BackupKind.Profile ? null : await db.Profiles.Where(x => x.Key == file.Profiles[0].Key).Select(x => (long?)x.Id).FirstOrDefaultAsync(cancel);
+
     private BackupContent Read(Person actor, RestoreSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
         using var file = source.Sent is { } sent ? store.OpenSent(actor.Id, sent) : store.Open(source.Name ?? "");
-        return BackupReader.Read(file);
+        return BackupReader.Read(file, clock.GetUtcNow().UtcDateTime);
     }
 
     private static void Check(Person actor)

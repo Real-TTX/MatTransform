@@ -1,0 +1,105 @@
+@using MatTransform.Core.Backup
+@using MatTransform.Web.Pages.Settings.Backup
+@model RestorePage
+@* What a file would change, by area and by name, and the button that does it. *@
+<partial name="_Problem" model="ViewData.ModelState" />
+@if (Model.View is not { } view)
+{
+  <partial name="_Send" model="Model.IsProfile" />
+}
+else if (!Model.HasNews)
+{
+  <section class="mat-card tf-nothing" id="nothing">
+    <h2>@UiHtml.Icon("check-circle")<span>@T[Model.IsProfile ? "Take.Nothing" : "Restore.Nothing"]</span></h2>
+    @if (Model.KeepText is { } keep)
+    {
+      <p class="mat-muted">@keep</p>
+    }
+  </section>
+  <div class="mat-btn-row mat-btn-row--form">
+    @if (view.Profile is { } profile)
+    {
+      <a class="mat-btn mat-btn--primary" href="/profiles/@profile">@UiHtml.Icon("layers")<span>@T["Take.Open"]</span></a>
+    }
+    <a class="mat-btn mat-btn--secondary" href="@Model.BackUrl">@UiHtml.Icon("back")<span>@T["Page.Back"]</span></a>
+  </div>
+}
+else
+{
+  var notes = new[]
+  {
+    !Model.IsProfile && view.Areas.Any(line => line.OnlyHere > 0) ? T["Restore.Stays"] : null,
+    view.Areas.Any(Model.IsShared) ? T["Take.Shared"] : null,
+    view.Rivals.Count == 0 ? null : T["Restore.Rival", T.And(view.Rivals)],
+  }.OfType<string>().ToList();
+  <form class="mat-form" method="post" action="@Context.Request.Path" asp-antiforgery="true">
+    <input type="hidden" name="Name" value="@Model.Name" />
+    <input type="hidden" name="Sent" value="@Model.Sent" />
+    <input type="hidden" name="Seen" value="@view.Seen" />
+    <section class="mat-card">
+      <mat-table caption="@T["Restore.Table"]" class="tf-restore">
+        <thead>
+          <tr>
+            <th scope="col">@T["Restore.Area"]</th><th scope="col" class="mat-num">@T["Restore.New"]</th><th scope="col" class="mat-num">@T["Restore.Changed"]</th><th scope="col" class="mat-num">@T["Restore.Same"]</th>
+            @if (!Model.IsProfile)
+            {
+              <th scope="col" class="mat-num">@T["Restore.OnlyHere"]</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var line in view.Areas)
+          {
+            var name = T["RestoreArea." + line.Area];
+            <tr>
+              <td data-label="@T["Restore.Area"]" class="mat-table__primary">
+                @if (line.HasNews)
+                {
+                  <label class="mat-check"><input type="checkbox" name="Areas" value="@line.Area" checked="@Model.IsWanted(line)" /><span class="mat-check__text">@name</span></label>
+                }
+                else
+                {
+                  <span class="tf-same">@UiHtml.Icon("check")<span>@name</span></span>
+                }
+                @if (line.NewNames.Count > 0)
+                {
+                  <small class="tf-sub">@T["Restore.New"]: @RestorePage.NamesOf(line.NewNames)</small>
+                }
+                @if (line.ChangedNames.Count > 0)
+                {
+                  <small class="tf-sub">@T["Restore.Changed"]: @RestorePage.NamesOf(line.ChangedNames)</small>
+                }
+                @if (line.Area == RestoreArea.Settings && Model.KeepText is { } keep)
+                {
+                  <small class="tf-sub">@keep</small>
+                }
+              </td>
+              <td data-label="@T["Restore.New"]" class="mat-num mat-table__keep-label @(line.New > 0 ? "tf-news" : "tf-zero")">@UiHtml.Number(line.New)</td>
+              <td data-label="@T["Restore.Changed"]" class="mat-num mat-table__keep-label @(line.Changed > 0 ? "tf-news" : "tf-zero")">@UiHtml.Number(line.Changed)</td>
+              <td data-label="@T["Restore.Same"]" class="mat-num mat-table__keep-label @(line.Same == 0 && line.HasNews ? "tf-zero" : "")">@UiHtml.Number(line.Same)</td>
+              @if (!Model.IsProfile)
+              {
+                <td data-label="@T["Restore.OnlyHere"]" class="mat-num mat-table__keep-label @(line.OnlyHere > 0 ? "" : "tf-zero")">@UiHtml.Number(line.OnlyHere)</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </mat-table>
+      @if (notes.Count > 0)
+      {
+        <div class="mat-card__foot" id="note">@foreach (var note in notes) { <p class="mat-muted">@note</p> }</div>
+      }
+    </section>
+    <div class="mat-btn-row mat-btn-row--form">
+      @if (Model.IsProfile)
+      {
+        <button type="submit" class="mat-btn mat-btn--primary" id="do" data-confirm-title="@T["Take.Ask", view.Supplier]" data-confirm="@T["Restore.Then"]" data-confirm-ok="@T["Take.Do"]">@UiHtml.Icon("check")<span>@T["Take.Do"]</span></button>
+      }
+      else
+      {
+        <button type="submit" class="mat-btn mat-btn--primary" id="do" data-confirm-title="@T["Restore.Ask"]" data-confirm="@T["Restore.Then"]" data-confirm-ok="@T["Backup.Restore"]">@UiHtml.Icon("restore")<span>@T["Backup.Restore"]</span></button>
+      }
+      <a class="mat-btn mat-btn--secondary" href="@Model.BackUrl">@UiHtml.Icon("back")<span>@T["Page.Back"]</span></a>
+    </div>
+  </form>
+}

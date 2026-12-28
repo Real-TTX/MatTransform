@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using MatTransform.Core;
+using MatTransform.Core.Backup;
 using MatTransform.Core.Deliveries;
 using MatTransform.Core.Profiles;
 using MatTransform.Engine.Reading;
@@ -14,7 +15,8 @@ namespace MatTransform.Infrastructure.Deliveries;
 /// <summary>What became of a list.</summary>
 /// <param name="Columns">The columns as the profile reads them; nothing when it cannot.</param>
 /// <param name="Last">The run it was compared with.</param>
-internal sealed record Calculated(DeliveryRun Run, IReadOnlyList<FoundColumn>? Columns, long? Last);
+/// <param name="AskNext">What the profile said about a restore, see <see cref="SupplierProfile.AskNext"/>.</param>
+internal sealed record Calculated(DeliveryRun Run, IReadOnlyList<FoundColumn>? Columns, long? Last, BackupKind? AskNext);
 
 /// <summary>
 /// Takes a whole list through its profile: once to see what comes of it, and once more for every file that is wanted. Files that nobody has asked for are only written when
@@ -46,14 +48,15 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
                 columns = FoundList.Of(table).Columns;
                 return new RunPass(table, input, done => Show(file, done, rented.File.RowCount), last.Run?.Articles);
             }, cancel);
-            var examined = prepared.Examine(version.Content, pass.MissingColumns, pass.MissingRules, pass.DamagedCharacters, last.IsFirst) with { Lists = pass.Others(version.Content), IsAlone = last.Run is not { Levels.Count: > 0 } && delivery.WrittenRunId is null, IsBeforeUpdate = last.Run is not null };
+            var examined = prepared.Examine(version.Content, pass.MissingColumns, pass.MissingRules, pass.DamagedCharacters, last.IsFirst) with { FromBackup = profile.AskNext, Lists = pass.Others(version.Content), IsAlone = last.Run is not { Levels.Count: > 0 } && delivery.WrittenRunId is null, IsBeforeUpdate = last.Run is not null };
             if (pass.MissingColumns.Count > 0) // every row would lack it, and no number would tell anything
             {
                 run.Reasons = WithWay(RunJudge.Of(examined));
-                return new Calculated(run, columns, last.Run?.Id);
+                return new Calculated(run, columns, last.Run?.Id, profile.AskNext);
             }
 
             var now = settings.Now(clock);
+            var today = DateOnly.FromDateTime(now);
             var names = OutputNames.Of(input.Outputs, delivery.FileName, profile.Name, now);
             var heldBack = new OutputFile { Kind = OutputFileKind.HeldBack, FileName = OutputNames.Free(HeldBackCsv.NameFor(profile.Name, order.Language, now), [.. names.Values]) };
             var isBroken = RunJudge.Blocking(examined).Any();
@@ -78,7 +81,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
                     }
                 }
 
-                return new Calculated(run, columns, last.Run?.Id);
+                return new Calculated(run, columns, last.Run?.Id, profile.AskNext);
             }
 
             foreach (var (at, output) in chosen.Index())
@@ -96,7 +99,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
             }
 
             await JudgeAsync();
-            return new Calculated(run, columns, last.Run?.Id);
+            return new Calculated(run, columns, last.Run?.Id, profile.AskNext);
 
             StagedFile Begin(RunOutput output) => files.Add(new OutputFile { Kind = OutputFileKind.Output, OutputKey = output.Key, Name = output.Name, FileName = names[output.Key] });
 
@@ -108,7 +111,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
                     Good = run.Good,
                     IsAllLeftOut = run.Read > 0 && run.Dropped == run.Read,
                     Replaced = pass.Replaced,
-                    Odd = last.Run is { Levels.Count: > 0 } before && !isBroken && run.Good > 0 ? await lists.WithAsync(delivery, run, before, pass.Compare(before, run, basis, profile.Name), cancel) : [],
+                    Odd = isBroken || run.Good == 0 ? [] : last.Run is { Levels.Count: > 0 } before ? await lists.WithAsync(delivery, run, before, pass.Compare(before, run, basis, profile.Name, today), cancel) : pass.Compare(null, run, basis, profile.Name, today),
                 }));
             }
 
@@ -141,7 +144,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
         }
 
         files.Drop();
-        return new Calculated(run, null, last.Run?.Id);
+        return new Calculated(run, null, last.Run?.Id, profile.AskNext);
 
         void Show(int file, int done, int rows) => progress.Set(delivery.Id, new RunState(chosen.Count > 0 ? RunMode.Write : RunMode.Judge, file, Math.Max(1, chosen.Count), done, rows));
 

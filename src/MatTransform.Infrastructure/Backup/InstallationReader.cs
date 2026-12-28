@@ -44,6 +44,7 @@ public sealed class InstallationReader(AppDbContext db, TimeProvider clock)
         return Of(profile, newest);
     }
 
-    private static BackupProfile Of(SupplierProfile profile, IEnumerable<ProfileVersion> versions) => new(profile.Key, profile.Name,
-        [.. versions.Select(version => new BackupVersion(version.Number, version.Content, version.Title, version.CreateDate))], profile.KnownColumns, profile.FileStem, profile.Description);
+    /// <summary>A version from later than now was made while the clock of the server was wrong. Nobody would take a backup that says so.</summary>
+    private BackupProfile Of(SupplierProfile profile, IEnumerable<ProfileVersion> versions) => new(profile.Key, profile.Name,
+        [.. versions.Select(version => new BackupVersion(version.Number, version.Content, version.Title, version.CreateDate < clock.GetUtcNow().UtcDateTime ? version.CreateDate : clock.GetUtcNow().UtcDateTime))], profile.KnownColumns, profile.FileStem, profile.Description);
 }

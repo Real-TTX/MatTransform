@@ -1,3 +1,4 @@
+using System.Globalization;
 using MatTransform.Core.Documents;
 using MatTransform.Engine.Mapping;
 
@@ -65,6 +66,15 @@ internal sealed class ValueCompare(DeliveryRun last, DeliveryRun run, SameArticl
             return one.Second with { Always = isSameAgain || one.Third.Compared == 0 ? was : one.Third.Changed * (was ? 4 : 2) >= one.Third.Compared };
         })];
     }
+
+    /// <summary>One day in all articles that is more than a year away, like 2072 instead of 2027. When the last list had such a day too it is what the supplier writes, like "valid until 2099".</summary>
+    /// <param name="last">The last list; nothing when this is the first one.</param>
+    public static CheckReason? Far(DeliveryRun? last, DeliveryRun run, TargetField field, DateOnly today) =>
+        DayOf(run, field) is { } day && day > today.AddYears(1) && !(last is not null && DayOf(last, field) > today.AddYears(1))
+            ? new CheckReason(CheckCode.FarDate, field.Name, day.ToString("O", CultureInfo.InvariantCulture)) : null;
+
+    private static DateOnly? DayOf(DeliveryRun run, TargetField field) =>
+        IsDate(field) && RunCompare.LevelOf(run, field.Id) is { Only: { } only } level && level.Filled * 2 >= run.Good && DateTime.TryParse(only, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? DateOnly.FromDateTime(day) : null;
 
     /// <summary>What says more than that the field has changed.</summary>
     private CheckReason? Special(TargetField field)

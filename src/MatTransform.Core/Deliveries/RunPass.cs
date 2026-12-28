@@ -108,7 +108,8 @@ public sealed class RunPass
     }
 
     /// <summary>What is different from the last list of the supplier. Only after <see cref="Fill"/>, and for a pass that was told its articles.</summary>
-    public IReadOnlyList<CheckReason> Compare(DeliveryRun last, DeliveryRun run, string basis, string supplier) => RunCompare.With(last, run, _same, basis, supplier);
+    /// <param name="last">Nothing when there is none: then only what is strange in the list itself.</param>
+    public IReadOnlyList<CheckReason> Compare(DeliveryRun? last, DeliveryRun run, string basis, string supplier, DateOnly today) => last is null ? [.. RunCompare.Alone(null, run, today)] : RunCompare.With(last, run, _same, basis, supplier, today);
 
     private string UnitOf(ResultRow row, int field) => _columns[field] is var column and >= 0 ? PriceUnit.Of(row.Source.Cells[column]) : "";
 

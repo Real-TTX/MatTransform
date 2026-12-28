@@ -10,7 +10,7 @@
     ViewData["Parents"] = new Crumb[] { new(T["Nav.Profiles"], "/profiles"), new(supplier, $"/profiles/{Model.Profile}") };
   }
 }
-<partial name="_MatFormSummary" model="ViewData.ModelState" />
+<partial name="_Problem" model="ViewData.ModelState" />
 @if (Model.Arrival is { } arrival)
 {
   <div class="mat-alert mat-alert--danger" role="alert">

@@ -20,6 +20,9 @@ public sealed class IndexModel(ProfileService profiles) : PersonPage
     /// <summary>A profile comes from a price list, and not everybody may make one.</summary>
     public bool MayBegin => Person.Can(Right.EditProfiles) && Person.Can(Right.Deliver);
 
+    /// <summary>A profile from a file may bring targets and rules along.</summary>
+    public bool MayTake => Person.Can(Right.Manage);
+
     public async Task OnGetAsync()
     {
         var search = ListQuery.Text(Request, "q");

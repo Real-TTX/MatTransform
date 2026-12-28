@@ -1,4 +1,5 @@
 using MatTransform.Core.Accounts;
+using MatTransform.Core.Backup;
 using MatTransform.Core.Deliveries;
 using MatTransform.Engine.Writing;
 using MatTransform.Tests.Support;
@@ -50,6 +51,8 @@ public sealed class RunJudgeTests
                 CheckCode.OneValue => new(code, "Bestand", "12", "0", "WholeNumber"),
                 CheckCode.BrokenLetters => new(code, "Bezeichnung", "12", "K?bel"),
                 CheckCode.OlderDate => new(code, "Gültig ab", "2027-01-01", "2027-02-01"),
+                CheckCode.FarDate => new(code, "Gültig ab", "2072-02-01"),
+                CheckCode.FromBackup => new(code, nameof(BackupKind.Backup)),
                 CheckCode.CameTogether => CheckReason.Together("april.csv", 7),
                 CheckCode.UnitChanged => new(code, "Preis netto", "1", "30", "eur", "eur/100stk"),
                 CheckCode.UnitNew or CheckCode.UnitGone => new(code, "Preis netto", "eur"),

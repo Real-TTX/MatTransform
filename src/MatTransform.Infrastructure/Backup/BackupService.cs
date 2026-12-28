@@ -7,34 +7,93 @@ using MatTransform.Core.Rights;
 using MatTransform.Core.Settings;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.Data;
+using MatTransform.Infrastructure.Housekeeping;
 using MatTransform.Infrastructure.Log;
+using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Backup;
 
 /// <summary>What the page about backups shows.</summary>
-/// <param name="Failure">Nothing when the last one was made.</param>
-public sealed record BackupView(IReadOnlyList<BackupLine> Backups, BackupFailure? Failure, int KeepDeliveries);
+/// <param name="Worry">Nothing when all is well.</param>
+public sealed record BackupView(IReadOnlyList<BackupLine> Backups, BackupWorry? Worry, int KeepDeliveries);
 
-/// <summary>The last backup could not be made.</summary>
-/// <param name="At">When that was, in UTC.</param>
-public sealed record BackupFailure(DateTime At, string Reason);
+/// <summary>What may be wrong with the backups, the worst first. Each has its sentence <c>BackupWorry.&lt;name&gt;</c>.</summary>
+public enum BackupWorryKind
+{
+    /// <summary>Nobody can say which ones there are.</summary>
+    Folder,
+
+    /// <summary>The last one could not be made.</summary>
+    Failed,
+
+    /// <summary>There has been none for some nights.</summary>
+    Old,
+
+    /// <summary>A damaged profile is not in the last one.</summary>
+    Without,
+
+    /// <summary>The last one holds fewer versions than usual.</summary>
+    Short,
+}
+
+/// <param name="At">When it failed, or when the last one of a night was made, in UTC; nothing when there is none.</param>
+/// <param name="Text">Why it failed, the names of the profiles, or how many versions there are.</param>
+public sealed record BackupWorry(BackupWorryKind Kind, DateTime? At = null, string Text = "")
+{
+    /// <summary>Somebody should do something about it.</summary>
+    public bool IsUrgent => Kind != BackupWorryKind.Short;
+}
 
 /// <summary>The backups and how long deliveries stay.</summary>
-public sealed class BackupService(AppDbContext db, BackupStore store, BackupMaker maker, InstallationReader installation, LogWriter log)
+public sealed class BackupService(AppDbContext db, BackupStore store, BackupMaker maker, InstallationReader installation, DeliveryClearer deliveries, LogWriter log, FixedSettings settings, TimeProvider clock)
 {
+    /// <summary>One night may be missed: the app was off, and it makes up for it. After two something is wrong.</summary>
+    private static readonly TimeSpan Overdue = TimeSpan.FromDays(2);
+
     public async Task<BackupView> ViewAsync(Person actor, CancellationToken cancel = default)
     {
         Check(actor);
-        return new BackupView(store.List(), await FailureAsync(actor, cancel), await db.Settings.Select(x => x.KeepDeliveries).SingleAsync(cancel));
+        return new BackupView(Files() ?? [], await WorryAsync(actor, cancel), await db.Settings.Select(x => x.KeepDeliveries).SingleAsync(cancel));
     }
 
-    /// <summary>Whether somebody has to look after the backups. The last one counts, whoever has made it.</summary>
-    public async Task<BackupFailure?> FailureAsync(Person actor, CancellationToken cancel = default)
+    /// <summary>
+    /// Whether somebody has to look after the backups. The last one counts, whoever has made it. Whether the nights are all right the files say and not the log: a program that is ended before it can
+    /// say that something failed writes nothing down.
+    /// </summary>
+    public async Task<BackupWorry?> WorryAsync(Person actor, CancellationToken cancel = default)
     {
         Check(actor);
-        var last = await db.Log.AsNoTracking().Where(x => x.Action == LogAction.BackupMade || x.Action == LogAction.BackupFailed).OrderByDescending(x => x.Id).FirstOrDefaultAsync(cancel);
-        return last is not { Action: LogAction.BackupFailed } ? null : new BackupFailure(last.CreateDate, TextCatalog.Get(actor.Language, "BackupTrouble." + last.Values[0]));
+        if (Files() is not { } files)
+        {
+            return new BackupWorry(BackupWorryKind.Folder);
+        }
+
+        var last = await db.Log.AsNoTracking().Where(x => x.Action == LogAction.BackupMade || x.Action == LogAction.BackupFailed || x.Action == LogAction.BackupWithout || x.Action == LogAction.BackupShort).OrderByDescending(x => x.Id).FirstOrDefaultAsync(cancel);
+        if (last is { Action: LogAction.BackupFailed })
+        {
+            return new BackupWorry(BackupWorryKind.Failed, last.CreateDate, TextCatalog.Get(actor.Language, "BackupTrouble." + last.Values[0]));
+        }
+
+        var night = files.FirstOrDefault(line => line.Occasion == BackupOccasion.Nightly)?.At;
+        var since = night ?? settings.Local(await db.Accounts.MinAsync(x => x.CreateDate, cancel)); // on a new installation there was no night yet
+        return since < settings.Now(clock) - Overdue ? new BackupWorry(BackupWorryKind.Old, night is { } at ? settings.Utc(at) : null)
+            : last is { Action: LogAction.BackupWithout } ? new BackupWorry(BackupWorryKind.Without, last.CreateDate, last.Values[0])
+            : last is { Action: LogAction.BackupShort } ? new BackupWorry(BackupWorryKind.Short, last.CreateDate, last.Values[0])
+            : null;
+    }
+
+    /// <returns>Nothing when the folder cannot be read.</returns>
+    private IReadOnlyList<BackupLine>? Files()
+    {
+        try
+        {
+            return store.List();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Makes one now.</summary>
@@ -74,8 +133,10 @@ public sealed class BackupService(AppDbContext db, BackupStore store, BackupMake
 
     /// <summary>How many finished deliveries stay for each supplier.</summary>
     /// <param name="number">One of <see cref="Setting.KeepChoices"/>.</param>
+    /// <param name="isSure">The person knows that deliveries go.</param>
+    /// <returns>How many would go; then nothing was changed, and the person has to be asked. Nothing when it is done.</returns>
     /// <exception cref="RuleException">It is none of them.</exception>
-    public async Task SaveKeepAsync(Person actor, int number, CancellationToken cancel = default)
+    public async Task<int?> SaveKeepAsync(Person actor, int number, bool isSure, CancellationToken cancel = default)
     {
         Check(actor);
         if (!Setting.KeepChoices.Contains(number))
@@ -88,12 +149,18 @@ public sealed class BackupService(AppDbContext db, BackupStore store, BackupMake
         await StillAllowed.DemandAsync(db, actor, Right.Manage, cancel);
         if (setting.KeepDeliveries != number)
         {
+            if (!isSure && await deliveries.CountAsync(number, cancel) is > 0 and var gone)
+            {
+                return gone;
+            }
+
             setting.KeepDeliveries = number;
             log.Add(LogAction.KeepChanged, Severity.Info, actor, number.ToString(CultureInfo.InvariantCulture));
             await db.SaveChangesAsync(cancel);
         }
 
         await work.CommitAsync(CancellationToken.None);
+        return null;
     }
 
     /// <summary>One profile as a file, with what it needs.</summary>

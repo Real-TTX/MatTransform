@@ -62,6 +62,30 @@ public sealed class DatabaseStarterTests(TestDatabases databases)
         }
     }
 
+    /// <summary>The steps of that version were put together into one, so nothing leads on from there. A newer program would not help either.</summary>
+    [DbFact]
+    public async Task A_database_of_a_test_version_is_told_apart_from_one_of_a_newer_program()
+    {
+        var connection = await databases.CreateAsync(migrated: false);
+        try
+        {
+            await using (var db = TestDatabases.Open(connection))
+            {
+                var history = db.GetService<IHistoryRepository>();
+                await db.Database.ExecuteSqlRawAsync(history.GetCreateScript());
+                await db.Database.ExecuteSqlRawAsync(history.GetInsertScript(new HistoryRow("20260901000000_Initial", "10.0.0")));
+            }
+
+            var refused = await Assert.ThrowsAsync<DatabaseStartException>(() => StartAsync(connection, NeverWarned));
+            Assert.Contains("a test version from before the first release", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("Start with a new, empty database", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await TestDatabases.DropAsync(connection);
+        }
+    }
+
     [DbFact]
     public async Task A_change_that_does_not_fit_is_named_at_once()
     {

@@ -569,6 +569,7 @@ namespace MatTransform.Infrastructure.Migrations
                     CurrentVersionId = table.Column<long>(type: "bigint", nullable: true),
                     KnownColumns = table.Column<string>(type: "json", nullable: false),
                     FileStem = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    AskNext = table.Column<int>(type: "integer", nullable: true),
                     CreateDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     CreateUserId = table.Column<long>(type: "bigint", nullable: false),
                     UpdateDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),

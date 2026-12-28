@@ -229,7 +229,7 @@ public sealed class RestoreSafetyTests(TestApp app) : IClassFixture<TestApp>
     private static string Current(string state)
     {
         using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(state[..state.LastIndexOf('\n')]));
-        var content = BackupReader.Read(stream);
+        var content = BackupReader.Read(stream, DateTime.UtcNow.AddYears(50));
         return string.Join('\n', content.Targets.Select(EngineJson.Write).Concat(content.Rules.Select(EngineJson.Write)).Concat(content.Profiles.Select(profile => profile.Name + EngineJson.Write(profile.Content with { Touched = [] }))));
     }
 

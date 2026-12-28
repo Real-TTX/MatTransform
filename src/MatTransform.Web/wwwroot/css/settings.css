@@ -29,8 +29,15 @@
 .tf-head .mat-btn .mat-icon { color: inherit; font-size: 1.15em; }
 .tf-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-5); }
 .tf-foot p, .tf-restore + .mat-card__foot p { margin: 0; }
+.tf-restore + .mat-card__foot { flex-direction: column; align-items: flex-start; gap: var(--mat-space-1); }
+.tf-restore .tf-sub { padding-left: calc(20px + var(--mat-space-3)); }
+.tf-nothing { padding: var(--mat-space-5); }
+.tf-nothing h2 { display: flex; align-items: center; gap: var(--mat-space-3); margin: 0; font-size: var(--mat-fs-lg); }
+.tf-nothing h2 .mat-icon { flex: none; color: var(--mat-success); font-size: 1.4em; }
+.tf-nothing p { margin: var(--mat-space-2) 0 0; }
 .tf-foot p { flex: 1 1 300px; font-size: var(--mat-fs-sm); }
 .tf-foot .mat-btn { margin-inline: calc(var(--mat-space-3) * -1); }
+.tf-backups, .tf-restore { --mat-table-pad-x: var(--mat-card-pad, var(--mat-space-6)); } /* the first column begins where the heading of the card does */
 .tf-keep { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--mat-space-4); }
 .tf-keep .mat-field { flex: 0 1 280px; }
 .tf-same { display: flex; align-items: center; gap: var(--mat-space-3); color: var(--mat-text-muted); }
@@ -41,6 +48,6 @@
 @media (max-width: 720px) {
   .tf-head { flex-direction: column; align-items: stretch; }
   .tf-head .mat-btn { width: 100%; }
-  .tf-backups .mat-table__actions .mat-icon { display: none; } /* the words alone fit side by side */
+
   .tf-restore .tf-zero { display: none !important; } /* only what there is; the rows as cards come from the toolkit with a stronger rule */
 }

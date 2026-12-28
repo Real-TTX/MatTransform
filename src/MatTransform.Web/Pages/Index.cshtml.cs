@@ -44,8 +44,8 @@ public sealed class IndexModel(DeliveryService deliveries, BackupService backups
     /// <summary>What has gone out last.</summary>
     public IReadOnlyList<WrittenLine> Written { get; private set; } = [];
 
-    /// <summary>There is no new backup, and this person may do something about it.</summary>
-    public bool BackupFailed { get; private set; }
+    /// <summary>What is wrong with the backups, when this person may do something about it.</summary>
+    public BackupWorry? BackupWorry { get; private set; }
 
     /// <summary>Nothing has ever arrived.</summary>
     public bool IsNew { get; private set; }
@@ -55,7 +55,7 @@ public sealed class IndexModel(DeliveryService deliveries, BackupService backups
         Waiting = await deliveries.WaitingAsync(Person, Ct);
         Written = await deliveries.WrittenAsync(Person, Ct);
         IsNew = Waiting.Total == 0 && await deliveries.CountAsync(Person, Ct) == 0;
-        BackupFailed = Person.Can(Right.Manage) && await backups.FailureAsync(Person, Ct) is not null;
+        BackupWorry = Person.Can(Right.Manage) && await backups.WorryAsync(Person, Ct) is { IsUrgent: true } worry ? worry : null;
     }
 
     internal static string GreetingAt(int hour) => hour switch

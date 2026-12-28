@@ -9,13 +9,15 @@ namespace MatTransform.Tests.Support;
 internal static class Locks
 {
     /// <summary>Holds something while the others line up behind it, and lets go then.</summary>
+    /// <param name="hold">May change something too.</param>
     /// <param name="line">Gets what waits until so many of them stand still.</param>
-    public static Task WhileAsync(this TestApp app, FormattableString hold, Func<Func<int, Task>, Task> line) => app.WithDbAsync(async db =>
+    /// <param name="stays">What was changed holds from then on. Otherwise it is taken back.</param>
+    public static Task WhileAsync(this TestApp app, FormattableString hold, Func<Func<int, Task>, Task> line, bool stays = false) => app.WithDbAsync(async db =>
     {
         await using var work = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlAsync(hold);
         await line(count => WaitingAsync(db, count));
-        await work.RollbackAsync();
+        await (stays ? work.CommitAsync() : work.RollbackAsync());
         return true;
     });
 

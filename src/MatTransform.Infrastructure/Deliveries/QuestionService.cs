@@ -97,8 +97,9 @@ public sealed class QuestionService(AppDbContext db, RunInputs inputs, JobQueue 
         var before = last is null ? null : await db.Deliveries.AsNoTracking().Where(x => x.WrittenRunId == last).Select(x => new { x.CreateDate, x.ReadColumns, x.Found }).SingleOrDefaultAsync(cancel);
         var content = version.Content with { Profile = prepared.Input.Profile };
         var questions = ColumnQuestion.Of(content, ColumnQuestion.Missing(content.Profile, now, prepared.Named), now, before?.ReadColumns ?? before?.Found?.Columns ?? [], prepared.Target.Fields, prepared.Target.Words, prepared.Named, await EarlierAsync(version, cancel));
+        var isAsked = version.Content.AlwaysAsk || delivery.IsByHand || await db.Profiles.AnyAsync(x => x.Id == version.ProfileId && x.AskNext != null, cancel);
         var written = await db.Runs.Where(x => x.Id == delivery.WrittenRunId).Select(x => (DateTime?)x.EndedAt).SingleOrDefaultAsync(cancel);
-        return new OpenQuestion(delivery.FileName, delivery.Supplier ?? "", version.Number, before?.CreateDate, questions, now, delivery.Answers, written, MayGo: written is null && before is not null && !version.Content.AlwaysAsk && !delivery.IsByHand);
+        return new OpenQuestion(delivery.FileName, delivery.Supplier ?? "", version.Number, before?.CreateDate, questions, now, delivery.Answers, written, MayGo: written is null && before is not null && !isAsked);
     }
 
     /// <summary>The columns of the fields in the versions before, the newest first.</summary>

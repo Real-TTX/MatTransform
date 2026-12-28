@@ -58,6 +58,8 @@ A list goes out without anybody looking at it only when all of this is true. In 
 4. **It is the newest one** (`ListOrder`), see below.
 5. **Nothing is strange** (`RunCompare`), see below.
 6. **The profile does not say "always ask first"**. Profiles from before this was possible do.
+7. **No restore has changed what the profile does** (`SupplierProfile.AskNext`): itself, its target, an output or a saved rule. A restore can bring a mistake back that somebody has corrected, and then the list looks exactly like the last one. The mark goes when
+   a person lets a list go out with the version that holds now.
 
 ### What is compared
 
@@ -83,6 +85,7 @@ next field that tells variants apart. When there is none, every list waits, and 
 | | umlauts are broken ("KÃ¼bel", "K?bel") in more articles than before |
 | | a field is empty in many more articles, or was empty in more than 80 % and is filled in more than half |
 | Dates | one day stands in all articles, and it is an earlier one than last time. A later one is what everybody expects |
+| | one day stands in all articles, and it is more than a year away, like 2072 instead of 2027. When the last list had such a day too, like "valid until 2099", it is no news. The first list of a supplier says it too, on the page on which it waits |
 | Profile | the profile, its target or a saved rule does something else. A new field of the target that the profile does not fill is nothing of that kind |
 
 **A field that always changes** (`FieldLevel.Always`), like a stock, waits once. It is one from the list on in which half of the articles have another value, and stays one as long as it is a quarter. The name and the EAN never are, and a list with the

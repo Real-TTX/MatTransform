@@ -40,6 +40,7 @@ public sealed partial class BackupStore
     private readonly FileStore _files;
     private readonly FixedSettings _settings;
     private readonly TimeProvider _clock;
+    private readonly Lock _naming = new();
 
     public BackupStore(FixedSettings settings, FileStore files, TimeProvider clock)
     {
@@ -48,9 +49,14 @@ public sealed partial class BackupStore
         _folder = Path.Combine(settings.DataFolder, "backups");
     }
 
+    /// <summary>How large a backup may become.</summary>
+    internal long Most { get; set; } = Limits.Backup;
+
     /// <summary>All backups, the newest first.</summary>
-    public IReadOnlyList<BackupLine> List() =>
-        !Directory.Exists(_folder) ? [] : [.. new DirectoryInfo(_folder).EnumerateFiles().Select(LineOf).OfType<BackupLine>().OrderByDescending(line => line.At).ThenByDescending(line => line.Name, StringComparer.Ordinal)];
+    /// <exception cref="IOException">The folder cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The same.</exception>
+    public IReadOnlyList<BackupLine> List() => File.Exists(_folder) ? throw new IOException("There is a file in the place of the folder.")
+        : !Directory.Exists(_folder) ? [] : [.. new DirectoryInfo(_folder).EnumerateFiles().Select(LineOf).OfType<BackupLine>().OrderByDescending(line => line.At)];
 
     /// <summary>A backup for reading.</summary>
     /// <exception cref="NotFoundException">There is none of this name.</exception>
@@ -75,15 +81,28 @@ public sealed partial class BackupStore
         return new StagedFile(Path.Combine(_files.TempFolder, Path.GetRandomFileName()), () => _files.HasRoomFor(0));
     }
 
-    /// <summary>Puts a finished file into the folder. From this moment on it is a backup, and never half of one.</summary>
+    /// <summary>
+    /// Puts a finished file into the folder. From this moment on it is a backup, and never half of one. Only its name says when it was made, so every second belongs to one backup: whatever comes
+    /// later in the same second gets the next one. Otherwise nobody could tell which of the two is the newer one.
+    /// </summary>
     /// <returns>What it is called.</returns>
     internal string Keep(StagedFile file, BackupOccasion occasion)
     {
         ArgumentNullException.ThrowIfNull(file);
-        var sign = RandomNumberGenerator.GetString("abcdefghijkmnpqrstuvwxyz23456789", 4); // two may be made in the same second
-        var name = string.Create(CultureInfo.InvariantCulture, $"mattransform-{_settings.Now(_clock).ToString(Pattern, CultureInfo.InvariantCulture)}-{occasion.ToString().ToLowerInvariant()}-{sign}.json");
-        File.Move(file.Path, Path.Combine(_folder, name));
-        return name;
+        lock (_naming)
+        {
+            var (at, taken) = (Second(_settings.Now(_clock)), List().Select(line => line.At).ToHashSet());
+            while (taken.Contains(at))
+            {
+                at = at.AddSeconds(1);
+            }
+
+            var name = string.Create(CultureInfo.InvariantCulture, $"mattransform-{at.ToString(Pattern, CultureInfo.InvariantCulture)}-{occasion.ToString().ToLowerInvariant()}.json");
+            File.Move(file.Path, Path.Combine(_folder, name));
+            return name;
+        }
+
+        static DateTime Second(DateTime time) => time.AddTicks(-(time.Ticks % TimeSpan.TicksPerSecond));
     }
 
     /// <summary>Deletes the old ones among those that were made by themselves.</summary>
@@ -146,7 +165,7 @@ public sealed partial class BackupStore
         NamePattern().Match(file.Name) is { Success: true } match && DateTime.TryParseExact(match.Groups[1].Value, Pattern, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
             ? new BackupLine(file.Name, Enum.Parse<BackupOccasion>(match.Groups[2].Value, ignoreCase: true), at, file.Length) : null;
 
-    [GeneratedRegex(@"\Amattransform-(\d{8}-\d{6})-(nightly|manual|before)-[a-z2-9]{4}\.json\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\Amattransform-(\d{8}-\d{6})-(nightly|manual|before)\.json\z", RegexOptions.CultureInvariant)]
     private static partial Regex NamePattern();
 
     [GeneratedRegex(@"\A[0-9a-f]{32}\z", RegexOptions.CultureInvariant)]

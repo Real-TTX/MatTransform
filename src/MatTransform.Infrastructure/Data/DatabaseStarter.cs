@@ -51,9 +51,15 @@ public sealed class DatabaseStarter(AppDbContext db, ILogger<DatabaseStarter> lo
         {
             await db.Database.ExecuteSqlAsync($"select pg_advisory_lock({StartLock})", cancel);
             await db.GetService<IHistoryRepository>().CreateIfNotExistsAsync(cancel); // asking a new database for its history would write an error into the log
-            var unknown = (await db.Database.GetAppliedMigrationsAsync(cancel)).Except(db.Database.GetMigrations()).LastOrDefault();
+            var applied = (await db.Database.GetAppliedMigrationsAsync(cancel)).ToList();
+            var unknown = applied.Except(db.Database.GetMigrations()).LastOrDefault();
             if (unknown is not null)
             {
+                if (!applied.Intersect(db.Database.GetMigrations()).Any()) // not one step of the way is ours, so there is no newer version to start either
+                {
+                    throw new DatabaseStartException("The database was made by a test version from before the first release, and nothing leads from there to this program. Nothing was changed. Start with a new, empty database.");
+                }
+
                 // going on could damage what this version does not know
                 throw new DatabaseStartException($"The database is newer than this program: it already has the change {unknown}. Nothing was changed. Start the newer version again.");
             }

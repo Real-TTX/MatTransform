@@ -143,6 +143,11 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, RunIn
             delivery.WrittenRunId = run.Id;
             run.ByItself = order is { Mode: RunMode.Judge, Account: null };
             (profile.KnownColumns, profile.FileStem) = ([.. delivery.Found?.Columns.Select(column => column.Name) ?? []], SupplierFile.StemOf(delivery.FileName));
+            if (order.Mode == RunMode.Write && order.Version == version.Number && profile.CurrentVersionId == version.Id)
+            {
+                profile.AskNext = null; // a person has seen what comes of it
+            }
+
             run.Basis = (await inputs.BuildAsync(await learning.LearnAsync(delivery, profile, cancel), cancel)).Input.Basis();
         }
 
@@ -178,6 +183,11 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, RunIn
         if (!written)
         {
             return null;
+        }
+
+        if (profile.AskNext != done.AskNext) // something was restored while it was calculated
+        {
+            return byHand;
         }
 
         if (order.Account is { } account && !(await db.Accounts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == account && !x.Disabled, cancel) is { } person && person.Role.Has(Right.Deliver)))

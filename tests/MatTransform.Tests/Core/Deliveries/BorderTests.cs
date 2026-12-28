@@ -117,6 +117,34 @@ public sealed class BorderTests
     [InlineData("01.01.2027", "31.12.2026", "Gültig ab ist der 31. Dezember 2026. Letztes Mal war es der 1. Januar 2027.")]
     public void One_day_for_all_articles_waits_only_when_it_is_an_earlier_one(string before, string now, string? expected) => Says(expected, Compare(Rows(262, valid: _ => before), Rows(262, valid: _ => now)));
 
+    /// <summary>One digit in one cell of the supplier, and the shop shows no price for decades.</summary>
+    [Theory]
+    [InlineData("01.02.2027", "01.03.2072", "Gültig ab ist der 1. März 2072. Das ist mehr als ein Jahr hin.")]
+    [InlineData("01.02.2027", "02.02.2028", "Gültig ab ist der 2. Februar 2028. Das ist mehr als ein Jahr hin.")]
+    [InlineData("01.02.2027", "01.02.2028", null)]
+    [InlineData("31.12.2099", "31.12.2099", null)] // the supplier writes that every month
+    [InlineData("31.12.2099", "01.01.2100", null)]
+    [InlineData("", "01.03.2072", "Gültig ab ist der 1. März 2072. Das ist mehr als ein Jahr hin.")]
+    public void One_day_that_is_more_than_a_year_away_waits(string before, string now, string? expected) =>
+        Assert.Equal(expected ?? "", string.Join(' ', Compare(Rows(262, valid: _ => before), Rows(262, valid: _ => now)).Where(reason => reason.Code != CheckCode.ValuesChanged && reason.Code != CheckCode.FieldFilled).Select(reason => reason.Text("de"))));
+
+    /// <summary>The first list waits for a person anyway, and there the day is said too.</summary>
+    [Fact]
+    public void The_first_list_says_so_too()
+    {
+        Assert.Equal("Gültig ab ist der 1. März 2072. Das ist mehr als ein Jahr hin.", Only(CheckCode.FarDate, First(_ => "01.03.2072")));
+        Assert.Empty(First(_ => "01.03.2027"));
+        Assert.Empty(First(i => i <= 130 ? "01.03.2072" : "")); // not even half of the articles
+        Only(CheckCode.FarDate, First(i => i <= 131 ? "01.03.2072" : ""));
+        Assert.Empty(First(i => i == 1 ? "02.03.2072" : "01.03.2072")); // different days are what the supplier means
+
+        static IReadOnlyList<CheckReason> First(Func<int, string> valid)
+        {
+            var (run, pass) = Run(Rows(262, valid: valid));
+            return pass.Compare(null, run, run.Basis, "Falkner", Today);
+        }
+    }
+
     [Fact]
     public void Days_that_are_not_the_same_everywhere_are_values_like_all_others()
     {

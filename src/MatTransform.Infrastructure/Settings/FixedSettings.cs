@@ -28,6 +28,13 @@ public sealed record FixedSettings(string? PublicUrl, MailServer? Mail, string? 
     /// <summary>The same for another moment.</summary>
     public DateTime Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.FindSystemTimeZoneById(TimeZone));
 
+    /// <summary>The way back. In spring an hour is missing on the clock; whoever names it means the one after it.</summary>
+    public DateTime Utc(DateTime local)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(TimeZone);
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(zone.IsInvalidTime(local) ? local.AddHours(1) : local, DateTimeKind.Unspecified), zone);
+    }
+
     /// <exception cref="FixedSettingException">The program must not start with it.</exception>
     public static FixedSettings Read(IConfiguration configuration)
     {

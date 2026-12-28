@@ -7,13 +7,13 @@
   ViewData["Narrow"] = true;
   var clear = Model.Waiting.Total == 0;
 }
-@if (Model.BackupFailed)
+@if (Model.BackupWorry is { } worry)
 {
   <div class="mat-alert mat-alert--danger" role="alert" id="backup">
     @UiHtml.Icon("x-circle")
     <div class="mat-alert__body">
-      @T["Backup.Failed.Home"]
-      <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/settings/backup">@T["Backup.Failed.Look"]</a></div>
+      @BackupWorryText.Of(worry, isLong: false)
+      <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/settings/backup">@T["BackupWorry.Look"]</a></div>
     </div>
   </div>
 }

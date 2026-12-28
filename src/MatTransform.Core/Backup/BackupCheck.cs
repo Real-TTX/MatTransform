@@ -10,11 +10,17 @@ namespace MatTransform.Core.Backup;
 /// <summary>Whether what stands in a backup could have been set up here. Its fingerprint may be right all the same: somebody may have written the file by hand.</summary>
 internal static partial class BackupCheck
 {
+    /// <summary>Nobody saves a profile so often. A number near the end of all numbers would leave none for the next version.</summary>
+    private const int HighestVersion = 1_000_000;
+
+    /// <summary>There was no such program before.</summary>
+    private static readonly DateTime Earliest = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     /// <returns>The same with every profile in order.</returns>
-    /// <exception cref="RuleException">Something is not as it should be. It does not say what: nobody can do anything about it.</exception>
-    public static BackupContent Demand(BackupContent content)
+    /// <exception cref="RuleException">Something is not as it should be. Of the profiles it names those that are damaged; everything else is only damaged, and nobody can do anything about it.</exception>
+    public static BackupContent Demand(BackupContent content, DateTime now)
     {
-        Require(content.Created.Kind == DateTimeKind.Utc && Enum.IsDefined(content.Kind) && (content.Settings is null || Setting.KeepChoices.Contains(content.Settings.KeepDeliveries)));
+        Require(IsMoment(content.Created, now) && Enum.IsDefined(content.Kind) && (content.Settings is null || Setting.KeepChoices.Contains(content.Settings.KeepDeliveries)));
         DemandKeys(content.Targets.Select(target => (target.Key, target.Name)));
         DemandKeys(content.Rules.Select(rule => (rule.Key, rule.Name)));
         DemandKeys(content.Profiles.Select(profile => (profile.Key, profile.Name)));
@@ -33,7 +39,20 @@ internal static partial class BackupCheck
             RuleCheck.Demand(rule.Content, rule.Stage, Languages.German);
         }
 
-        return content with { Profiles = [.. content.Profiles.Select(profile => InOrder(profile, targets))] };
+        var (profiles, damaged) = (new List<BackupProfile>(), new List<object>());
+        foreach (var profile in content.Profiles)
+        {
+            try
+            {
+                profiles.Add(InOrder(profile, targets, now));
+            }
+            catch (Exception ex) when (BackupReader.IsDamage(ex))
+            {
+                damaged.Add(profile.Name);
+            }
+        }
+
+        return damaged.Count == 0 ? content with { Profiles = profiles } : throw new RuleException("Rule.BackupProfile", "File", [.. damaged]);
     }
 
     private static void Demand(BackupTarget target)
@@ -80,7 +99,9 @@ internal static partial class BackupCheck
         }
     }
 
-    private static BackupProfile InOrder(BackupProfile profile, HashSet<string> targets)
+    private static bool IsMoment(DateTime at, DateTime now) => at.Kind == DateTimeKind.Utc && at >= Earliest && at <= now.AddDays(1);
+
+    private static BackupProfile InOrder(BackupProfile profile, HashSet<string> targets, DateTime now)
     {
         Require(profile.Versions.Count is > 0 and <= Limits.VersionsInABackup && profile.KnownColumns.Count <= Limits.Columns);
         DemandText(profile.Description, Limits.Description);
@@ -93,7 +114,7 @@ internal static partial class BackupCheck
         var number = 0;
         foreach (var version in profile.Versions)
         {
-            Require(version.Number > number && version.Date.Kind == DateTimeKind.Utc);
+            Require(version.Number > number && version.Number <= HighestVersion && IsMoment(version.Date, now));
             number = version.Number;
             _ = version.Title.Text(Languages.German); // a title that lacks its names breaks here and not on the page
         }

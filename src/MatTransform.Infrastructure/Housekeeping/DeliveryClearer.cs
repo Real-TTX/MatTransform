@@ -12,7 +12,7 @@ namespace MatTransform.Infrastructure.Housekeeping;
 /// Deletes old deliveries. Of each supplier the newest finished ones stay, as many as the settings say, also when its profile is gone. A delivery stays when it waits for somebody or somebody makes
 /// a profile with it, and so do the last two that went out with the profile: the next list is compared with the newer one, and that one with the other when it is calculated anew.
 /// </summary>
-internal sealed class DeliveryClearer(AppDbContext db, FileStore store, OpenFiles open, LogWriter log, TimeProvider clock)
+public sealed class DeliveryClearer(AppDbContext db, FileStore store, OpenFiles open, LogWriter log, TimeProvider clock)
 {
     /// <summary>So many are deleted at once. Meanwhile their suppliers are held.</summary>
     private const int Some = 200;
@@ -20,8 +20,11 @@ internal sealed class DeliveryClearer(AppDbContext db, FileStore store, OpenFile
     /// <summary>How long a file stays that nobody could read.</summary>
     private static readonly TimeSpan Unreadable = TimeSpan.FromDays(30);
 
+    /// <summary>How many finished deliveries would go if so many stayed for each supplier.</summary>
+    internal async Task<int> CountAsync(int keep, CancellationToken cancel) => (await OldAsync(keep, DateTime.UnixEpoch, null, cancel, int.MaxValue)).Count;
+
     /// <returns>How many are gone.</returns>
-    public async Task<int> ClearAsync(CancellationToken cancel)
+    internal async Task<int> ClearAsync(CancellationToken cancel)
     {
         var (keep, before, all) = (await db.Settings.Select(x => x.KeepDeliveries).SingleAsync(cancel), clock.GetUtcNow().UtcDateTime - Unreadable, 0);
         for (var gone = -1; gone != 0; all += gone)
@@ -68,7 +71,8 @@ internal sealed class DeliveryClearer(AppDbContext db, FileStore store, OpenFile
     }
 
     /// <param name="among">Only these; all when there are none.</param>
-    private Task<List<long>> OldAsync(int keep, DateTime before, IReadOnlyList<long>? among, CancellationToken cancel) => db.Database.SqlQuery<long>($"""
+    /// <param name="most">No more than so many.</param>
+    private Task<List<long>> OldAsync(int keep, DateTime before, IReadOnlyList<long>? among, CancellationToken cancel, int most = Some) => db.Database.SqlQuery<long>($"""
         select one."Id" as "Value" from (
           select list."Id", list."RunId" = list."WrittenRunId" as "Settled", version."Id" is not null as "Own",
             row_number() over (partition by list."ProfileId", case when list."ProfileId" is null then lower(list."Supplier") end order by run."EndedAt" desc, run."Id" desc) as "Place",
@@ -79,6 +83,6 @@ internal sealed class DeliveryClearer(AppDbContext db, FileStore store, OpenFile
           and not exists (select 1 from "ProfileDraft" draft where draft."DeliveryId" = one."Id") and ({among == null} or one."Id" = any({among ?? new List<long>()}))
         union
         select list."Id" from "Delivery" list where list."State" = {DeliveryState.Unreadable} and list."CreateDate" < {before} and ({among == null} or list."Id" = any({among ?? new List<long>()}))
-        order by "Value" limit {Some}
+        order by "Value" limit {most}
         """).ToListAsync(cancel);
 }

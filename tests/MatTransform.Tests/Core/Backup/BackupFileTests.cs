@@ -11,6 +11,7 @@ using MatTransform.Core.Seed;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
 using MatTransform.Engine.Writing;
+using MatTransform.Tests.Structure;
 using MatTransform.Tests.Support;
 
 namespace MatTransform.Tests.Core.Backup;
@@ -27,6 +28,19 @@ public sealed class BackupFileTests
     {
         Assert.Empty(Examples.Missing());
         Assert.Equal(Backups.Text(Whole), Backups.Text(Backups.Read(Backups.Write(Whole))));
+    }
+
+    /// <summary>
+    /// A backup of the first release, as it lies in somebody's folder. It has to be readable for as long as the format is number 1. Never write this file anew to make the test pass: when the
+    /// program writes something else now, the format has changed.
+    /// </summary>
+    [Fact]
+    public void A_backup_of_the_first_release_is_still_read()
+    {
+        var file = File.ReadAllBytes(Path.Combine(Repository.Root, "tests", "MatTransform.Tests", "Core", "Backup", "format1.json"));
+        var content = Backups.Read(file);
+        Assert.Equal(("Webshop", "Falkner", 2, 100), (content.Targets[0].Name, content.Profiles[0].Name, content.Profiles[0].Versions.Count, content.Settings!.KeepDeliveries));
+        Assert.Equal(Encoding.UTF8.GetString(file), Encoding.UTF8.GetString(Backups.Write(content)));
     }
 
     [Theory]
@@ -112,7 +126,7 @@ public sealed class BackupFileTests
     public void A_file_that_is_too_large_is_not_read()
     {
         using var huge = new Huge();
-        Assert.Equal("Rule.BackupTooLarge", Assert.Throws<RuleException>(() => BackupReader.Read(huge)).Key);
+        Assert.Equal("Rule.BackupTooLarge", Assert.Throws<RuleException>(() => BackupReader.Read(huge, DateTime.UtcNow)).Key);
     }
 
     /// <summary>The fingerprint of each of these is right. Somebody has written them by hand.</summary>
@@ -134,14 +148,12 @@ public sealed class BackupFileTests
             Whole with { Targets = [target with { Name = new string('x', Limits.Name + 1) }] },
             Whole with { Targets = [target with { Name = " " }] },
             Whole with { Targets = [target with { Words = new WordList([new WordRow("a", new WordEntry("EK", "price")), new WordRow("b", new WordEntry("ek", "sku"))]) }] },
+            Whole with { Targets = [target with { Words = new WordList([new WordRow("a", new WordEntry("EK", "../price"))]) }] }, // it points to nothing that could be a field
             Whole with { Targets = [target with { Outputs = [target.Outputs[0], target.Outputs[0]] }] },
             Whole with { Rules = [Whole.Rules[0], Whole.Rules[0]] },
             Whole with { Rules = [Whole.Rules[0] with { Stage = RuleStage.Result, Target = "nobody" }] },
             Whole with { Profiles = [profile, profile] },
-            Whole with { Profiles = [profile with { Versions = [] }] },
-            Whole with { Profiles = [profile with { Versions = [profile.Versions[1], profile.Versions[0]] }] },
-            Whole with { Profiles = [profile with { Versions = [profile.Versions[0] with { Content = profile.Versions[0].Content with { Target = "nobody" } }] }] },
-            Whole with { Profiles = [profile with { Versions = [.. Enumerable.Range(1, Limits.VersionsInABackup + 1).Select(number => profile.Versions[0] with { Number = number })] }] },
+
             Whole with { Settings = new BackupSettings(7) },
         ];
         foreach (var (at, content) in all.Index())
@@ -152,6 +164,34 @@ public sealed class BackupFileTests
         }
     }
 
+    /// <summary>What is wrong with a profile belongs to that profile, so that a backup can go on without it.</summary>
+    [Fact]
+    public void A_damaged_profile_is_named()
+    {
+        var profile = Whole.Profiles[0];
+        var version = profile.Versions[0];
+        BackupProfile[] all =
+        [
+            profile with { Versions = [] },
+            profile with { Versions = [profile.Versions[1], profile.Versions[0]] },
+            profile with { Versions = [version with { Content = version.Content with { Target = "nobody" } }] },
+            profile with { Versions = [.. Enumerable.Range(1, Limits.VersionsInABackup + 1).Select(number => version with { Number = number })] },
+            profile with { Versions = [version with { Number = int.MaxValue }] },
+            profile with { Versions = [version with { Date = DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc) }] },
+            profile with { Versions = [version with { Date = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc) }] },
+        ];
+        foreach (var (at, damaged) in all.Index())
+        {
+            var error = Refused(Backups.Write(Whole with { Profiles = [damaged, profile with { Key = "good", Name = "Pellin" }] }));
+            Assert.Equal((at, "Rule.BackupProfile", "Falkner"), (at, error.Key, Assert.Single(error.Values)));
+        }
+
+        foreach (var at in new[] { DateTime.MinValue, DateTime.MaxValue, new DateTime(2027, 1, 14, 2, 0, 0, DateTimeKind.Local) })
+        {
+            Assert.Equal("Rule.BackupDamaged", Refused(Backups.Write(Whole with { Created = at.Kind == DateTimeKind.Local ? DateTime.SpecifyKind(at, DateTimeKind.Unspecified) : DateTime.SpecifyKind(at, DateTimeKind.Utc) })).Key);
+        }
+    }
+
     [Fact]
     public void One_profile_takes_along_what_it_needs_and_nothing_of_the_others()
     {
@@ -159,19 +199,21 @@ public sealed class BackupFileTests
         var other = new BackupProfile("other", "Pellin", [new BackupVersion(1, ContentOf(new SavedSteps("secret")), VersionTitle.First, Now)], ["Pellin Nr."]);
         var target = Whole.Targets[0] with
         {
-            Words = new WordList([new WordRow("a", new WordEntry("EK", "price")), new WordRow("b", new WordEntry("Falkner Preis", "price"), "Falkner"), new WordRow("c", new WordEntry("Pellin Preis", "price"), "Pellin")]),
+            Words = new WordList([new WordRow("a", new WordEntry("Price", "price")), new WordRow("d", new WordEntry("Pellin EK", "price")), new WordRow("b", new WordEntry("Falkner Preis", "price"), "Falkner"), new WordRow("c", new WordEntry("Pellin Preis", "price"), "Pellin")]),
+            Fields = Whole.Targets[0].Fields with { Gone = [new GoneField("old", "Pellin Nr.")] },
             Outputs = [Whole.Targets[0].Outputs[0], Whole.Targets[0].Outputs[1] with { Name = "Pellin only" }],
         };
         BackupRule[] rules =
         [
             new("inner", "Inner", RuleStage.Field, new RuleContent([new TidySpaces()]), TestValues: "Pellin 12"), new("outer", "Outer", RuleStage.Field, new RuleContent([new DigitsOnly()]), TestValues: "Pellin 13"),
-            new("secret", "Of Pellin", RuleStage.Field, new RuleContent([new RemoveText("Pellin")])),
+            new("secret", "Of Pellin", RuleStage.Field, new RuleContent([new RemoveText("Pellin")])), new("elsewhere", "Of Pellin too", RuleStage.Result, new RuleContent(Row: Whole.Rules.First(rule => rule.Content.Row is not null).Content.Row), "second"),
         ];
         var all = new BackupContent(BackupKind.Backup, Now, [target, Whole.Targets[0] with { Key = "second", Name = "Second", Outputs = [] }], rules, [own, other], new BackupSettings(50));
         var file = ProfileFile.Of(all, own);
         Assert.Equal(BackupKind.Profile, file.Kind);
         Assert.DoesNotContain("Pellin", Backups.Text(file), StringComparison.Ordinal);
         Assert.Equal((1, 1, 2, 1), (file.Targets.Count, file.Targets[0].Outputs.Count, file.Targets[0].Words.Rows.Count, file.Profiles.Count));
+        Assert.Equal(["Price", "Falkner Preis"], file.Targets[0].Words.Rows.Select(row => row.Word!.Word)); // typed by hand and used by a column of it, or learned from its lists
         Assert.Equal(["outer"], file.Rules.Select(rule => rule.Key));
         Assert.Equal([4], file.Profiles[0].Versions.Select(version => version.Number));
         Assert.Null(file.Settings);

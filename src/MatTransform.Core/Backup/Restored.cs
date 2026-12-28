@@ -18,7 +18,23 @@ public enum RestoreArea
 /// <param name="OnlyHere">What is not in the backup. It stays.</param>
 public sealed record AreaCount(RestoreArea Area, int New, int Changed, int Same, int OnlyHere)
 {
+    /// <summary>What the new ones are called.</summary>
+    public IReadOnlyList<string> NewNames { get; init; } = [];
+
+    /// <summary>What the changed ones are called now.</summary>
+    public IReadOnlyList<string> ChangedNames { get; init; } = [];
+
     public bool HasNews => New + Changed > 0;
+
+    /// <summary>The backup says something about it.</summary>
+    public bool IsInFile => New + Changed + Same > 0;
+}
+
+/// <summary>How many deliveries stay for each supplier, 0 for all.</summary>
+public sealed record KeepCompared(int Here, int File)
+{
+    /// <summary>A smaller number would delete deliveries for good, and a restore never deletes anything.</summary>
+    public bool IsLower => File != 0 && (Here == 0 || File < Here);
 }
 
 /// <summary>One thing after the restore.</summary>

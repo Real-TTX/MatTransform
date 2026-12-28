@@ -77,6 +77,8 @@
   "LogFile.Email": { "de": "E-Mail", "en": "E-mail" },
   "Log.BackupMade": { "de": "Sicherung gemacht: {0}", "en": "Made the backup {0}" },
   "Log.BackupFailed": { "de": "Sicherung fehlgeschlagen. {0}", "en": "The backup failed. {0}" },
+  "Log.BackupShort": { "de": "Die Sicherung wäre zu groß geworden. Fassungen je Profil darin: {0}", "en": "The backup would have become too large. Versions of each profile in it: {0}" },
+  "Log.BackupWithout": { "de": "Beschädigt und nicht in der Sicherung: {0}", "en": "Damaged and not in the backup: {0}" },
   "Log.BackupDeleted": { "de": "Sicherung gelöscht: {0}", "en": "Deleted the backup {0}" },
   "Log.BackupRestored": { "de": "Sicherung vom {0} zurückgespielt, neu: {1}, geändert: {2}", "en": "Restored the backup of {0}, new: {1}, changed: {2}" },
   "Log.ProfileDownloaded": { "de": "Profil als Datei gesichert: {0}", "en": "Saved the profile {0} as a file" },

@@ -88,6 +88,7 @@
   "Rule.BackupForeign": { "de": "Das ist keine Sicherung von MatTransform. Wähle eine andere Datei.", "en": "This is not a backup of MatTransform. Choose another file." },
   "Rule.BackupNewer": { "de": "Die Sicherung ist aus einer neueren Fassung. Aktualisiere zuerst MatTransform.", "en": "The backup is from a newer version. Update MatTransform first." },
   "Rule.BackupDamaged": { "de": "Die Sicherung ist beschädigt. Nimm eine andere.", "en": "The backup is damaged. Take another one." },
+  "Rule.BackupProfile": { "de": "Das Profil „{0}“ in der Datei ist beschädigt. Nimm eine andere.", "en": "The profile “{0}” in the file is damaged. Take another one." },
   "Rule.BackupExpired": { "de": "Das ist zu lange her. Wähle die Datei noch einmal.", "en": "That was too long ago. Choose the file again." },
   "Rule.RestoreBackup": { "de": "Nichts wurde geändert, denn die Sicherung vorher ging nicht. {0}", "en": "Nothing was changed, because the backup before it failed. {0}" },
   "Rule.RestoreNothing": { "de": "Wähle wenigstens eine Zeile.", "en": "Choose at least one row." },

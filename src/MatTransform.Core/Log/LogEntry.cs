@@ -106,6 +106,12 @@ public enum LogAction
     FilesWritten,
     BackupMade,
     BackupFailed,
+
+    /// <summary>It holds fewer versions than usual, because it would have become too large.</summary>
+    BackupShort,
+
+    /// <summary>A damaged profile is not in it.</summary>
+    BackupWithout,
     BackupDeleted,
     BackupRestored,
     ProfileDownloaded,

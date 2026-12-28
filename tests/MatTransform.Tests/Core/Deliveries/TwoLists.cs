@@ -31,6 +31,9 @@ internal static class TwoLists
         new("valid", "Gültig ab", "valid", FieldType.Date),
     ];
 
+    /// <summary>The day on which the second list arrives.</summary>
+    public static readonly DateOnly Today = new(2027, 2, 1);
+
     static TwoLists() => AllTexts.Load();
 
     public static IReadOnlyList<CheckReason> Compare(IEnumerable<string> before, IEnumerable<string> now, IReadOnlyList<RowRule>? then = null, IReadOnlyList<RowRule>? rules = null) => Compare(Run(before, then).Run, now, rules);
@@ -41,7 +44,7 @@ internal static class TwoLists
     public static (IReadOnlyList<CheckReason> Reasons, DeliveryRun Run) Next(DeliveryRun last, IEnumerable<string> now, IReadOnlyList<RowRule>? rules = null, IReadOnlyList<TargetField>? fields = null)
     {
         var (run, pass) = Run(now, rules, last.Articles, fields);
-        return (pass.Compare(last, run, run.Basis, "Falkner"), run);
+        return (pass.Compare(last, run, run.Basis, "Falkner", Today), run);
     }
 
     /// <param name="fields">Another target. What it has beyond <see cref="Fields"/> nobody has filled.</param>

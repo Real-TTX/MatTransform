@@ -1,4 +1,6 @@
 using System.Globalization;
+using MatTransform.Core.Backup;
+using MatTransform.Core.Profiles;
 using MatTransform.Engine.Writing;
 
 namespace MatTransform.Core.Deliveries;
@@ -35,6 +37,9 @@ public sealed record Examined(int Good, IReadOnlyList<string> MissingColumns, IR
     /// <summary>Files have gone out with the profile, but there is none left to compare with.</summary>
     public bool IsAlone { get; init; }
 
+    /// <summary>What was restored since a person has let a list go, see <see cref="SupplierProfile.AskNext"/>.</summary>
+    public BackupKind? FromBackup { get; init; }
+
     /// <summary>There is one, but the program that has calculated it did not keep yet what could be compared.</summary>
     public bool IsBeforeUpdate { get; init; }
 }
@@ -57,7 +62,13 @@ public static class RunJudge
             reasons.Add(new CheckReason(run.IsAllLeftOut ? CheckCode.NoRowLeft : CheckCode.NoRowGood));
         }
 
-        reasons.AddRange(run.Odd.OrderBy(reason => reason.Rank).Take(MostOdd));
+        // that something else has changed is what a restore does
+        reasons.AddRange(run.Odd.Where(reason => run.FromBackup is null || reason.Code != CheckCode.ChangedSince).OrderBy(reason => reason.Rank).Take(MostOdd));
+        if (run.FromBackup is { } kind)
+        {
+            reasons.Add(new CheckReason(CheckCode.FromBackup, kind.ToString()));
+        }
+
         if (run.GoneFields.Count > 0)
         {
             reasons.Add(new CheckReason(CheckCode.FieldsGone, run.GoneFields));

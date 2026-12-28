@@ -1,0 +1,17 @@
+@model bool
+@* A backup from somebody's computer, or one profile (true). It goes off as soon as it is chosen, and the next page shows what is in it. *@
+@{
+  var (url, drop, choose) = Model ? ("/profiles/file", T["Take.Drop"], T["Take.Choose"]) : ("/settings/backup/restore", T["Backup.Drop"], T["Backup.Choose"]);
+}
+<form method="post" action="@url?handler=Send" enctype="multipart/form-data" asp-antiforgery="true" class="tf-drop" data-drop
+    data-files="1" data-size="@(Limits.Backup / 1024 / 1024)" data-too-many="@T["Backup.TooMany"]" data-too-large="@T["Rule.BackupTooLarge", Limits.Backup / 1024 / 1024]" data-over="@drop" data-busy="@T["Drop.Busy"]">
+  <div class="mat-alert mat-alert--danger" role="alert" data-drop-problem hidden>@UiHtml.Icon("x-circle")<div class="mat-alert__body"></div></div>
+  <label class="mat-dropzone">
+    <span class="tf-drop__icon">@UiHtml.Icon("upload")</span>
+    <span class="tf-drop__text"><strong>@drop</strong><span>@T["Backup.Drop.Text"]</span></span>
+    <span class="mat-btn mat-btn--secondary">@UiHtml.Icon("file")<span>@choose</span></span>
+    <input type="file" name="file" accept=".json" aria-label="@choose" />
+  </label>
+  <div class="tf-veil"><div class="tf-veil__card"><span class="tf-drop__icon">@UiHtml.Icon("upload")</span><span class="mat-spinner mat-spinner--lg" aria-hidden="true"></span><strong role="status" data-drop-news></strong></div></div>
+  <noscript><button type="submit" class="mat-btn mat-btn--secondary">@T["Backup.Look"]</button></noscript>
+</form>

@@ -7,6 +7,9 @@ namespace MatTransform.Web.Infrastructure;
 /// <summary>The base of every page: texts, who is there, and turning a broken rule into a message at its field.</summary>
 public abstract class PortalPage : UiPageModel
 {
+    /// <summary>In the data of the view: the only message is that somebody else was faster.</summary>
+    public const string OvertakenKey = "Overtaken";
+
     protected Visitor Visitor => HttpContext.RequestServices.GetRequiredService<Visitor>();
 
     protected ClientInfo Client => new(ClientAddress.Of(HttpContext)?.ToString(), Request.Headers.UserAgent);
@@ -16,6 +19,9 @@ public abstract class PortalPage : UiPageModel
 
     /// <summary>Somebody else was faster: the fields have to show what holds now, not what was typed.</summary>
     protected bool Overtaken { get; private set; }
+
+    /// <summary>What a page says then.</summary>
+    protected virtual string OvertakenText => T("Page.Conflict");
 
     /// <summary>Somebody else was faster, and the form still shows what was typed. Saving it once more takes the place of the other change.</summary>
     public bool Newer { get; private set; }
@@ -55,7 +61,8 @@ public abstract class PortalPage : UiPageModel
         {
             Overtaken = true;
             ModelState.Clear(); // the fields would prefer what was typed
-            AddError(null, T("Page.Conflict"));
+            AddError(null, OvertakenText);
+            ViewData[OvertakenKey] = true;
         }
 
         return false;

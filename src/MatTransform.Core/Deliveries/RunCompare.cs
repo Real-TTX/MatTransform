@@ -17,7 +17,8 @@ public static class RunCompare
     /// <param name="last">The last run of the profile that has gone out, with another delivery.</param>
     /// <param name="run">The one that was calculated just now. It hears which fields are others every time.</param>
     /// <param name="basis">What the profile does by itself, see <see cref="DeliveryRun.Basis"/>.</param>
-    internal static IReadOnlyList<CheckReason> With(DeliveryRun last, DeliveryRun run, SameArticles same, string basis, string supplier)
+    /// <param name="today">Where the installation is.</param>
+    internal static IReadOnlyList<CheckReason> With(DeliveryRun last, DeliveryRun run, SameArticles same, string basis, string supplier, DateOnly today)
     {
         var fields = run.Input.Fields.Where(field => run.Input.Carries(field.Id)).ToList();
         var values = new ValueCompare(last, run, same);
@@ -30,6 +31,7 @@ public static class RunCompare
         }
 
         reasons.AddRange(fields.Select(values.Filled).OfType<CheckReason>());
+        reasons.AddRange(Alone(last, run, today));
         reasons.AddRange(RowCompare.Of(last, run));
         if (basis != last.Basis && basis != last.Input.Basis())
         {
@@ -39,6 +41,10 @@ public static class RunCompare
         run.Levels = values.Remembered();
         return Shortened(reasons);
     }
+
+    /// <summary>What a list says about itself, also when there is no other one to compare it with.</summary>
+    internal static IEnumerable<CheckReason> Alone(DeliveryRun? last, DeliveryRun run, DateOnly today) =>
+        run.Input.Fields.Where(field => run.Input.Carries(field.Id)).Select(field => ValueCompare.Far(last, run, field, today)).OfType<CheckReason>();
 
     /// <summary>Twice as many of a small number are no news.</summary>
     internal static long Tolerated(int before) => (before * 2L) + 10;

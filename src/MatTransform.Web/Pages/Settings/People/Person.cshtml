@@ -12,7 +12,7 @@
   <partial name="_OnceLink" model="link" />
 }
 <form class="mat-form" method="post" action="@here?handler=Save" novalidate asp-antiforgery="true">
-  <partial name="_MatFormSummary" model="ViewData.ModelState" />
+  <partial name="_Problem" model="ViewData.ModelState" />
   <input type="hidden" name="Version" value="@Model.Version" />
   <div class="mat-card">
     <div class="mat-card__body mat-form">

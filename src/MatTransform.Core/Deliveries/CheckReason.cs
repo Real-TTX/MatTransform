@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using MatTransform.Core.Backup;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Values;
@@ -82,6 +83,12 @@ public enum CheckCode
 
     /// <summary>The one day that stands in all articles is before the one of the last list.</summary>
     OlderDate,
+
+    /// <summary>The one day that stands in all articles is more than a year away, and the one of the last list was not.</summary>
+    FarDate,
+
+    /// <summary>What the profile does was changed by a restore, and nobody has let a list go since.</summary>
+    FromBackup,
 
     /// <summary>No field tells the articles apart, so no list of this supplier can be compared with another one.</summary>
     NothingToTell,
@@ -171,11 +178,11 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
     /// <summary>What does not block, the gravest first. Why it was calculated at all comes last.</summary>
     private static readonly CheckCode[] ByWeight =
     [
-        CheckCode.OtherArticles, CheckCode.OtherNames, CheckCode.EarlierFile, CheckCode.EarlierPrices, CheckCode.OlderDate, CheckCode.CameTogether, CheckCode.NewNumbers, CheckCode.UnitChanged, CheckCode.UnitNew, CheckCode.UnitGone, CheckCode.PriceTimes, CheckCode.PricesUneven, CheckCode.PriceHigher, CheckCode.PriceLower,
+        CheckCode.OtherArticles, CheckCode.OtherNames, CheckCode.EarlierFile, CheckCode.EarlierPrices, CheckCode.OlderDate, CheckCode.FarDate, CheckCode.CameTogether, CheckCode.NewNumbers, CheckCode.UnitChanged, CheckCode.UnitNew, CheckCode.UnitGone, CheckCode.PriceTimes, CheckCode.PricesUneven, CheckCode.PriceHigher, CheckCode.PriceLower,
         CheckCode.GroupHigher, CheckCode.GroupLower, CheckCode.PricesApart, CheckCode.NewcomersApart, CheckCode.AverageHigher, CheckCode.AverageLower, CheckCode.FieldMissing, CheckCode.FieldFilled,
         CheckCode.OneValue, CheckCode.BrokenLetters, CheckCode.ValuesChanged, CheckCode.MoreFields, CheckCode.Repeated, CheckCode.FewerRows, CheckCode.MoreRows, CheckCode.NewFinding,
         CheckCode.MoreFound, CheckCode.MoreHeldBack, CheckCode.NewReport, CheckCode.MoreReports, CheckCode.NothingToTell, CheckCode.FieldsGone, CheckCode.OtherLists, CheckCode.DamagedCharacters,
-        CheckCode.ReplacedCharacters, CheckCode.ChangedSince, CheckCode.FirstTime, CheckCode.BeforeUpdate, CheckCode.NothingToCompare, CheckCode.AlwaysAsk, CheckCode.ChosenByHand, CheckCode.AnsweredByOther,
+        CheckCode.ReplacedCharacters, CheckCode.FromBackup, CheckCode.ChangedSince, CheckCode.FirstTime, CheckCode.BeforeUpdate, CheckCode.NothingToCompare, CheckCode.AlwaysAsk, CheckCode.ChosenByHand, CheckCode.AnsweredByOther,
         CheckCode.KnownLists, CheckCode.Recalculated, CheckCode.Changed, CheckCode.NewVersion,
     ];
 
@@ -194,7 +201,7 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
     public bool IsNews => Code is CheckCode.Changed or CheckCode.NewVersion or CheckCode.Recalculated;
 
     /// <summary>It says something about the way, and nothing against the list.</summary>
-    public bool IsFormal => IsNews || Code is CheckCode.AlwaysAsk or CheckCode.FirstTime or CheckCode.ChosenByHand or CheckCode.AnsweredByOther or CheckCode.NothingToCompare or CheckCode.BeforeUpdate or CheckCode.KnownLists;
+    public bool IsFormal => IsNews || Code is CheckCode.FromBackup or CheckCode.AlwaysAsk or CheckCode.FirstTime or CheckCode.ChosenByHand or CheckCode.AnsweredByOther or CheckCode.NothingToCompare or CheckCode.BeforeUpdate or CheckCode.KnownLists;
 
     /// <summary>The list differs from the last one of the supplier.</summary>
     public bool IsOdd => !Blocks && !IsHint && !IsFormal;
@@ -206,7 +213,7 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
 
     /// <summary>The name of the field that it is about; nothing when it is about the list.</summary>
     [JsonIgnore]
-    public string? Field => IsPrice || Code is CheckCode.FieldMissing or CheckCode.FieldFilled or CheckCode.OlderDate or CheckCode.OneValue or CheckCode.BrokenLetters or CheckCode.ValuesChanged ? Values[0] : null;
+    public string? Field => IsPrice || Code is CheckCode.FieldMissing or CheckCode.FieldFilled or CheckCode.OlderDate or CheckCode.FarDate or CheckCode.OneValue or CheckCode.BrokenLetters or CheckCode.ValuesChanged ? Values[0] : null;
 
     /// <summary>The last list had the same hint, and it has gone out. Whoever let it go knows it.</summary>
     public bool IsKnownFrom(IReadOnlyList<CheckReason> last)
@@ -270,6 +277,8 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
         CheckCode.OneValue => TextCatalog.Get(language, "Check.OneValue", Values[0], Count(language, 1), Values[3] == nameof(FieldType.Number) ? decimal.Parse(Values[2], CultureInfo.InvariantCulture).ToString(CultureInfo.GetCultureInfo(language)) : Values[2]),
         CheckCode.BrokenLetters => TextCatalog.Get(language, Values[1] == "1" ? "Check.BrokenLetters.One" : "Check.BrokenLetters", Values[0], Count(language, 1), Values[2]),
         CheckCode.OlderDate => TextCatalog.Get(language, "Check.OlderDate", Values[0], Day(language, 1, isWithYear: true), Day(language, 2, isWithYear: true)),
+        CheckCode.FarDate => TextCatalog.Get(language, "Check.FarDate", Values[0], Day(language, 1, isWithYear: true)),
+        CheckCode.FromBackup => TextCatalog.Get(language, Values[0] == nameof(BackupKind.Profile) ? "Check.FromBackup.File" : "Check.FromBackup"),
         CheckCode.UnitChanged => TextCatalog.Get(language, Values[1] == "1" ? "Check.UnitChanged.One" : "Check.UnitChanged", Values[0], Count(language, 1), Count(language, 2), Unit(3), Unit(4)),
         CheckCode.UnitNew or CheckCode.UnitGone => TextCatalog.Get(language, "Check." + Code, Values[0], Unit(1)),
         CheckCode.NewNumbers => TextCatalog.Get(language, "Check.NewNumbers", Count(language, 0), Count(language, 1)),

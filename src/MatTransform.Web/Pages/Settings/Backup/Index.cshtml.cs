@@ -23,6 +23,13 @@ public sealed class IndexModel(BackupService backups) : PersonPage
     [BindProperty]
     public string? Keep { get; set; }
 
+    /// <summary>The person has read how many deliveries go.</summary>
+    [BindProperty]
+    public bool IsSure { get; set; }
+
+    /// <summary>So many deliveries go with the new number. Nothing was changed yet: the page asks first.</summary>
+    public int? Going { get; private set; }
+
     public static IReadOnlyList<Choice> KeepChoices => [.. Setting.KeepChoices.Select(number => new Choice(number.ToString(CultureInfo.InvariantCulture), number == 0 ? T("Keep.All") : T("Keep.Last", number)))];
 
     public async Task OnGetAsync(bool all = false)
@@ -43,12 +50,15 @@ public sealed class IndexModel(BackupService backups) : PersonPage
 
     public Task<IActionResult> OnPostDeleteAsync(string name) => ChangeAsync(() => backups.DeleteAsync(Person, name, Ct), T("Backup.Deleted"));
 
-    public Task<IActionResult> OnPostKeepAsync() =>
-        ChangeAsync(() => backups.SaveKeepAsync(Person, int.TryParse(Keep, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : -1, Ct), T("Page.Saved"));
+    public async Task<IActionResult> OnPostKeepAsync()
+    {
+        var number = int.TryParse(Keep, NumberStyles.None, CultureInfo.InvariantCulture, out var typed) ? typed : -1;
+        return await ChangeAsync(async () => Going = await backups.SaveKeepAsync(Person, number, IsSure, Ct), T("Page.Saved"));
+    }
 
     private async Task<IActionResult> ChangeAsync(Func<Task> change, string done)
     {
-        if (await TryAsync(change))
+        if (await TryAsync(change) && Going is null)
         {
             Flash(done);
             return Redirect("/settings/backup");

@@ -91,9 +91,25 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal([1, 2, 3, 29, 400], Ages());
         Assert.True(File.Exists(Path.Combine(folder, "notes.txt")));
 
-        void Put(int days, string occasion) => File.WriteAllText(Path.Combine(folder, $"mattransform-{UiDates.Local(app.Clock.GetUtcNow().UtcDateTime).AddDays(-days).ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{occasion}-aaaa.json"), "{}");
+        void Put(int days, string occasion) => File.WriteAllText(Path.Combine(folder, $"mattransform-{UiDates.Local(app.Clock.GetUtcNow().UtcDateTime).AddDays(-days).ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{occasion}.json"), "{}");
 
         IEnumerable<int> Ages() => app.BackupFiles().Select(line => (int)Math.Round((UiDates.Local(app.Clock.GetUtcNow().UtcDateTime) - line.At).TotalDays)).Where(days => days > 0).Order();
+    }
+
+    /// <summary>Only the name says when a backup was made. Two in one second would be in any order, and the older one could be taken for the newest.</summary>
+    [DbFact]
+    public async Task Backups_of_the_same_second_stand_in_the_order_in_which_they_were_made()
+    {
+        var person = await app.ManagerAsync();
+        var made = new List<string>();
+        for (var i = 0; i < 6; i++)
+        {
+            made.Insert(0, await app.BackUpAsync(person));
+        }
+
+        var listed = app.BackupFiles().Where(line => made.Contains(line.Name)).ToList();
+        Assert.Equal(made, listed.Select(line => line.Name));
+        Assert.Equal(6, listed.Select(line => line.At).Distinct().Count());
     }
 
     [DbFact]
@@ -107,7 +123,7 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
         await WhileFullAsync(async () =>
         {
             await app.WorkAsync(BackupHandler.Name);
-            Assert.Equal("Der Speicher ist voll. Lösche alte Sicherungen oder Lieferungen.", (await FailureAsync(person))?.Reason);
+            Assert.Equal("Der Speicher ist voll. Lösche alte Sicherungen oder Lieferungen.", (await WorryAsync(person))?.Text);
             for (var hours = 1; hours < 4; hours++) // three more tries, one every hour
             {
                 Assert.InRange(Assert.Single(await PlannedAsync()).RunAt - app.Clock.GetUtcNow().UtcDateTime, TimeSpan.FromMinutes(59), TimeSpan.FromHours(1));
@@ -125,7 +141,7 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(managers, app.Mail.All.Skip(mails).Count(mail => mail.Subject.Contains("Sicherung", StringComparison.Ordinal)));
 
         await app.BackUpAsync(person);
-        Assert.Null(await FailureAsync(person)); // the last one counts
+        Assert.Null(await WorryAsync(person)); // the last one counts
     }
 
     [DbFact]
@@ -141,7 +157,7 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
         {
             await File.WriteAllTextAsync(folder, "a file in its place");
             Assert.Equal("Der Ordner für Sicherungen lässt sich nicht beschreiben. Prüf den Datenordner.", (await RefusedAsync()).Values[0]);
-            Assert.NotNull(await FailureAsync(person));
+            Assert.NotNull(await WorryAsync(person));
         }
         finally
         {
@@ -157,17 +173,17 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
     {
         await app.CareAsync();
         app.Clock.Move(TimeSpan.FromDays(1));
-        var before = app.BackupFiles().Count;
+        var before = Nightly();
         await File.WriteAllTextAsync(Path.Combine(app.DataFolder, "tmp", "half.one"), "{\"app\":\"MatTransform\"");
         var due = app.Clock.GetUtcNow().UtcDateTime;
         await app.WithDbAsync(db => db.Jobs.Where(x => x.Kind == BackupHandler.Name && x.State == JobState.Waiting).ExecuteUpdateAsync(set => set
             .SetProperty(x => x.State, JobState.Running).SetProperty(x => x.Attempt, 1).SetProperty(x => x.LockedUntil, due.AddMinutes(2))));
         await app.WorkAsync(BackupHandler.Name);
-        Assert.Equal(before, app.BackupFiles().Count);
+        Assert.Empty(Nightly().Except(before));
 
         app.Clock.Move(TimeSpan.FromMinutes(3)); // nobody has held on to it
         await app.WorkAsync(BackupHandler.Name);
-        Assert.Equal(before + 1, app.BackupFiles().Count);
+        Assert.Single(Nightly().Except(before)); // an old one may have gone
         await app.CareAsync();
         Assert.Single(await PlannedAsync());
     }
@@ -179,20 +195,20 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
         await Assert.ThrowsAsync<ForbiddenException>(() => app.BackupsAsync(backups => backups.MakeAsync(editor)));
         await Assert.ThrowsAsync<ForbiddenException>(() => app.BackupsAsync(backups => backups.ViewAsync(editor)));
         await Assert.ThrowsAsync<ForbiddenException>(() => app.BackupsAsync(backups => backups.DeleteAsync(editor, "x")));
-        await Assert.ThrowsAsync<ForbiddenException>(() => app.BackupsAsync(backups => backups.SaveKeepAsync(editor, 10)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => app.BackupsAsync(backups => backups.SaveKeepAsync(editor, 10, isSure: false)));
         await Assert.ThrowsAsync<ForbiddenException>(() => app.SendAsync(editor, [1]));
 
         var gone = await app.ManagerAsync();
         var name = await app.BackUpAsync(gone);
         await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == gone.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Role, AppRole.Editor))); // since the page was sent
         await Assert.ThrowsAsync<ForbiddenException>(() => app.BackupsAsync(backups => backups.DeleteAsync(gone, name)));
-        await Assert.ThrowsAsync<ForbiddenException>(() => app.BackupsAsync(backups => backups.SaveKeepAsync(gone, 10)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => app.BackupsAsync(backups => backups.SaveKeepAsync(gone, 10, isSure: false)));
     }
 
     [DbTheory]
     [InlineData("../outside.json")]
-    [InlineData("mattransform-20270101-030000-nightly-aaaa.json/../../outside.json")]
-    [InlineData("mattransform-20270101-030000-nightly-aaaa.json")]
+    [InlineData("mattransform-20270101-030000-nightly.json/../../outside.json")]
+    [InlineData("mattransform-20270101-030000-nightly.json")]
     [InlineData("")]
     public async Task No_name_leads_out_of_the_folder(string name)
     {
@@ -214,17 +230,17 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
     {
         var person = await app.ManagerAsync();
         Assert.Equal(50, (await app.BackupsAsync(backups => backups.ViewAsync(person))).KeepDeliveries);
-        await Assert.ThrowsAsync<RuleException>(() => app.BackupsAsync(backups => backups.SaveKeepAsync(person, 7)));
-        await app.BackupsAsync(backups => backups.SaveKeepAsync(person, 0));
-        await app.BackupsAsync(backups => backups.SaveKeepAsync(person, 0));
+        await Assert.ThrowsAsync<RuleException>(() => app.BackupsAsync(backups => backups.SaveKeepAsync(person, 7, isSure: false)));
+        await app.BackupsAsync(backups => backups.SaveKeepAsync(person, 0, isSure: false));
+        await app.BackupsAsync(backups => backups.SaveKeepAsync(person, 0, isSure: false));
         Assert.Equal(0, (await app.ContentAsync(person)).Settings!.KeepDeliveries);
         Assert.Single(await app.LogAsync(), line => line.Action == LogAction.KeepChanged);
-        await app.BackupsAsync(backups => backups.SaveKeepAsync(person, Setting.KeepChoices[1]));
+        await app.BackupsAsync(backups => backups.SaveKeepAsync(person, Setting.KeepChoices[1], isSure: false));
     }
 
     private IReadOnlyList<string> Nightly() => [.. app.BackupFiles().Where(line => line.Occasion == BackupOccasion.Nightly).Select(line => line.Name)];
 
-    private Task<BackupFailure?> FailureAsync(Person person) => app.BackupsAsync(backups => backups.FailureAsync(person));
+    private Task<BackupWorry?> WorryAsync(Person person) => app.BackupsAsync(backups => backups.WorryAsync(person));
 
     private Task<List<Job>> PlannedAsync() => app.WithDbAsync(db => db.Jobs.AsNoTracking().Where(x => x.Kind == BackupHandler.Name && x.State == JobState.Waiting).ToListAsync());
 

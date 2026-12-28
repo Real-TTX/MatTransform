@@ -24,7 +24,9 @@ public sealed class RestorePlan
         Words = PlanWords();
         Outputs = PlanOutputs();
         Rules = PlanRules();
-        KeepDeliveries = Has(RestoreArea.Settings) && file.Settings is { } settings && settings != here.Settings ? settings.KeepDeliveries : null;
+        Keep = file.Settings is { } then && here.Settings is { } now ? new KeepCompared(now.KeepDeliveries, then.KeepDeliveries) : null;
+        KeepDeliveries = Has(RestoreArea.Settings) && Keep is { IsLower: false } keep && keep.Here != keep.File ? keep.File : null;
+        Rivals = [.. FindRivals()];
         new RestoreNeeds(file, here, areas).Demand();
     }
 
@@ -40,6 +42,15 @@ public sealed class RestorePlan
     /// <summary>Nothing when it stays as it is.</summary>
     public int? KeepDeliveries { get; }
 
+    /// <summary>Nothing when the backup does not say it.</summary>
+    public KeepCompared? Keep { get; }
+
+    /// <summary>
+    /// Suppliers here whose lists fit a new profile just as well. Nobody can tell the two apart from then on, so their lists wait for somebody to choose. That is so when the profile of the same supplier
+    /// was made on another installation, where it has another key.
+    /// </summary>
+    public IReadOnlyList<string> Rivals { get; }
+
     /// <summary>What the page shows, for the areas that were asked for.</summary>
     public IReadOnlyList<AreaCount> Counts { get; private set; } = [];
 
@@ -50,7 +61,7 @@ public sealed class RestorePlan
     public string Seen => EngineJson.HashOf(new
     {
         Targets = Changes(Targets), Words, Outputs = Outputs.Select(one => new { one.Target, Rows = Changes(one.Rows), one.IsSorted }), Rules = Changes(Rules),
-        Profiles = Changes(Profiles).Select(one => new { After = one.After with { Versions = [.. one.After.Versions.TakeLast(1)] }, one.Before }), KeepDeliveries, Counts,
+        Profiles = Changes(Profiles).Select(one => new { After = one.After with { Versions = [.. one.After.Versions.TakeLast(1)] }, one.Before }), Keep, Counts,
     });
 
     /// <param name="here">All of this installation, each profile with its current version.</param>
@@ -67,6 +78,21 @@ public sealed class RestorePlan
 
     /// <summary>All words of a target after the restore, also when nothing of it is in the backup.</summary>
     public WordList WordsOf(string target) => Words.FirstOrDefault(one => one.Target == target)?.After ?? WordsHere(target);
+
+    private IEnumerable<string> FindRivals()
+    {
+        var added = Profiles.Where(one => one.Before is null).Select((one, place) => new KnownSupplier(place + 1, one.After.KnownColumns, one.After.FileStem)).ToList();
+        foreach (var profile in _here.Profiles.Where(_ => added.Count > 0))
+        {
+            var known = new KnownSupplier(0, profile.KnownColumns, profile.FileStem);
+            if (Finds([known]) && !Finds([known, .. added]))
+            {
+                yield return profile.Name;
+            }
+
+            bool Finds(IReadOnlyList<KnownSupplier> all) => ImportMatcher.Find(profile.KnownColumns, profile.FileStem ?? "", all) == known;
+        }
+    }
 
     private bool Has(RestoreArea area) => _areas.Contains(area);
 

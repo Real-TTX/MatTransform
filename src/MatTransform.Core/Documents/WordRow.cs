@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MatTransform.Core.Common;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
@@ -10,6 +11,7 @@ namespace MatTransform.Core.Documents;
 public sealed record WordRow(string Key, VocabularyEntry Entry, string? LearnedFrom = null, long? Delivery = null)
 {
     /// <summary>The column and its field; nothing for the entry that holds for all fields.</summary>
+    [JsonIgnore]
     public WordEntry? Word => Entry as WordEntry;
 }
 

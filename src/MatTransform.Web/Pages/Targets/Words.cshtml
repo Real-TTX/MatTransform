@@ -4,7 +4,7 @@
   Layout = "_LayoutTarget";
   var target = Model.Target;
 }
-<div data-part="notes"><partial name="_MatFormSummary" model="ViewData.ModelState" /></div>
+<div data-part="notes"><partial name="_Problem" model="ViewData.ModelState" /></div>
 <p class="mat-muted">@T["Words.Sub"]</p>
 <div class="tf-groups">
   <form method="post" action="@Model.Here/words?handler=Order" asp-antiforgery="true" data-part="words">

@@ -46,7 +46,7 @@ internal static class Backups
     public static BackupContent Read(byte[] file)
     {
         using var stream = new MemoryStream(file);
-        return BackupReader.Read(stream);
+        return BackupReader.Read(stream, DateTime.UtcNow.AddYears(50));
     }
 
     public static byte[] Write(BackupContent content)
@@ -61,7 +61,7 @@ internal static class Backups
     }
 
     /// <summary>Everything that people set up, without the moment. Two installations are the same when this is.</summary>
-    public static string Text(BackupContent content) => Encoding.UTF8.GetString(Write(content with { Created = DateTime.UnixEpoch }));
+    public static string Text(BackupContent content) => Encoding.UTF8.GetString(Write(content with { Created = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc) }));
 
     public static Task<string> SendAsync(this TestApp app, Person actor, byte[] file) => app.RestoreAsync(async restore =>
     {

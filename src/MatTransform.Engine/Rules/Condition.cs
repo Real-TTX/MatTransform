@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MatTransform.Engine.Values;
 
 namespace MatTransform.Engine.Rules;
@@ -27,6 +28,7 @@ public sealed record Condition(string Of, Comparison Comparison, string Value = 
     internal bool AsksForValue => Comparison is not (Comparison.IsEmpty or Comparison.IsNotEmpty);
 
     /// <summary>A time is read then and compared with a day. "Contains" and "starts with" only look at its text.</summary>
+    [JsonIgnore]
     public bool AsksForDay => Comparison is Comparison.Is or Comparison.IsNot or Comparison.IsGreater or Comparison.IsLess && DateReader.Evidence(Value) != DateEvidence.None;
 
     /// <summary>

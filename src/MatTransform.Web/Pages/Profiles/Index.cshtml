@@ -14,6 +14,10 @@
       <p>@T["Profiles.None.Text"]</p>
       <a class="mat-btn mat-btn--primary" href="/import">@UiHtml.Icon("upload")<span>@T["Nav.Import"]</span></a>
     }
+    @if (Model.MayTake)
+    {
+      <a class="mat-btn mat-btn--ghost" href="/profiles/file">@UiHtml.Icon("file")<span>@T["Take.Title"]</span></a>
+    }
   </div>
 }
 else
@@ -61,9 +65,18 @@ else
       </div>
     }
     <partial name="_MatPager" model="Model.Pager" />
-    @if (Model.MayBegin)
+    @if (Model.MayBegin || Model.MayTake)
     {
-      <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="/import">@UiHtml.Icon("plus")<span>@T["Choose.Title"]</span></a></div>
+      <div class="mat-actions">
+        @if (Model.MayBegin)
+        {
+          <a class="mat-btn mat-btn--primary" href="/import">@UiHtml.Icon("plus")<span>@T["Choose.Title"]</span></a>
+        }
+        @if (Model.MayTake)
+        {
+          <a class="mat-btn mat-btn--secondary" id="take" href="/profiles/file">@UiHtml.Icon("file")<span>@T["Take.Title"]</span></a>
+        }
+      </div>
     }
   </div>
 }

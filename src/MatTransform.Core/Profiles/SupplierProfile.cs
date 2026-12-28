@@ -1,3 +1,4 @@
+using MatTransform.Core.Backup;
 using MatTransform.Core.Common;
 using MatTransform.Core.Documents;
 
@@ -26,6 +27,12 @@ public class SupplierProfile : AuditableEntity
 
     /// <summary>How the files of the supplier are called, see <see cref="SupplierFile.StemOf"/>.</summary>
     public string? FileStem { get; set; }
+
+    /// <summary>
+    /// What was restored since a person has let a list of this supplier go: the profile, or something around it, does something else than before. The next list waits for somebody, even when it comes out
+    /// exactly like the last one, because it may be a mistake that has come back. Nothing when nobody has to look.
+    /// </summary>
+    public BackupKind? AskNext { get; set; }
 
     /// <summary>What a form with the name has to carry along, so that nobody writes over what somebody else has changed.</summary>
     public string SeenDetails() => EngineJson.HashOf(new { Name, Description });

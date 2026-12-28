@@ -6,7 +6,7 @@
   var target = Model.Target;
   var groups = target.Parts.Fields.Rows.GroupBy(row => row.Group).ToList();
 }
-<div data-part="notes"><partial name="_MatFormSummary" model="ViewData.ModelState" /></div>
+<div data-part="notes"><partial name="_Problem" model="ViewData.ModelState" /></div>
 <div class="tf-groups">
   @foreach (var group in groups)
   {

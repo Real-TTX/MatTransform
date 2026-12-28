@@ -51,6 +51,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/login/code"] = [Away, Away, Away, Away, Away], // only between the password and the code
         ["/logout"] = [Away, Away, Away, Away, Away],
         ["/profiles"] = [Away, Ok, Ok, Ok, Ok],
+        ["/profiles/file"] = [Away, No, No, No, Ok],
         ["/profiles/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
         ["/profiles/{id:long}/details"] = [Away, No, No, Ok, Ok],
         ["/profiles/{id:long}/file"] = [Away, No, No, Ok, Ok],
