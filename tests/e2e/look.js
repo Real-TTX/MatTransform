@@ -82,7 +82,8 @@ function inspect(lang) {
     done.add(e);
     const style = getComputedStyle(e);
     if (parseFloat(style.fontSize) === 0) continue; // only a dot of it is to be seen, the words are for a screen reader
-    if ((e.scrollWidth > e.clientWidth + 1 && style.overflowX === 'hidden' && style.display !== 'inline') || leaves(e)) found.push(`cut off: ${label(e)}`);
+    const isShort = e.scrollWidth > e.clientWidth + 1 && style.overflowX === 'hidden' && style.display !== 'inline' && !e.closest('.tf-file-name'); // the name of a file is meant to be shortened in the middle
+    if (isShort || leaves(e)) found.push(`cut off: ${label(e)}`);
     if (e.getBoundingClientRect().right > innerWidth + 1 && !e.closest(SIDEWAYS)) found.push(`runs out of the window: ${label(e)}`);
     if (/^[A-Z][A-Za-z]+\.[A-Z][A-Za-z.]+$/.test(text)) found.push(`the key of a text: ${text}`);
     const back = behind(e);

@@ -42,7 +42,7 @@ lib/MatUi                          the toolkit, a copy of the tag matui-v0.22.0;
 ```
 
 - **Layers:** no database and no calculating in `MatTransform.Web`. Pages ask services, services check the rule and the right themselves. `tests/MatTransform.Tests/Structure` holds this and most of the rules below.
-- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`, `deliveries.js`, `workbench.js`, `rules.js`, `output.js`, `known.js`, `backup.js`).
+- **Access:** every page carries exactly one of `[OpenToAll]`, `[HalfSignedIn]` (between password and code), `[SignedIn]`, `[Needs(Right.…)]`. A new page goes into the table of `AccessTests` and into a `tour` of the walk (`flow.js`, `people.js`, `targets.js`, `deliveries.js`, `workbench.js`, `rules.js`, `output.js`, `known.js`, `backup.js`, `morning.js`).
 - **Rules a person may read** are `RuleException`s with the key of a text and the field; `TryAsync` puts them at the form; `OnlyMissing` when something is still to be typed, so that a preview does not scold.
   Somebody else was faster: `ConflictException`. A form keeps what was typed (`keepTyped`), takes over the new version and says that saving overwrites the other change; a sorted list and a page about people show what holds now.
 - **Passwords** are only compared in `PasswordGate`: first it compares, which takes long, and only then it holds the row, counts and lets wait. The counts lie in `AccountTries` and not in the account, so that a

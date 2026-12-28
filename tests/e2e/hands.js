@@ -142,8 +142,8 @@ async function add(page, step, fields) {
   await answered(page, 'Put', () => page.click('#step-dialog .mat-btn--primary'));
 }
 
-/** Looks at an open dialog at each width, light and dark, in the language of the page. */
-async function lookAt(page, name) {
+/** Looks at an open dialog, or the `whole` page, at each width, light and dark, in the language of the page. */
+async function lookAt(page, name, whole = false) {
   const lang = await page.evaluate(() => document.documentElement.lang);
   for (const [width, screen] of Object.entries(SCREENS)) {
     await page.setViewportSize(screen.viewport);
@@ -151,7 +151,7 @@ async function lookAt(page, name) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.waitForTimeout(150);
       const picture = `${name}-${lang}-${width}-${colorScheme}`;
-      await shoot(page, picture, false);
+      await shoot(page, picture, whole);
       for (const words of (await page.evaluate(inspect, lang)).filter(words => !words.startsWith('too small'))) problems.push(`${picture}: ${words}`);
     }
   }

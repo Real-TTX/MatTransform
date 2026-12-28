@@ -45,7 +45,7 @@ async function second(browser, page) {
   await tour(browser, [['delivery-alone', at(page)], ['deliveries-alone', '/deliveries'], ['home-alone', '/']], await page.context().storageState());
   await speak(page, 'de');
   await page.goto(HOME + '/');
-  check(/Pellin Farben\s+pellin_farben_februar\.csv · von selbst · 40 Artikel/.test(await page.locator('#written').innerText()), 'the start page says what has gone out, from which file, and that nobody did it');
+  check(/PellinFarbenvonselbst·40Artikel[^.]*pellin_farben_februar\.csv/.test((await page.locator('#written').innerText()).replace(/\s/g, '')), 'the start page says what has gone out, from which file, and that nobody did it');
 }
 
 /** A column with a new name. */

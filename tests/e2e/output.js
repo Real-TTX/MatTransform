@@ -55,6 +55,9 @@ async function first(page) {
   check((await page.locator('h1').innerText()) === 'Falkner' && (await text(page)).includes('Profil, Fassung 1') && await page.locator('.tf-files a').count() === 3, 'and three files are there');
   check((await text(page)).includes('60 Artikel ausgegeben') && await page.locator('main .mat-btn--primary').count() === 0, 'nothing on the page looks as if something were left to do');
 
+  const [pack] = await Promise.all([page.waitForEvent('download'), page.click('#all')]);
+  const entries = fs.readFileSync(await pack.path()).toString('latin1').match(/PK\x03\x04/g);
+  check(pack.suggestedFilename() === 'falkner_preisliste_2027.zip' && entries.length === 3, 'all of them can be downloaded as one ZIP');
   const csv = await fetchFile(page, '.csv');
   const lines = csv.text.split('\r\n');
   check(csv.text.startsWith('sku;name;brand;gtin;pack_size;price_net;available;valid_from\r\n') && lines.length === 62 && lines[1] === 'LV-1001;Leuchte 1;Lindvogel;;1;31,70;1;2027-02-01', 'the table has a line for each article, with commas for Excel');
