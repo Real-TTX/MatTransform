@@ -112,6 +112,7 @@
 /* ---- a column is missing ---- */
 .tf-reasons { display: grid; gap: var(--mat-space-1); }
 .tf-reasons p { margin: 0; }
+@media (pointer: coarse) { .tf-reasons p:has(a) + p:has(a) { margin-top: 20px; } } /* two links below each other, each with room for a finger */
 .tf-asked { min-width: 0; margin: 0; padding: 0; }
 .tf-asked.is-invalid { border-color: var(--mat-danger); }
 .tf-asked .mat-card__body { display: grid; gap: var(--mat-space-5); }

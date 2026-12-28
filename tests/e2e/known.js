@@ -1,16 +1,16 @@
 // A supplier who comes again: the next list goes out by itself, a column with a new name is asked for once, a strange list waits. Then the page of the profile: versions, a copy, deleting.
 'use strict';
-const { HOME, check, SCREENS, LOCALES, open, at, press, fill, text, told, confirm, speak, tour, answered } = require('./hands.js');
+const { HOME, check, SCREENS, LOCALES, open, at, press, fill, text, told, confirm, shoot, speak, tour, answered } = require('./hands.js');
 const { send, calm, go } = require('./workbench.js');
 
 const FIELD = '.tf-drop input[type=file]';
 const MONTHS = ['januar', 'februar', 'maerz', 'april', 'mai', 'juni', 'juli', 'august'];
 
-/** The list of a month. The prices rise a little, as they do. */
-function list(month, { rows = 40, from = 1, price = 'EK netto', times = 1 } = {}) {
+/** The list of a month. The prices rise a little, as they do. In row `slip` the comma stands in the wrong place. */
+function list(month, { rows = 40, from = 1, price = 'EK netto', times = 1, slip = 0 } = {}) {
   const lines = [`Bestellnummer;Bezeichnung;Marke;${price};VPE;Währung;MwSt.;Farbton`];
   for (let row = from; row < from + rows; row++) {
-    const net = ((50 + row) * (1 + MONTHS.indexOf(month) / 100) * times).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+    const net = ((50 + row) * (1 + MONTHS.indexOf(month) / 100) * (row === slip ? 10 : times)).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
     lines.push([`PF-${2000 + row}`, `Wandfarbe ${row}`, 'Pellin', net, row % 5 + 1, 'EUR', '19 %', row % 2 ? 'weiß' : 'grau'].join(';'));
   }
   return { name: `pellin_farben_${month}.csv`, mimeType: 'text/csv', buffer: Buffer.from('\uFEFF' + lines.join('\r\n')) };
@@ -82,6 +82,17 @@ async function strange(browser, page) {
   check(await pill(page) === 'Zu prüfen' && /18.*40/.test(await reasons(page)), 'a list with half of the articles waits, and says how many there were');
   check((await page.locator('.tf-put .mat-btn--primary').innerText()).includes('Trotzdem 18 Artikel ausgeben'), 'whoever has looked can put it out nevertheless');
   await tour(browser, [['delivery-odd', few]], await page.context().storageState());
+  await speak(page, 'de');
+  const slipped = await send(page, list('mai', { price: 'Netto-EK', slip: 7 }));
+  check(await pill(page) === 'Zu prüfen' && /1 von 40 .*z\. B\. PF-2007: 592,80 statt 58,71/.test(await reasons(page)), 'a single price that is ten times too high waits, and the page names the article');
+  await tour(browser, [['delivery-slip', slipped]], await page.context().storageState());
+  await speak(page, 'de');
+  await page.goto(HOME + '/import');
+  await Promise.all([page.waitForURL(/\/deliveries/), page.setInputFiles(FIELD, [list('mai', { price: 'Netto-EK' }), list('juni', { price: 'Netto-EK' })])]);
+  await page.waitForFunction(() => [...document.querySelectorAll('main tr')].some(row => /juni\.csv[^]*Zu prüfen/.test(row.innerText)));
+  await press(page, 'main a:has-text("pellin_farben_juni.csv")');
+  check(await pill(page) === 'Zu prüfen' && (await reasons(page)).includes('Kam zusammen mit „pellin_farben_mai.csv“. Welche ist neuer?'), 'of two lists that come together the second one waits for somebody to say which is newer');
+  await tour(browser, [['delivery-together', at(page)]], await page.context().storageState());
   await speak(page, 'de');
   const dear = await send(page, list('juni', { price: 'Netto-EK', times: 100 }));
   check(await pill(page) === 'Zu prüfen' && (await reasons(page)).includes('Preis netto'), 'prices that are a hundred times as high wait');
@@ -163,6 +174,26 @@ async function checker(browser, page) {
   await guest.context().close();
 }
 
+/** A list was taken for one of this supplier, has taught the profile a column, and somebody has saved another version on top. */
+async function lesson(browser, page, profile) {
+  const wrong = await send(page, list('august', { price: 'EK 2' }));
+  await page.goto(`${HOME}${wrong}/question`);
+  await press(page, 'form.mat-form .mat-btn--primary');
+  await page.waitForFunction(() => !document.querySelector('main .mat-pill--info'));
+  if (await pill(page) === 'Zu prüfen') await press(page, '.tf-put .mat-btn--primary');
+  await page.waitForFunction(() => !document.querySelector('main .mat-pill--info'));
+  check(await pill(page) === 'Ausgegeben', 'a list has gone out for the wrong supplier');
+  await page.goto(HOME + profile + '/details');
+  await page.fill('[name=Name]', 'Pellin Farbton');
+  await press(page, 'form.mat-form .mat-btn--primary');
+  await page.goto(HOME + wrong);
+  await confirm(page, '.mat-btn-row .mat-btn--danger', 'löschen?');
+  check((await page.locator('#left').innerText()).includes('Pellin Farbton liest weiter aus „EK 2“'), 'what it has taught stays under the newer version, and the page says so');
+  await shoot(page, 'lesson-left-de-1440-light');
+  await press(page, '#left a');
+  check(at(page) === profile && await page.locator('#left').count() === 0, 'and leads to the profile');
+}
+
 async function remove(browser, page, profile, waiting) {
   await page.goto(HOME + profile);
   await page.click('#delete');
@@ -183,6 +214,7 @@ async function known(browser, page) {
   await checker(browser, page);
   await rename(browser, page, profile);
   await copies(page, profile);
+  await lesson(browser, page, profile);
   await remove(browser, page, profile, few);
 }
 
