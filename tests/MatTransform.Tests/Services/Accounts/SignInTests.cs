@@ -79,20 +79,11 @@ public sealed class SignInTests(TestApp app) : IClassFixture<TestApp>
     {
         var person = await app.AddPersonAsync("Moment");
         Task<string?>? late = null;
-        await app.WithDbAsync(async db =>
+        await app.WhileAsync($"""update "Account" set "PasswordHash" = {Passwords.Hash("Another-1-Password")} where "Id" = {person.Id}""", async waiting =>
         {
-            await using var work = await db.Database.BeginTransactionAsync();
-            await db.Accounts.Where(x => x.Id == person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.PasswordHash, Passwords.Hash("Another-1-Password")));
             late = SignInAsync(person.Email);
-            while (await db.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'").SingleAsync() == 0)
-            {
-                Assert.False(late.IsCompleted);
-                await Task.Delay(20);
-            }
-
-            await work.CommitAsync();
-            return 0;
-        });
+            await waiting(1);
+        }, stays: true);
         Assert.Null(await late!);
     }
 

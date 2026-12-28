@@ -289,7 +289,7 @@ public sealed class NeverAgainTests
         {
             var run = Make.Run(table, profile);
             Assert.Equal([2, 4, 5], run.Rows().Where(row => !row.HeldBack).Select(row => row.Number));
-            Assert.Equal([3, 6], Assert.Single(run.Check().Findings).FirstRows);
+            Assert.Equal([3, 6], Assert.Single(run.Check().Findings, finding => finding.Blocks).FirstRows); // the blank in front of what was cut off is a hint
         }
     }
 

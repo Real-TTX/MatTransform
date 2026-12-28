@@ -18,6 +18,7 @@ public sealed class InvitationTests(TestApp app) : IClassFixture<TestApp>
     [DbFact]
     public async Task An_invitation_brings_somebody_in_once_with_the_role_it_names()
     {
+        var before = (await app.LogAsync()).Count;
         var token = await InviteAsync("ada@example.com", AppRole.Editor);
         Assert.Equal(new InvitationView("ada@example.com", "Ada Beispiel"), await FindAsync(token));
         Assert.NotNull(await FindAsync(token)); // looking does not use it up
@@ -27,7 +28,7 @@ public sealed class InvitationTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(("Ada", "ada@example.com", AppRole.Editor, Languages.English), (person.Name, person.Email, person.Role, person.Language));
         Assert.Null(await FindAsync(token));
         await Assert.ThrowsAsync<NotFoundException>(() => AcceptAsync(token));
-        Assert.Equal([LogAction.Invited, LogAction.Joined], (await app.LogAsync()).Where(line => line.ActorName == "Ada" || line.Values.Contains("ada@example.com")).Select(line => line.Action));
+        Assert.Equal([LogAction.Invited, LogAction.Joined], (await app.LogAsync()).Skip(before).Where(line => line.ActorName == "Ada" || line.Values.Contains("ada@example.com")).Select(line => line.Action));
     }
 
     [DbFact]
