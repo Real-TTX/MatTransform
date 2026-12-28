@@ -31,7 +31,12 @@ public static class Uses
     /// <summary>The profiles that use the target.</summary>
     public static IReadOnlyList<string> ProfilesOf(Target target, IEnumerable<NamedProfile> profiles) => Named(profiles, content => content.Target == target.Key);
 
-    public static IReadOnlyList<string> ProfilesOf(TargetOutput output, IEnumerable<NamedProfile> profiles) => Named(profiles, content => content.Outputs.Contains(output.Key));
+    /// <summary>The profiles that make the file, one for each supplier. What is saved comes first, so a draft stands here only when nothing else makes it.</summary>
+    public static IReadOnlyList<NamedProfile> ProfilesOf(TargetOutput output, IEnumerable<NamedProfile> profiles)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return [.. profiles.Where(one => one.Content.Outputs.Contains(output.Key)).OrderBy(one => one.Profile is null).DistinctBy(one => one.Name).OrderBy(one => one.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
 
     /// <summary>The profiles that fill the field.</summary>
     public static IReadOnlyList<string> ProfilesOf(Target target, string field, IEnumerable<NamedProfile> profiles) => Named(profiles, content => content.Target == target.Key && ProfileEdit.IsFilled(ProfileEdit.Of(content, field)));

@@ -10,6 +10,22 @@
 <form class="mat-form" id="output" method="post" action="@Model.Here?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved" data-live="@Model.Here?handler=Preview" data-live-parts="preview">
   <partial name="_EnterSaves" />
   <partial name="_FormNotes" model="Model" />
+  @if (Model.IsStuck)
+  {
+    var names = Model.View.UsedBy;
+    <div class="mat-alert mat-alert--warning" role="alert" id="used">
+      @UiHtml.Icon("alert")
+      <div class="mat-alert__body">
+        @T[names.Count == 1 ? "Rule.OutputInUse.One" : "Rule.OutputInUse", T.And(names.Select(one => one.Name).ToList())]
+        <div class="mat-alert__actions">
+          @foreach (var one in names)
+          {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="@(one.Profile is { } profile ? $"/profiles/{profile}" : $"/workbench/{one.Draft}/output")">@one.Name</a>
+          }
+        </div>
+      </div>
+    </div>
+  }
   <input type="hidden" name="Seen" value="@Model.Seen" />
   <input type="hidden" name="Draft" value="@Model.Draft" />
   <div class="tf-split tf-output">
@@ -52,5 +68,5 @@
       }
     </section>
   </div>
-  <partial name="_FormButtons" model="@(new FormButtons(Model.Here, Model.Back(Model.View.TargetId), Delete: Model.Stored is { } name ? new DeleteQuestion(name, T["Outputs.Delete.Then"]) : null))" />
+  <partial name="_FormButtons" model="@(new FormButtons(Model.Here, Model.Back(Model.View.TargetId), Delete: Model.Stored is { } name ? new DeleteQuestion(name, Model.View.UsedBy.Count > 0 ? null : T["Outputs.Delete.Then"]) : null))" />
 </form>

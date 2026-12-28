@@ -1,8 +1,8 @@
 namespace MatTransform.Web.Infrastructure;
 
 /// <summary>What is asked before something goes.</summary>
-/// <param name="Text">What else goes with it.</param>
-public sealed record DeleteQuestion(string Name, string Text);
+/// <param name="Text">What else goes with it. Nothing when it cannot go: then nobody is asked, and the page says why at once.</param>
+public sealed record DeleteQuestion(string Name, string? Text);
 
 /// <summary>The buttons below a form: save, back and at the right delete.</summary>
 /// <param name="Here">The address of the page, which takes the form.</param>

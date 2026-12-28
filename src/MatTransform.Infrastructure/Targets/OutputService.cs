@@ -3,6 +3,7 @@ using MatTransform.Core.Accounts;
 using MatTransform.Core.Common;
 using MatTransform.Core.Documents;
 using MatTransform.Core.Log;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rights;
 using MatTransform.Core.Targets;
 using MatTransform.Engine.Mapping;
@@ -19,7 +20,11 @@ namespace MatTransform.Infrastructure.Targets;
 /// <param name="Target">Its name.</param>
 /// <param name="Fields">All fields there are to choose from.</param>
 /// <param name="Seen">What the form carries along.</param>
-public sealed record OutputView(long TargetId, string Target, FieldList Fields, OutputInput Input, string Seen);
+public sealed record OutputView(long TargetId, string Target, FieldList Fields, OutputInput Input, string Seen)
+{
+    /// <summary>The profiles that make this file. As long as there are some it cannot be deleted.</summary>
+    public IReadOnlyList<NamedProfile> UsedBy { get; init; } = [];
+}
 
 /// <summary>The files that come out of a target.</summary>
 public sealed class OutputService(AppDbContext db, LogWriter log, FixedSettings settings, TimeProvider clock)
@@ -35,7 +40,7 @@ public sealed class OutputService(AppDbContext db, LogWriter log, FixedSettings 
         }
 
         var output = await db.Outputs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.TargetId == targetId, cancel) ?? throw new NotFoundException();
-        return new OutputView(target.Id, target.Name, target.Fields, OutputInput.Of(output, target.Fields.ForEngine()), output.Seen());
+        return new OutputView(target.Id, target.Name, target.Fields, OutputInput.Of(output, target.Fields.ForEngine()), output.Seen()) { UsedBy = Uses.ProfilesOf(output, await ProfileLines.AllAsync(db, cancel)) };
     }
 
     /// <param name="id">Nothing for a new output.</param>
@@ -74,7 +79,7 @@ public sealed class OutputService(AppDbContext db, LogWriter log, FixedSettings 
             name = output.Name;
             if (Uses.ProfilesOf(output, await ProfileLines.AllAsync(db, cancel)) is { Count: > 0 } profiles)
             {
-                throw new RuleException("Rule.OutputInUse", null, string.Join(", ", profiles));
+                throw new RuleException(profiles.Count == 1 ? "Rule.OutputInUse.One" : "Rule.OutputInUse", null, string.Join(", ", profiles.Select(one => one.Name)));
             }
 
             db.Outputs.Remove(output);

@@ -9,6 +9,13 @@
   @if (Model.Delete is { } question)
   {
     <span class="mat-btn-row__spacer"></span>
-    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="@Model.Here?handler=Delete" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", question.Name]" data-confirm="@question.Text" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+    @if (question.Text is { } then)
+    {
+      <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="@Model.Here?handler=Delete" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", question.Name]" data-confirm="@then" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+    }
+    else
+    {
+      <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" formnovalidate formaction="@Model.Here?handler=Delete&asked=false" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]">@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+    }
   }
 </div>

@@ -15,8 +15,8 @@ internal static class ProfileLines
     public static async Task<IReadOnlyList<NamedProfile>> AllAsync(AppDbContext db, CancellationToken cancel)
     {
         var drafts = await db.Drafts.AsNoTracking().ToListAsync(cancel);
-        var saved = await db.Profiles.Join(db.Versions, profile => profile.CurrentVersionId, version => version.Id, (profile, version) => new { profile.Name, version.Content }).AsNoTracking().ToListAsync(cancel);
-        return [.. saved.Select(one => new NamedProfile(one.Name, one.Content)).Concat(drafts.Select(draft => new NamedProfile(draft.Name, draft.Content))).OrderBy(one => one.Name, StringComparer.CurrentCultureIgnoreCase)];
+        var saved = await db.Profiles.Join(db.Versions, profile => profile.CurrentVersionId, version => version.Id, (profile, version) => new { profile.Name, version.Content, profile.Id }).AsNoTracking().ToListAsync(cancel);
+        return [.. saved.Select(one => new NamedProfile(one.Name, one.Content, Profile: one.Id)).Concat(drafts.Select(draft => new NamedProfile(draft.Name, draft.Content, Draft: draft.Id))).OrderBy(one => one.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
     /// <summary>The name of a supplier that nobody uses yet.</summary>

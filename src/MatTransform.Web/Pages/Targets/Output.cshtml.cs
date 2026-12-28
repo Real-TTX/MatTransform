@@ -53,6 +53,9 @@ public sealed class OutputModel(OutputService outputs, WorkbenchService bench) :
 
     public string Target { get; private set; } = "";
 
+    /// <summary>Somebody wanted to delete it although profiles still make this file.</summary>
+    public bool IsStuck { get; private set; }
+
     /// <summary>The fields in the file.</summary>
     public IReadOnlyList<FieldRow> Chosen { get; private set; } = [];
 
@@ -84,8 +87,17 @@ public sealed class OutputModel(OutputService outputs, WorkbenchService bench) :
         return await ShowAsync(id, output);
     }
 
-    public async Task<IActionResult> OnPostDeleteAsync(long id, string output)
+    /// <param name="asked">Whether the page has asked first. It does not while the output is in use, and by now that may be over.</param>
+    public async Task<IActionResult> OnPostDeleteAsync(long id, string output, bool asked = true)
     {
+        await LoadAsync(id, output);
+        IsStuck = View.UsedBy.Count > 0;
+        if (IsStuck || !asked)
+        {
+            await DrawAsync(id);
+            return Page();
+        }
+
         if (await TryAsync(() => outputs.DeleteAsync(Person, id, Number(output) ?? throw new NotFoundException(), Seen, Ct), keepTyped: true))
         {
             Flash(T("Outputs.Deleted"));

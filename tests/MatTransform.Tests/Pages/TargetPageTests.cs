@@ -185,7 +185,7 @@ public sealed class TargetPageTests(SampleApp app) : IClassFixture<SampleApp>
         using var editor = await EditorAsync("Broken");
         var answer = await editor.FillAsync(Target + "/outputs/new", ("Name", "Kaputt"), ("Format", "Json"), ("Json.Within", "True"), ("Json.Template", "{}"));
         Assert.Equal(HttpStatusCode.OK, answer.Status);
-        Assert.Contains("Bitte prüfen", answer.Text, StringComparison.Ordinal);
+        Assert.Contains("In der Vorlage ist kein Platz für die Artikel.", answer.Text, StringComparison.Ordinal);
         Assert.Equal(["Kaputt"], answer.Values("Name"));
         Assert.False(await app.WithDbAsync(db => db.Outputs.AnyAsync(x => x.Name == "Kaputt")));
     }
