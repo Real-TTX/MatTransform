@@ -30,6 +30,8 @@
   "Steps.Off.Of": { "de": "Ausschalten: {0}", "en": "Switch off: {0}" },
   "Steps.On": { "de": "Einschalten", "en": "Switch on" },
   "Steps.On.Of": { "de": "Einschalten: {0}", "en": "Switch on: {0}" },
+  "Steps.Edit": { "de": "Ändern", "en": "Edit" },
+  "Steps.Edit.Of": { "de": "Ändern: {0}", "en": "Edit: {0}" },
   "Steps.IsOff": { "de": "Ausgeschaltet", "en": "Switched off" },
   "Steps.Before": { "de": "Vorher", "en": "Before" },
   "Steps.After": { "de": "Nachher", "en": "After" },

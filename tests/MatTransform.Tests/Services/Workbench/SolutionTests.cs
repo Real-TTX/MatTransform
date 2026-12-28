@@ -31,6 +31,7 @@ public sealed class SolutionTests(TestApp app) : IClassFixture<TestApp>
     [InlineData("sku", ";Zangen;;;;;;", ProblemCode.Missing, "DropWhen")] // a heading
     [InlineData("active", "1;A;;1,00;;;;vielleicht", ProblemCode.NotYesNo, "Translate?")]
     [InlineData("weight", "1;A;;1,00;12.345,00.1;;;", ProblemCode.NotANumber, "DropWhen")]
+    [InlineData("name", "1; A  B ;;1,00;;;;\n2;C  D;;1,00;;;;", ProblemCode.SpacesAround, "TidySpaces")]
     public async Task What_a_button_promises_comes_true(string field, string rows, ProblemCode code, string expected)
     {
         var (person, draft) = await app.BeginEveryAsync(Good + rows);

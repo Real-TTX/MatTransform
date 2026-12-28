@@ -58,6 +58,7 @@
             </button>
             <span class="tf-chain__buttons">
               <input type="hidden" name="Order" value="@item.Key" />
+              <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="rule-edit-@at" name="At" value="@item.Key" formnovalidate formaction="@here?handler=RuleOpen" data-fetch data-opens tabindex="-1" aria-label="@T["Steps.Edit.Of", line]" data-tip="@T["Steps.Edit"]">@UiHtml.Icon("edit")</button>
               <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="rule-switch-@at" name="At" value="@item.Key" formnovalidate formaction="@here?handler=RuleSwitch" data-fetch aria-label="@T[rule.Off ? "Steps.On.Of" : "Steps.Off.Of", line]" data-tip="@T[rule.Off ? "Steps.On" : "Steps.Off"]">@UiHtml.Icon(rule.Off ? "eye-off" : "eye")</button>
               <button type="button" class="mat-item__handle" id="rule-move-@at">@UiHtml.Icon("menu")</button>
             </span>

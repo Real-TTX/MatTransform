@@ -116,7 +116,7 @@ Beside a discount a price without the word `netto` is not suggested for the net 
 4. Rules for the finished rows, in their order, on the fields.
 
 After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, a line that ends too early, the merged cells, the doubts,
-roundings and units above, and what a rule reports. A row has all of its hints, not only the first one.
+roundings and units above, a text that goes out with blanks at its start or its end (`SpacesAround`), and what a rule reports. A row has all of its hints, not only the first one.
 
 A rule cannot make a row vanish because a value could not be read. Unreadable is not empty, and what cannot be compared (`auf Anfrage` greater than 0, `500 g` less than `1 kg`, `#N/A`)
 leaves the row where it is, with the hint `NotComparable`. So does a value in doubt, when its two meanings give two answers: `1.450` less than 5. In a finished row any doubt about the

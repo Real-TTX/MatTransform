@@ -88,6 +88,9 @@ public enum ProblemCode
 
     /// <summary>An object, a list or an element with elements inside, and a field takes one value.</summary>
     ValuesInside,
+
+    /// <summary>A text goes out with blanks at its start or its end. Only a hint.</summary>
+    SpacesAround,
 }
 
 /// <param name="Code">What is wrong.</param>
@@ -98,7 +101,7 @@ public sealed record Problem(ProblemCode Code, string? Found = null, decimal? Li
     /// <summary>The row is held back. A hint lets it go out.</summary>
     public bool Blocks => Code is not (ProblemCode.GtinCheckDigit or ProblemCode.Reported or ProblemCode.NotComparable
         or ProblemCode.TooFewCells or ProblemCode.RepeatedNumber or ProblemCode.MergedAcross or ProblemCode.NumberUnsure or ProblemCode.DateUnsure
-        or ProblemCode.Rounded or ProblemCode.TimeZoneIgnored or ProblemCode.OtherUnit);
+        or ProblemCode.Rounded or ProblemCode.TimeZoneIgnored or ProblemCode.OtherUnit or ProblemCode.SpacesAround);
 }
 
 /// <summary>A value, and what is wrong with it. A value with a blocking problem is empty.</summary>

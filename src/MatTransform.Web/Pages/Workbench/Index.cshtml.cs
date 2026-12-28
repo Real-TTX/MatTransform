@@ -79,6 +79,10 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
     [BindProperty]
     public string? At { get; set; }
 
+    /// <summary>The id of the button that has asked for a step, when it is not the one for new steps. It gets the cursor back.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? By { get; set; }
+
     /// <summary>The keys of the steps in their new order.</summary>
     [BindProperty]
     public List<string> Order { get; set; } = [];
@@ -206,6 +210,12 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
         return page;
     }
 
+    /// <summary>The currency that all prices have stands in every row.</summary>
+    public async Task<IActionResult> OnPostCurrencyAsync()
+    {
+        var page = await ShowFieldAsync();
+        return View.Field?.Currency is { } currency ? await AddAsync(new FixedValue(currency)) : page;
+    }
 
     /// <summary>What the step makes of values from the file, with the settings that are typed right now.</summary>
     public async Task<IActionResult> OnPostTryAsync()
@@ -314,7 +324,7 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
             (at, note) = (null, T("Bench.StepGone")); // somebody else has removed or changed it
         }
 
-        Cursor = at is null ? NewStep : $"step-{StepKeys.Find(Steps, at)}";
+        Cursor = at is null ? By ?? NewStep : $"step-{StepKeys.Find(Steps, at)}";
         try
         {
             var step = input.Read(PageTexts.Language);
@@ -335,6 +345,8 @@ public sealed partial class IndexModel(WorkbenchService bench, ProfileStart star
             Columns = [.. View.Columns.Select(BenchText.Choice)],
             Rules = RuleChoices(),
             Note = note,
+            By = By,
+            Title = offer.Step is FixedValue && View.Field is { } part ? T("Bench.FixedFor", part.Mark.Row.Field.Name) : null,
         };
     }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using MatTransform.Core.Bench;
 using MatTransform.Core.Documents;
+using MatTransform.Engine.Values;
 
 namespace MatTransform.Core.Deliveries;
 
@@ -43,11 +44,13 @@ internal static class RowCompare
         }
     }
 
-    /// <summary>Kinds of errors and hints that are new, or stand in far more rows. A field without a value is not among them: that is counted for every field.</summary>
+    /// <summary>
+    /// Kinds of errors and hints that are new, or stand in far more rows. A field without a value is not among them: that is counted for every field. Neither is what does no harm.
+    /// </summary>
     private static IEnumerable<CheckReason> Findings(DeliveryRun last, DeliveryRun run)
     {
         var known = last.Findings.GroupBy(finding => Kind(last.Input, finding)).ToDictionary(group => group.Key, group => group.Sum(finding => finding.Rows), StringComparer.Ordinal);
-        foreach (var finding in run.Findings.Where(finding => !finding.IsWithoutPrice))
+        foreach (var finding in run.Findings.Where(finding => finding is { IsWithoutPrice: false, IsHarmless: false }))
         {
             if (!known.TryGetValue(Kind(run.Input, finding), out var before))
             {

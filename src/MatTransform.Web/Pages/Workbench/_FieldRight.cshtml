@@ -34,7 +34,13 @@
     <div data-choose="@here?handler=Column"><mat-field name="Source" kind="@(isMany ? "picker" : "select")" label="@T["Bench.Column"]" value="@mark.Column" options="@columns" hint="@hint" /></div>
     @if (!isFixed)
     {
-      <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="fixed" name="Offer" value="@nameof(FixedValue)" formnovalidate formaction="@here?handler=Choose" data-fetch data-opens>@UiHtml.Icon("pin")<span>@T["Step.FixedValue"]</span></button>
+      <div class="tf-source__fixed">
+        @if (part.Currency is { } currency)
+        {
+          <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="currency" formnovalidate formaction="@here?handler=Currency" data-fetch>@UiHtml.Icon("check")<span>@EngineText.Line(PageTexts.Language, new FixedValue(currency))</span></button>
+        }
+        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="fixed" name="Offer" value="@nameof(FixedValue)" formnovalidate formaction="@here?handler=Choose&By=fixed" data-fetch data-opens>@UiHtml.Icon("pin")<span>@T["Step.FixedValue"]</span></button>
+      </div>
     }
   </div>
   <partial name="_FieldChain" model="Model" />

@@ -24,7 +24,7 @@ internal static class OutputViews
             };
         });
         var reasons = RunJudge.Of(examined);
-        return new OutputPart([.. source.Findings.OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows)], reasons, Choices(prepared, content.Outputs), First(source, input, now), input.Seen());
+        return new OutputPart([.. CountedFinding.Sorted(source.Findings)], reasons, Choices(prepared, content.Outputs), First(source, input, now), input.Seen());
     }
 
     /// <summary>The file cannot be read, so there is nothing to say but which files there are.</summary>

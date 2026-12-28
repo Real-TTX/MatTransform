@@ -65,6 +65,13 @@ public sealed record CountedFinding(Stage Stage, ProblemCode Code, bool Blocks, 
 
     /// <summary>The articles go out, but without this price. A field that has to be filled gives an error instead.</summary>
     public bool IsWithoutPrice => Code == ProblemCode.Missing && !Blocks;
+
+    /// <summary>Blanks around a text. Nothing is lost by them, so no list waits for that.</summary>
+    public bool IsHarmless => Code == ProblemCode.SpacesAround;
+
+    /// <summary>In the order in which somebody should read them.</summary>
+    public static IEnumerable<CountedFinding> Sorted(IEnumerable<CountedFinding> findings) =>
+        findings.OrderByDescending(finding => finding.Blocks).ThenBy(finding => finding.IsHarmless).ThenByDescending(finding => finding.Rows);
 }
 
 /// <summary>A value of the file and in how many rows it stands.</summary>
@@ -74,7 +81,8 @@ public sealed record CountedValue(string Text, int Rows);
 /// <param name="Values">The values themselves, when there are only a few.</param>
 /// <param name="Shapes">The spellings, the most frequent first.</param>
 /// <param name="Others">How many spellings are not in the list.</param>
-public sealed record ColumnTally(IReadOnlyList<SpellingCount>? Values, IReadOnlyList<SpellingCount> Shapes, int Others);
+/// <param name="OtherPatterns">In how many rows one of these is a <see cref="SpellingKind.Pattern"/>.</param>
+public sealed record ColumnTally(IReadOnlyList<SpellingCount>? Values, IReadOnlyList<SpellingCount> Shapes, int Others, int OtherPatterns);
 
 /// <param name="Spelling">See <see cref="Bench.Spelling"/>.</param>
 /// <param name="First">The first value that is written like this.</param>

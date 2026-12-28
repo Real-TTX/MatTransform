@@ -7,6 +7,7 @@
   var (field, place) = (part.Mark.Row.Field, view.Place);
   var titled = part.Title is not null;
   var free = view.Free;
+  var look = StepLook.Side(field.Type);
 }
 @if (!part.Mark.IsFilled || part.Mark.IsColumnGone && !view.IsReadWrong)
 {
@@ -80,8 +81,8 @@ else if (part.Chips.Count > 0)
         <tr>
           <th scope="col" class="tf-grid__row">@T["Bench.Row"]</th>
           @if (titled) { <th scope="col">@T.Column(part.Title!)</th> }
-          <th scope="col">@(part.Mark.Column is { } column ? T.Column(column) : T["Steps.Before"])</th>
-          <th scope="col" class="is-focus">@field.Name</th>
+          <th scope="col" class="@look">@(part.Mark.Column is { } column ? T.Column(column) : T["Steps.Before"])</th>
+          <th scope="col" class="is-focus @look">@field.Name</th>
         </tr>
       </thead>
       <tbody>
@@ -91,8 +92,8 @@ else if (part.Chips.Count > 0)
           <tr class="@(picked ? "is-picked" : "") @(bad ? "is-bad" : "")">
             <th scope="row" class="tf-grid__row"><a id="row-@row.Number" href="@Model.AddressOf(place with { Row = row.Number })" data-fetch tabindex="@(picked ? 0 : -1)" aria-label="@T["Bench.ShowRow", row.Number]" aria-current="@(picked ? "true" : null)">@row.Number</a></th>
             @if (titled) { <td data-label="@T.Column(part.Title!)">@BenchText.Of(row.Title)</td> }
-            <td data-label="@T["Steps.Before"]">@BenchText.Of(row.Before)</td>
-            <td data-label="@field.Name" class="is-focus">@StepLook.Of(row.After, type: field.Type, inShort: true)</td>
+            <td data-label="@T["Steps.Before"]" class="@look">@BenchText.Of(row.Before)</td>
+            <td data-label="@field.Name" class="is-focus @look">@StepLook.Of(row.After, type: field.Type, inShort: true)</td>
           </tr>
         }
       </tbody>

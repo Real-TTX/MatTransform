@@ -148,6 +148,9 @@ public sealed record FieldPart(FieldMark Mark, FieldMapping Mapping, Suggestion?
 {
     public ExampleRow? Picked { get; init; }
 
+    /// <summary>What the field needs: it is for the currency, it is empty, and all prices of the file have this one.</summary>
+    public string? Currency { get; init; }
+
     /// <summary>The column seems to have its value only in the first row of each group, and nothing fills the empty cells below it.</summary>
     public bool IsGrouped { get; init; }
 }

@@ -13,6 +13,7 @@ namespace MatTransform.Core.Profiles;
 public static class FirstMapping
 {
     private static readonly string[] SupplierWords = ["supplier", "vendor", "lieferant"];
+    private static readonly string[] CurrencyWords = ["currency", "währung", "waehrung"];
 
     /// <param name="supplier">Fills the field that asks for the supplier when no column does.</param>
     public static IReadOnlyList<FieldMapping> Of(IReadOnlyList<FoundColumn> columns, FieldList fields, WordList words, string supplier)
@@ -21,6 +22,13 @@ public static class FirstMapping
         var mapped = Of(columns, fields, words);
         var asks = fields.Rows.Where(row => row.Field.Type == FieldType.Text && SupplierWords.Any(word => IsCalled(row.Field, word)) && mapped.All(mapping => mapping.FieldId != row.Field.Id));
         return [.. mapped, .. asks.Select(row => new FieldMapping(row.Field.Id) { Steps = [new FixedValue(supplier)] })];
+    }
+
+    /// <summary>The field takes the currency of the prices.</summary>
+    public static bool IsForCurrency(TargetField field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        return field.Type == FieldType.Text && CurrencyWords.Any(word => IsCalled(field, word));
     }
 
     public static IReadOnlyList<FieldMapping> Of(IReadOnlyList<FoundColumn> columns, FieldList fields, WordList words)

@@ -65,11 +65,7 @@ public static class Spelling
     /// <summary>The spelling of a value that stands for itself.</summary>
     public static string Same(Value value) => value.IsBlank ? "e" : "=" + value.AsText();
 
-    public static SpellingKind KindOf(string spelling)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(spelling);
-        return (SpellingKind)Signs.IndexOf(spelling[0], StringComparison.Ordinal);
-    }
+    public static SpellingKind KindOf(ReadOnlySpan<char> spelling) => (SpellingKind)Signs.IndexOf(spelling[0], StringComparison.Ordinal);
 
     /// <summary>Of how many digits the values are.</summary>
     public static int DigitsOf(string spelling) => int.Parse(spelling.AsSpan(1), CultureInfo.InvariantCulture);

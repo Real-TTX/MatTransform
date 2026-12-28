@@ -12,6 +12,7 @@ internal sealed class ColumnCount
     private readonly Dictionary<string, Group> _shapes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Group> _values = new(StringComparer.Ordinal);
     private readonly HashSet<string> _others = new(StringComparer.Ordinal);
+    private int _otherPatterns;
     private bool _hasManyValues;
     private int _filled;
     private Group? _shape;
@@ -24,10 +25,15 @@ internal sealed class ColumnCount
         Span<char> room = stackalloc char[Spelling.Longest];
         ReadOnlySpan<char> shape = room[..Spelling.Write(value, room)];
         _filled += value.IsBlank ? 0 : 1;
-        _shape = Find(_shapes, shape, value, MostShapes);
-        if (_shape is null && _others.Count < 1_000)
+        var isPattern = Spelling.KindOf(shape) == SpellingKind.Pattern;
+        _shape = Find(_shapes, shape, value, isPattern ? MostShapes : 2 * MostShapes); // names have endless patterns, and they must not take the place of what is written in one of a few ways
+        if (_shape is null)
         {
-            _others.GetAlternateLookup<ReadOnlySpan<char>>().Add(shape);
+            _otherPatterns += isPattern ? 1 : 0;
+            if (_others.Count < 1_000)
+            {
+                _others.GetAlternateLookup<ReadOnlySpan<char>>().Add(shape);
+            }
         }
 
         var keep = _shape?.Add(row) ?? false;
@@ -61,7 +67,7 @@ internal sealed class ColumnCount
     {
         var different = _values.Count(value => value.Key.Length > 0);
         var few = !_hasManyValues && different * 2 <= _filled; // a value for each row says nothing
-        return new ColumnTally(few ? Sorted(_values.Values, group => Spelling.Same(group.First)) : null, Sorted(_shapes.Values, group => Spelling.Of(group.First)), _others.Count);
+        return new ColumnTally(few ? Sorted(_values.Values, group => Spelling.Same(group.First)) : null, Sorted(_shapes.Values, group => Spelling.Of(group.First)), _others.Count, _otherPatterns);
     }
 
     private static IReadOnlyList<SpellingCount> Sorted(IEnumerable<Group> groups, Func<Group, string> spelling) =>

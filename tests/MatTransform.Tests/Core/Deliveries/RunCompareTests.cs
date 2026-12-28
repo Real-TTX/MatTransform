@@ -1,6 +1,9 @@
 using System.Globalization;
+using MatTransform.Core.Bench;
 using MatTransform.Core.Deliveries;
 using MatTransform.Engine.Rules;
+using MatTransform.Engine.Running;
+using MatTransform.Engine.Values;
 using static MatTransform.Tests.Core.Deliveries.TwoLists;
 
 namespace MatTransform.Tests.Core.Deliveries;
@@ -19,6 +22,24 @@ public sealed class RunCompareTests
         Assert.Empty(Compare(Rows(100), Rows(100).Reverse()));
         Assert.Empty(Compare(Rows(100), Rows(100).Skip(20))); // the 20 most prominent ones are gone
         Assert.Empty(Compare(Rows(3000), Rows(3000).Reverse()));
+    }
+
+    /// <summary>They are said at the field, and no supplier means anything by them.</summary>
+    [Fact]
+    public void Blanks_around_a_text_do_not_let_a_list_wait()
+    {
+        var spaced = Rows(100, colour: i => i <= 40 ? "rot " : "rot").ToList();
+        Assert.Contains(Run(spaced).Run.Findings, finding => finding.Code == ProblemCode.SpacesAround);
+        Assert.Empty(Compare(Rows(100, colour: _ => "rot"), spaced));
+    }
+
+    [Fact]
+    public void What_does_no_harm_stands_below_what_is_missing()
+    {
+        CountedFinding[] found = [Of(ProblemCode.SpacesAround, false, 9), Of(ProblemCode.Missing, false, 3), Of(ProblemCode.Rounded, false, 5), Of(ProblemCode.NotANumber, true, 1)];
+        Assert.Equal([ProblemCode.NotANumber, ProblemCode.Rounded, ProblemCode.Missing, ProblemCode.SpacesAround], CountedFinding.Sorted(found).Select(finding => finding.Code));
+
+        static CountedFinding Of(ProblemCode code, bool blocks, int rows) => new(Stage.Field, code, blocks, rows, [], HasMore: false, []);
     }
 
     [Fact]

@@ -50,6 +50,7 @@ internal static class Solutions
             ProblemCode.NotADate => [.. Words(finding), .. Enum.GetValues<DateStyle>().Select(Date)],
             ProblemCode.DateUnsure => [.. Enum.GetValues<DateStyle>().Select(Date)],
             ProblemCode.NotAGtin or ProblemCode.GtinCheckDigit => [new(AdvicePlace.Step, new EmptyWhenGtinWrong())],
+            ProblemCode.SpacesAround => [new(AdvicePlace.Step, new TidySpaces())],
             _ => [],
         };
 

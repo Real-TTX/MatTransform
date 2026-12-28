@@ -34,7 +34,7 @@ internal static class FieldConverter
         return field.Type switch
         {
             // a number in a text field stays one, so that the output can write it the way the user wants numbers
-            FieldType.Text => value,
+            FieldType.Text => new Outcome(value, value.Kind == ValueKind.Text && value.AsText() is var text && (char.IsWhiteSpace(text[0]) || char.IsWhiteSpace(text[^1])) ? new Problem(ProblemCode.SpacesAround, text) : null),
             FieldType.Gtin => Gtin.Read(value),
             FieldType.YesNo => YesNoReader.Read(value, context.Written.Numbers),
             FieldType.Date or FieldType.DateTime => context.ReadDate(value),

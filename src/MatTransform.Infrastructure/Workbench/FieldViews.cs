@@ -44,6 +44,7 @@ internal static class FieldViews
             picked is null ? null : PathOf(source, run, picked, mapping, field), BenchViews.Next(view.Marks, mark.Key))
         {
             Picked = picked is null ? null : Example(picked),
+            Currency = mark.IsFilled || !FirstMapping.IsForCurrency(field) ? null : CurrencyOf(source),
             IsGrouped = column >= 0 && field is { Type: FieldType.Text, Required: false } && IsGrouped(source, mark.Column!, column),
         };
         return view with { Field = part, Place = view.Place with { Row = picked?.Number, Shape = chosen?.Id } };
@@ -51,6 +52,14 @@ internal static class FieldViews
         bool IsFilled(ResultRow row) => column >= 0 && !row.Source.Cells[column].IsBlank;
 
         ExampleRow Example(ResultRow row) => new(row.Number, title is { } t ? row.Source.Cells[t] : Value.Empty, column < 0 ? Value.Empty : row.Source.Cells[column], new Outcome(row.Values[place], Of(row, mark.Key).FirstOrDefault()));
+    }
+
+    /// <summary>The only currency that stands in the prices; nothing when there are several, or spellings that nobody has looked at.</summary>
+    private static string? CurrencyOf(BenchSource source)
+    {
+        var prices = source.Input.Fields.Where(field => field.Type == FieldType.Money).Select(field => source.ColumnOf(field.Id)).OfType<string>().Select(column => source.Known.Columns.GetValueOrDefault(column)).OfType<ColumnTally>().ToList();
+        var found = prices.SelectMany(price => price.Shapes).Select(shape => PriceUnit.CurrencyIn(shape.First)).OfType<string>().Distinct().ToList();
+        return found is [var only] && prices.TrueForAll(price => price.Others == 0) ? only : null;
     }
 
     /// <summary>In the first rows a new value stands at the first article and then again and again, and most cells between them are empty. A column with notes begins empty or says the same twice.</summary>
@@ -100,7 +109,7 @@ internal static class FieldViews
             return [];
         }
 
-        var all = (tally.Values ?? tally.Shapes).GroupBy(one => InField(one.Spelling, field)).Select(same => (Spelling: same.Key, Rows: same.Sum(one => one.Rows), same.First().First, IsBad: same.Any(one => one.BadFor.Contains(field.Id))))
+        var all = (tally.Values ?? tally.Shapes).GroupBy(one => InField(one.Spelling, field)).Select(same => (Spelling: same.Key, Rows: same.Sum(one => one.Rows) + (same.Key == Spelling.PlainText && field.Type == FieldType.Text ? tally.OtherPatterns : 0), same.First().First, IsBad: same.Any(one => one.BadFor.Contains(field.Id))))
             .OrderByDescending(one => one.Rows).Select(one => ToChip(one.Spelling, one.Rows, one.First, one.IsBad, chosen)).ToList();
         more = Math.Max(0, all.Count - MostChips) + (tally.Values is null && field.Type != FieldType.Text ? tally.Others : 0);
         return all.Count <= MostChips ? all : [.. all.OrderByDescending(chip => chip.IsChosen || chip.IsBad).Take(MostChips).OrderByDescending(chip => chip.Rows)]; // an error is never among the "others"

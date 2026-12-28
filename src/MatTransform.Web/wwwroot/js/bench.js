@@ -7,6 +7,7 @@
   var UNDO = 12000;
   var STACKED = window.matchMedia('(max-width: 1199px)');
   var field = place().dataset.field;
+  var station = stationOf(place());
   var counting = false;
 
   // it stays while the parts are exchanged, otherwise a screen reader would not read it out
@@ -18,6 +19,8 @@
   note.setAttribute('role', 'alert');
 
   function place() { return document.querySelector('[data-bench]'); }
+
+  function stationOf(there) { return there.dataset.bench.split(/[/?]/)[3]; }
 
   function follow(went) {
     var now = place().dataset;
@@ -31,6 +34,8 @@
       if (line) { line.scrollIntoView({ block: 'nearest' }); }
     }
     field = now.field;
+    if (stationOf(place()) !== station) { dismiss(); } // it speaks of what somebody has left behind, and would stand in front of something new
+    station = stationOf(place());
     count();
   }
 
@@ -60,13 +65,16 @@
     if (over) { over.prepend(note); } else { document.querySelector('[data-part="message"]').before(note); }
   }
 
+  /** Takes the notes with a button away. */
+  function dismiss() { document.querySelectorAll('.tf-undo').forEach(function (undo) { undo.closest('.mat-toast').querySelector('.mat-alert__close').click(); }); }
+
   /** What was just done, once. Its button takes it back, so it stays longer than others. */
   function announce() {
     var said = document.querySelector('[data-said]');
     if (!said) { return; }
     said.remove();
     var words = said.dataset;
-    document.querySelectorAll('.tf-undo').forEach(function (old) { old.closest('.mat-toast').querySelector('.mat-alert__close').click(); }); // it can only take back the last change
+    dismiss(); // it can only take back the last change
     window.MatUi.toast(words.said, { tone: words.tone, timeout: words.undo ? UNDO : undefined });
     if (!words.undo) { return; }
     var toast = document.querySelector('.mat-toasts').lastElementChild;

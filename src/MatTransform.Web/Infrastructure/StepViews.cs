@@ -1,4 +1,5 @@
 using System.Net;
+using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Rules;
@@ -35,6 +36,12 @@ public sealed record StepForm(StepOffer Offer, StepInput Input, string? At, IRea
 
     /// <summary>Why it was not stored.</summary>
     public string? Note { get; init; }
+
+    /// <summary>What stands above it, when that is more than the name of the step.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>The button beside the chain that has opened it, see <see cref="Pages.Workbench.IndexModel.By"/>.</summary>
+    public string? By { get; init; }
 }
 
 /// <summary>How steps and values look.</summary>
@@ -87,6 +94,9 @@ public static class StepLook
         };
         return new HtmlString(problem is null ? text : $"{text} <small class=\"tf-warn\">{problem}</small>");
     }
+
+    /// <summary>The class for a cell with a value: numbers stand below each other digit by digit, so that one too high is seen at once.</summary>
+    public static string Side(FieldType? type) => type is { } known && TypedValue.IsNumber(known) ? "tf-right" : "";
 
     /// <summary>A text with a dot for each blank at its ends: nobody sees them otherwise.</summary>
     private static string Marked(string text)

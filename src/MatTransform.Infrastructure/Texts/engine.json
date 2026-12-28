@@ -74,6 +74,9 @@
   "ProblemCode.ValuesInside": { "de": "Hier stehen mehrere Werte", "en": "Several values stand here" },
   "ProblemCode.ValuesInside.Short": { "de": "mehrere Werte", "en": "several values" },
   "ProblemCode.ValuesInside.Do": { "de": "Wähle eine Spalte mit nur einem Wert.", "en": "Choose a column with a single value." },
+  "ProblemCode.SpacesAround": { "de": "{0} hat Leerzeichen am Rand", "en": "{0} has spaces at the edges" },
+  "ProblemCode.SpacesAround.Short": { "de": "Leerzeichen am Rand", "en": "spaces at the edges" },
+  "ProblemCode.SpacesAround.Do": { "de": "Füge den Schritt „Leerzeichen aufräumen“ an.", "en": "Add the step “Tidy up spaces”." },
   "ProblemCode.NotCalculated": { "de": "Die Formel wurde nie berechnet", "en": "The formula was never calculated" },
   "ProblemCode.NotCalculated.Short": { "de": "nie berechnet", "en": "never calculated" },
   "ProblemCode.NotCalculated.Do": { "de": "Öffne und speichere die Datei in Excel, dann lade sie neu hoch.", "en": "Open and save the file in Excel, then upload it again." },
@@ -117,7 +120,7 @@
   "OutputProblem.NameTwice": { "de": "Zwei Felder heißen in der Datei „{0}“. Ändere einen der Namen.", "en": "Two fields are called “{0}” in the file. Change one of the names." },
   "OutputProblem.DatePatternInvalid": { "de": "„{0}“ ist kein Datumsmuster. Nimm TT, MM, JJJJ, hh, mm und ss.", "en": "“{0}” is not a date pattern. Use TT, MM, JJJJ, hh, mm and ss." },
 
-  "Step.TidySpaces": { "de": "Leerzeichen aufräumen", "en": "Tidy spaces" },
+  "Step.TidySpaces": { "de": "Leerzeichen aufräumen", "en": "Tidy up spaces" },
   "Step.TidySpaces.Text": { "de": "Vorn, hinten und doppelte weg", "en": "At both ends and double ones" },
   "Step.RemoveText": { "de": "Zeichen entfernen", "en": "Remove text" },
   "Step.RemoveText.Text": { "de": "Zum Beispiel „€“", "en": "For example “€”" },

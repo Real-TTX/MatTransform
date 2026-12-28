@@ -27,7 +27,7 @@
 {
   <div class="tf-rowproof" tabindex="0" role="region" aria-label="@T["Preview.Title"]">
     <table class="tf-probe">
-      <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th><th scope="col">@T["RowRules.Article"]</th>@if (areTiers) { <th scope="col">@T["RowRules.Quantities"]</th> } else { @foreach (var column in tried.Columns) { <th scope="col">@NameOf(column)</th> } }</tr></thead>
+      <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th><th scope="col">@T["RowRules.Article"]</th>@if (areTiers) { <th scope="col">@T["RowRules.Quantities"]</th> } else { @foreach (var column in tried.Columns) { <th scope="col" class="@StepLook.Side(column.Field?.Type)">@NameOf(column)</th> } }</tr></thead>
       <tbody>
         @foreach (var line in tried.Lines)
         {
@@ -43,7 +43,7 @@
               @foreach (var (at, before) in line.Before.Index())
               {
                 var (name, type) = (NameOf(tried.Columns[at]), tried.Columns[at].Field?.Type);
-                <td data-label="@name">@if (line.After is { } after && after[at] != before) { @StepLook.Of(new Outcome(before), type: type)<text> → </text><strong>@StepLook.Of(new Outcome(after[at]), type: type)</strong> } else { @StepLook.Of(new Outcome(before), type: type) }</td>
+                <td data-label="@name" class="@StepLook.Side(type)">@if (line.After is { } after && after[at] != before) { @StepLook.Of(new Outcome(before), type: type)<text> → </text><strong>@StepLook.Of(new Outcome(after[at]), type: type)</strong> } else { @StepLook.Of(new Outcome(before), type: type) }</td>
               }
             }
           </tr>
@@ -54,7 +54,7 @@
               <td data-label="@T["RowRules.Article"]">@StepLook.Of(new Outcome(stays.Title)) <small class="tf-good">@T["Trial.Stays", stays.Number]</small></td>
               @foreach (var (at, value) in stays.Before.Index())
               {
-                <td data-label="@NameOf(tried.Columns[at])">@StepLook.Of(new Outcome(value), type: tried.Columns[at].Field?.Type)</td>
+                <td data-label="@NameOf(tried.Columns[at])" class="@StepLook.Side(tried.Columns[at].Field?.Type)">@StepLook.Of(new Outcome(value), type: tried.Columns[at].Field?.Type)</td>
               }
             </tr>
           }

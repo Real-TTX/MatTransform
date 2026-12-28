@@ -81,6 +81,7 @@ public static class BenchText
             { Code: ProblemCode.Missing } when !isFilled => PageTexts.Get("Finding.Field", field, PageTexts.Get("Bench.Missing")),
             { IsWithoutPrice: true } => PageTexts.Get("Finding.WithoutPrice", PageTexts.CountOf(finding.Rows, "Out.Count"), field),
             { Code: ProblemCode.Missing } => PageTexts.Get("Finding.Field", field, PageTexts.CountOf(finding.Rows, "Finding.Empty")),
+            { Code: ProblemCode.SpacesAround } => PageTexts.Get("Finding.Field", field, PageTexts.CountOf(finding.Rows, "Finding.Spaces")),
             { Limit: not null, Values.Count: > 0 } => PageTexts.Get("Finding.Limit", field, WhatIsWrong(finding), PageTexts.CountOf(finding.Rows, "Deliveries.Rows")),
             _ => PageTexts.Get("Finding.Field", field, HowOften(finding)),
         };

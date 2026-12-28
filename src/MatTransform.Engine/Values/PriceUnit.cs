@@ -15,6 +15,9 @@ public static class PriceUnit
         return NumberInText.Find(text) is not { } found ? "" : found.Alone ? found.Unit : NumberInText.CurrencyIn(text);
     }
 
+    /// <summary>The currency that a cell names, as shops write it: EUR. Nothing when it names none, or one that several countries have, such as kr.</summary>
+    public static string? CurrencyIn(Value cell) => cell.Kind == ValueKind.Text && NumberInText.CurrencyIn(cell.AsText()) is { Length: 3 } code ? code.ToUpperInvariant() : null;
+
     /// <summary>Whether two cells speak of the same. A currency that only one of them names is no contradiction, but a price for a hundred pieces is one.</summary>
     public static bool Fits(string one, string other)
     {

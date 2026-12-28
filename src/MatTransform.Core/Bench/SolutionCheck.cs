@@ -105,17 +105,19 @@ public sealed class SolutionCheck
     private static bool HasNewError(ResultRow before, ResultRow after) =>
         after.HeldBack && after.Problems.Any(now => now.Problem.Blocks && !before.Problems.Any(was => (was.Stage, was.FieldId, was.Problem.Code, was.Problem.Blocks) == (now.Stage, now.FieldId, now.Problem.Code, true)));
 
-    /// <summary>Also a value that was an error and is none any more: nobody has said what it should be.</summary>
+    /// <summary>Also a value that was an error and is none any more: nobody has said what it should be. Who tidies up the blanks of a field expects that two of them in a row become one.</summary>
     private bool IsChanged(ResultRow before, ResultRow after)
     {
         for (var i = 0; i < _fields.Count; i++)
         {
-            if (before.Values[i] != after.Values[i])
+            if (before.Values[i] != after.Values[i] && !(i == _place && _finding.Code == ProblemCode.SpacesAround && Words(before.Values[i]).SequenceEqual(Words(after.Values[i]))))
             {
                 return true;
             }
         }
 
         return before.HeldBack && before.Problems.Any(was => was.Problem.Blocks && was.Stage == Stage.Field && !after.Problems.Any(now => now.FieldId == was.FieldId && now.Problem.Blocks));
+
+        static string[] Words(Value value) => value.AsText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
     }
 }
