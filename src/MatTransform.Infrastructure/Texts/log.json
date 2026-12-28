@@ -10,6 +10,7 @@
   "Log.PersonEnabled": { "de": "{0} entsperrt", "en": "Unblocked {0}" },
   "Log.PersonDeleted": { "de": "{0} entfernt", "en": "Removed {0}" },
   "Log.PasswordLinkMade": { "de": "Link für ein neues Passwort erstellt: {0}", "en": "Made a link for a new password: {0}" },
+  "Log.PasswordLinkInShell": { "de": "Link für ein neues Passwort auf dem Server erstellt: {0}", "en": "Made a link for a new password on the server: {0}" },
   "Log.PasswordLinkAsked": { "de": "Neues Passwort angefordert: {0}", "en": "New password asked for: {0}" },
   "Log.PasswordReset": { "de": "Neues Passwort mit einem Link gesetzt", "en": "Set a new password with a link" },
   "Log.PasswordChanged": { "de": "Passwort geändert", "en": "Changed the password" },

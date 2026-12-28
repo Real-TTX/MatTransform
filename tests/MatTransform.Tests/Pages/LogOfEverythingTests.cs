@@ -9,6 +9,7 @@ using MatTransform.Core.Mail;
 using MatTransform.Engine.Writing;
 using MatTransform.Infrastructure.Files;
 using MatTransform.Tests.Support;
+using MatTransform.Web.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -64,6 +65,7 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         await stranger.FillAsync("/forgot", ("Email", "berta@example.com"));
         await app.WorkAsync();
         await stranger.FillAsync(FakeMail.PathIn(app.Mail.To("berta@example.com")[^1], TestApp.PublicUrl), ("Password", TestApp.Password));
+        Assert.Equal(0, await PasswordLink.WriteAsync(app.Scopes, "ada@example.org", TextWriter.Null));
         app.Mail.Trouble = MailTrouble.Recipient;
         await app.WorkAsync();
         await HandleAsync(ada, page, "Delete");

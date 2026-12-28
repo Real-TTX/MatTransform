@@ -78,6 +78,10 @@ has "$(get "$home$backup")" 'Falkner' || fail "the backup cannot be downloaded"
 [ "$(docker compose exec -T web id -u)" != 0 ] || fail "the app runs as root"
 if docker compose exec -T web touch /app/probe 2> /dev/null; then fail "the app can change its own program"; fi
 
+link="$(docker compose exec -T web dotnet MatTransform.Web.dll --password-link ada@example.com | grep -o '/reset?token=.*')" || fail "the shell gives no link for a new password"
+has "$(curl -sS "$home$link")" 'type="password"' || fail "the link from the shell does not work"
+if docker compose exec -T web dotnet MatTransform.Web.dll --password-link nobody@example.com > /dev/null; then fail "a stranger gets a link for a new password"; fi
+
 docker compose up -d --force-recreate --wait --wait-timeout 90 web > /dev/null 2>&1 || fail "it does not come back with a new container"
 has "$(get "$home/account")" 'ada@example.com' || fail "the person is signed out by a new container"
 if docker compose logs web | grep -E '\| (fail|crit): '; then fail "there are errors in the log"; fi

@@ -18,6 +18,13 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 builder.Services.AddMatTransform(builder.Configuration.GetConnectionString("Default") ?? throw new InvalidOperationException("The setting ConnectionStrings__Default is missing."));
 builder.Services.AddPages(builder.Configuration);
 
+if (args is [PasswordLink.Argument, var email])
+{
+    builder.Logging.SetMinimumLevel(LogLevel.Warning); // nothing but the link is wanted
+    await using var shell = builder.Build();
+    return await PasswordLink.WriteAsync(shell.Services.GetRequiredService<IServiceScopeFactory>(), email, Console.Out);
+}
+
 var app = builder.Build();
 if (!await Startup.PrepareAsync(app))
 {

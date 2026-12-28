@@ -146,4 +146,5 @@ How long large lists take stands in [FILES.md](FILES.md#how-long-excel-takes).
 - `docker compose logs web` says why the app does not start.
 - `http://localhost:7130/api/health` answers `"status":"ok"` when the app reaches its database.
 - Under Settings, Log stands what people and the app itself have done, with everything that has failed.
-- **The only administrator has forgotten the password** and there is no mail server: another administrator can hand over a link. So have two of them.
+- **The only administrator has forgotten the password** and there is no mail server: this writes a link for a new one to the shell. It works once and for an hour, and the log says that it was made.
+  `docker compose exec web dotnet MatTransform.Web.dll --password-link ada@example.com`

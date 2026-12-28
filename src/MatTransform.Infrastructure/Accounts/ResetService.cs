@@ -5,12 +5,13 @@ using MatTransform.Core.Mail;
 using MatTransform.Infrastructure.Data;
 using MatTransform.Infrastructure.Log;
 using MatTransform.Infrastructure.Mail;
+using MatTransform.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatTransform.Infrastructure.Accounts;
 
 /// <summary>A new password for somebody who has forgotten it: with a link that comes by mail or from an administrator. The link lasts an hour and works once.</summary>
-public sealed class ResetService(AppDbContext db, CurrentAccount current, PasswordGate gate, SessionService sessions, MailQueue mails, LogWriter log, TimeProvider clock)
+public sealed class ResetService(AppDbContext db, CurrentAccount current, PasswordGate gate, SessionService sessions, MailQueue mails, SettingService settings, LogWriter log, TimeProvider clock)
 {
     private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
 
@@ -76,6 +77,29 @@ public sealed class ResetService(AppDbContext db, CurrentAccount current, Passwo
     {
         await db.Links.Where(x => x.AccountId == account && x.ByAdmin && x.UsedAt == null).ExecuteDeleteAsync(cancel);
         return Add(account, byAdmin: true);
+    }
+
+    /// <summary>The same for whoever runs the server, when no administrator can sign in any more. It asks for no right: only a shell on the server comes here, and that can do everything anyway.</summary>
+    /// <returns>The link, or only its path when nobody has said what the app is called outside. Nothing when there is no account with this address that may sign in.</returns>
+    public async Task<string?> MakeInShellAsync(string? email, CancellationToken cancel = default)
+    {
+        if (!EmailAddress.TryRead(email, out var address))
+        {
+            return null;
+        }
+
+        await using var work = await db.Database.BeginTransactionAsync(cancel);
+        var account = await db.Accounts.FromSql($"""select *, xmin from "Account" where "EmailKey" = {EmailAddress.Normalize(address)} and not "Disabled" for update""").AsNoTracking().SingleOrDefaultAsync(cancel);
+        if (account is null)
+        {
+            return null;
+        }
+
+        var token = await MakeAsync(account.Id, cancel);
+        log.Add(LogAction.PasswordLinkInShell, Severity.Warning, null, account.Name);
+        await db.SaveChangesAsync(cancel);
+        await work.CommitAsync(CancellationToken.None);
+        return await settings.PublicUrlAsync(cancel) + PathOf(token);
     }
 
     internal static string PathOf(string token) => "/reset?token=" + token;

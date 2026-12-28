@@ -113,4 +113,7 @@ public enum LogAction
 
     /// <summary>Old deliveries were deleted, as it stands in the settings.</summary>
     DeliveriesCleared,
+
+    /// <summary>Whoever runs the server has made a link for a new password there.</summary>
+    PasswordLinkInShell,
 }

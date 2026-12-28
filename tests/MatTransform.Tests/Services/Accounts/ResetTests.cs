@@ -6,6 +6,7 @@ using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Accounts;
 using MatTransform.Infrastructure.People;
 using MatTransform.Tests.Support;
+using MatTransform.Web.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -42,6 +43,34 @@ public sealed class ResetTests(MailApp app) : IClassFixture<MailApp>
         await app.WorkAsync();
         Assert.Equal(["Neues Passwort setzen", "Dein Passwort wurde geändert"], app.Mail.To(person.Email).Select(letter => letter.Subject));
         Assert.Contains(await app.LogAsync(), line => line.Action == LogAction.PasswordReset && line.AccountId == person.Id);
+    }
+
+    /// <summary>No administrator can sign in any more, and somebody sits at the server.</summary>
+    [DbFact]
+    public async Task The_command_in_the_shell_writes_a_link_and_the_log_says_so()
+    {
+        var person = await app.AddPersonAsync("Ashore", AppRole.Administrator);
+        var (code, text) = await ShellAsync(" ASHORE@example.com ");
+        var link = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[^1];
+        Assert.Equal(0, code);
+        Assert.StartsWith(TestApp.PublicUrl + "/reset?token=", link, StringComparison.Ordinal);
+        await ResetAsync(link.Split('=')[1]);
+        Assert.NotNull(await SignInAsync(person, New));
+        var line = Assert.Single(await app.LogAsync(), line => line.Action == LogAction.PasswordLinkInShell);
+        Assert.Equal((null, "Ashore"), (line.AccountId, Assert.Single(line.Values)));
+
+        await app.WithDbAsync(db => db.Accounts.Where(x => x.Id == person.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Disabled, true)));
+        foreach (var address in new[] { "nobody@example.com", person.Email, "no address" })
+        {
+            (code, text) = await ShellAsync(address);
+            Assert.Equal((1, false), (code, text.Contains("token", StringComparison.Ordinal)));
+        }
+
+        async Task<(int, string)> ShellAsync(string email)
+        {
+            var output = new StringWriter();
+            return (await PasswordLink.WriteAsync(app.Scopes, email, output), output.ToString());
+        }
     }
 
     [DbFact]
