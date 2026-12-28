@@ -139,6 +139,35 @@ public sealed class WrongSupplierTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("price net", await WordsAsync(known));
     }
 
+    /// <summary>A person has gone back to the old column in between, and the wrong list has asked for the new one again.</summary>
+    [DbFact]
+    public async Task A_word_of_a_list_that_stays_outlives_a_wrong_list_that_has_used_it()
+    {
+        var (known, other) = await BothAsync();
+        await TaughtAsync(known, Known.List(known.Tag, heading: "price net"), Always);
+        await known.ChangeAsync(content => ProfileEdit.SetColumn(content, "price", "price", []));
+        var wrong = await TaughtAsync(known, Known.List(known.Tag, heading: "price net"), Always);
+        Assert.Null(await LeaveAsync(known, other, wrong, isDeleted: false));
+        Assert.Equal("price name", await ReadsAsync(known));
+        Assert.Contains("price net", await WordsAsync(known));
+    }
+
+    /// <summary>The second of three is taken back first. That made a version which says what the first has taught, and it goes with the first.</summary>
+    [DbFact]
+    public async Task A_version_that_took_a_lesson_back_holds_no_other_lesson()
+    {
+        var (known, other) = await BothAsync();
+        var titled = Known.List(known.Tag, heading: "price net").Replace("sku;name", "sku;titel", StringComparison.Ordinal);
+        var first = await TaughtAsync(known, Known.List(known.Tag, heading: "price net"), Always);
+        var second = await TaughtAsync(known, titled, new TypedAnswer("name", AnswerKind.Always, "titel"));
+        await LeaveAsync(known, other, second, isDeleted: false);
+        var third = await TaughtAsync(known, titled + "\n", new TypedAnswer("name", AnswerKind.Always, "titel"));
+        await LeaveAsync(known, other, first, isDeleted: false);
+        Assert.Equal("price net titel", await ReadsAsync(known));
+        Assert.Null(await LeaveAsync(known, other, third, isDeleted: false));
+        Assert.Equal("price name", await ReadsAsync(known));
+    }
+
     /// <summary>The way an older list came in says nothing any more, and whoever tidies up has not said that the list was wrong.</summary>
     [DbFact]
     public async Task Another_list_than_the_last_one_changes_nothing()
