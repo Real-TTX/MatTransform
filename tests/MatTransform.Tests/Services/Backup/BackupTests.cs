@@ -55,11 +55,11 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
 
         var before = Nightly();
         await app.WorkAsync(BackupHandler.Name);
-        Assert.Equal(before, Nightly()); // not before its time
+        Assert.Empty(Nightly().Except(before)); // not before its time
 
         app.Clock.Move(next - app.Clock.GetUtcNow().UtcDateTime + TimeSpan.FromHours(6)); // nobody was there at three
         await app.WorkAsync(BackupHandler.Name);
-        Assert.Equal(before + 1, Nightly());
+        Assert.Single(Nightly().Except(before)); // an old one may have gone
         var after = Assert.Single(await PlannedAsync()).RunAt;
         Assert.Equal((new TimeSpan(BackupHandler.Hour, 0, 0), DateOnly.FromDateTime(UiDates.Local(next)).AddDays(1)), (UiDates.Local(after).TimeOfDay, DateOnly.FromDateTime(UiDates.Local(after))));
     }
@@ -222,7 +222,7 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
         await app.BackupsAsync(backups => backups.SaveKeepAsync(person, Setting.KeepChoices[1]));
     }
 
-    private int Nightly() => app.BackupFiles().Count(line => line.Occasion == BackupOccasion.Nightly);
+    private IReadOnlyList<string> Nightly() => [.. app.BackupFiles().Where(line => line.Occasion == BackupOccasion.Nightly).Select(line => line.Name)];
 
     private Task<BackupFailure?> FailureAsync(Person person) => app.BackupsAsync(backups => backups.FailureAsync(person));
 
