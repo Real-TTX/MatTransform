@@ -63,6 +63,8 @@ public sealed class RestorePlanTests
         Assert.Equal("Falkner", Assert.Single(Plan(file, here).WordsOf("shop").Rows).LearnedFrom);
         Assert.Equal("Falkner", Assert.Single(Plan(file, here, RestoreArea.Profiles).WordsOf("shop").Rows).LearnedFrom); // also when only the profile comes
         Assert.Equal("Falkner neu", Assert.Single(Plan(file, here, RestoreArea.Words).WordsOf("shop").Rows).LearnedFrom); // here it is called that, and keeps it
+        var unlearned = here with { Targets = [Target(["price"])] };
+        Assert.Equal("Falkner neu", Assert.Single(Plan(file, unlearned, RestoreArea.Words).WordsOf("shop").Rows).LearnedFrom); // a word that is new here too
 
         static WordList Learned(string word, string from) => new([new WordRow("w", new WordEntry(word, "price"), from)]);
     }

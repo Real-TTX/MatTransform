@@ -219,7 +219,7 @@ public sealed class BackupFileTests
         Assert.Null(file.Settings);
         Assert.Equal(Backups.Text(file), Backups.Text(Backups.Read(Backups.Write(file)))); // the same reader takes it
 
-        ProfileContent ContentOf(Step step) => new(new Profile { Fields = [new FieldMapping("price", "price") { Steps = [step] }] }, Whole.Targets[0].Key, [Whole.Targets[0].Outputs[0].Key]);
+        ProfileContent ContentOf(Step step) => new(new Profile { Fields = [new FieldMapping("price", "price") { Steps = [step] }], ResultRules = [new SavedRowRule("elsewhere")] }, Whole.Targets[0].Key, [Whole.Targets[0].Outputs[0].Key]);
     }
 
     private static DateTime Now => new(2027, 1, 14, 2, 0, 0, DateTimeKind.Utc);

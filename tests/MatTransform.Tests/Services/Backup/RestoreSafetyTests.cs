@@ -10,6 +10,7 @@ using MatTransform.Core.Log;
 using MatTransform.Core.Profiles;
 using MatTransform.Core.Rules;
 using MatTransform.Engine.Rules;
+using MatTransform.Engine.Writing;
 using MatTransform.Infrastructure.Backup;
 using MatTransform.Infrastructure.Files;
 using MatTransform.Tests.Support;
@@ -182,6 +183,15 @@ public sealed class RestoreSafetyTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [DbFact]
+    public async Task A_sent_file_is_gone_as_soon_as_it_has_been_taken_over()
+    {
+        var (person, _, file) = await ChangedAsync();
+        var (source, view) = await LookAsync(person, file);
+        await TakeAsync(person, source, view.Seen);
+        Assert.Equal("Rule.BackupExpired", (await Assert.ThrowsAsync<RuleException>(() => app.RestoreAsync(restore => restore.LookAsync(person, source)))).Key);
+    }
+
+    [DbFact]
     public async Task Suppliers_who_have_exchanged_their_names_get_them_back()
     {
         var person = await app.ManagerAsync();
@@ -190,10 +200,31 @@ public sealed class RestoreSafetyTests(TestApp app) : IClassFixture<TestApp>
         await RenameAsync(one.Profile, "Between " + one.Tag);
         await RenameAsync(two.Profile, one.Name);
         await RenameAsync(one.Profile, two.Name);
+        var draft = (await app.OpenAsync(person, one.First)).Id;
         await app.RestoreAsync(person, file);
+        Assert.Equal(one.Name, await app.WithDbAsync(db => db.Drafts.Where(x => x.Id == draft).Select(x => x.Name).SingleAsync())); // whoever is at it sees it too
         Assert.Equal([one.Name, two.Name], await app.WithDbAsync(db => db.Profiles.Where(x => x.Id == one.Profile || x.Id == two.Profile).OrderBy(x => x.Id).Select(x => x.Name).ToListAsync()));
 
         Task RenameAsync(long id, string name) => app.WithDbAsync(db => db.Profiles.Where(x => x.Id == id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Name, name).SetProperty(x => x.NameKey, NameKey.Of(name))));
+    }
+
+    [DbFact]
+    public async Task The_files_stand_in_their_old_order_and_a_profile_belongs_to_its_old_target()
+    {
+        var person = await app.ManagerAsync();
+        var (known, other) = (await Known.BeginAsync(app, formats: [new CsvFormat(), new JsonFormat(), new XmlFormat()]), await Known.BeginAsync(app));
+        var (own, foreign) = (await TargetAsync(known), await TargetAsync(other));
+        var before = await PlacesAsync();
+        var file = await app.BytesAsync(await app.BackUpAsync(person));
+        await known.ChangeAsync(content => With(content, "name", new PutInFront("Corrected ")));
+        await app.WithDbAsync(db => db.Outputs.Where(x => x.TargetId == own).ExecuteUpdateAsync(set => set.SetProperty(x => x.Place, x => 10 - x.Place)));
+        await app.WithDbAsync(db => db.Profiles.Where(x => x.Id == known.Profile).ExecuteUpdateAsync(set => set.SetProperty(x => x.TargetId, foreign)));
+        Assert.NotEqual(before, await PlacesAsync());
+        await app.RestoreAsync(person, file);
+        Assert.Equal((before, own), (await PlacesAsync(), await TargetAsync(known)));
+
+        Task<string> PlacesAsync() => app.WithDbAsync(async db => string.Join(' ', await db.Outputs.Where(x => x.TargetId == own).OrderBy(x => x.Place).Select(x => x.Key).ToListAsync()));
+        Task<long> TargetAsync(Known one) => app.WithDbAsync(db => db.Profiles.Where(x => x.Id == one.Profile).Select(x => x.TargetId).SingleAsync());
     }
 
     /// <summary>Puts a step behind the others of a field.</summary>
