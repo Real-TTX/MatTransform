@@ -22,6 +22,7 @@ internal sealed class RunConfiguration : IEntityTypeConfiguration<DeliveryRun>
         b.Property(x => x.Input).AsDocument();
         b.Property(x => x.Seen).HasMaxLength(100);
         b.Property(x => x.Basis).HasMaxLength(100);
+        b.Property(x => x.Prices).HasMaxLength(16);
         b.Property(x => x.Levels).AsDocument();
         b.Property(x => x.Articles).AsDocument();
         b.Property(x => x.Supplier).HasMaxLength(Limits.Name);

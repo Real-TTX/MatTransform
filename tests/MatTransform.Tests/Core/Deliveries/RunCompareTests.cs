@@ -43,10 +43,10 @@ public sealed class RunCompareTests
     }
 
     [Theory]
-    [InlineData("1.19", "Preis netto ist im Mittel 19 % höher als letztes Mal.")]
-    [InlineData("0.84", "Preis netto ist im Mittel 16 % niedriger als letztes Mal.")]
-    [InlineData("100", "Preis netto ist rund 100-mal so hoch wie letztes Mal.")]
-    [InlineData("0.01", "Preis netto ist im Mittel 99 % niedriger als letztes Mal.")]
+    [InlineData("1.19", "Preis netto ist im Mittel 19 % höher als letztes Mal, z. B. FK-56: 20,53 statt 17,25.")]
+    [InlineData("0.84", "Preis netto ist im Mittel 16 % niedriger als letztes Mal, z. B. FK-66: 22,89 statt 27,25.")]
+    [InlineData("100", "Preis netto ist rund 100-mal so hoch wie letztes Mal, z. B. FK-66: 2.725,00 statt 27,25.")]
+    [InlineData("0.01", "Preis netto ist im Mittel 99 % niedriger als letztes Mal, z. B. FK-57: 0,18 statt 18,25.")]
     public void Prices_that_are_shifted_by_a_factor_wait(string factor, string expected)
     {
         var by = decimal.Parse(factor, CultureInfo.InvariantCulture);
@@ -56,7 +56,7 @@ public sealed class RunCompareTests
     [Fact]
     public void A_part_of_the_prices_that_is_shifted_waits_wherever_it_stands()
     {
-        Assert.Equal("Preis netto ist bei 5 von 100 verglichenen Artikeln stark gesprungen.", Only(CheckCode.PricesUneven, Compare(Rows(100), Rows(100, price: i => i <= 5 ? Price(i) * 100 : Price(i)))));
+        Assert.Equal("Preis netto ist bei 5 von 100 verglichenen Artikeln stark gesprungen, z. B. FK-4: 525,00 statt 5,25.", Only(CheckCode.PricesUneven, Compare(Rows(100), Rows(100, price: i => i <= 5 ? Price(i) * 100 : Price(i)))));
         Only(CheckCode.PricesUneven, Compare(Rows(400), Rows(400, price: i => i > 396 ? Price(i) * 100 : Price(i)))); // four at the very end
         Only(CheckCode.PricesUneven, Compare(Rows(20), Rows(20, price: i => i == 20 ? Price(i) * 100 : Price(i)))); // one is much in a short list
         Assert.Empty(Compare(Rows(400), Rows(400, price: i => i is 7 or 8 ? Price(i) * 4 : Price(i)))); // two that were corrected

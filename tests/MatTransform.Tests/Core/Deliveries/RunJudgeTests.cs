@@ -44,12 +44,17 @@ public sealed class RunJudgeTests
                 CheckCode.OtherArticles or CheckCode.OtherNames => new(code, "1", "50", "Falkner"),
                 CheckCode.NewFinding => new(code, "Preis netto", "1", "NotANumber", "x", ""),
                 CheckCode.MoreFound => new(code, "Preis netto", "30", "2", "BelowMinimum", "1", "2"),
-                CheckCode.FieldMissing or CheckCode.PriceHigher or CheckCode.PriceLower or CheckCode.PriceTimes or CheckCode.PricesUneven or CheckCode.ValuesChanged
+                CheckCode.FieldMissing or CheckCode.PriceHigher or CheckCode.PriceLower or CheckCode.PriceTimes or CheckCode.PricesUneven or CheckCode.PricesApart or CheckCode.NewcomersApart or CheckCode.ValuesChanged
                     or CheckCode.AverageHigher or CheckCode.AverageLower => new(code, "Preis netto", "12", "3"),
+                CheckCode.GroupHigher or CheckCode.GroupLower or CheckCode.FieldFilled => new(code, "Preis netto", "12", "30", "3"),
+                CheckCode.OneValue => new(code, "Bestand", "12", "0", "WholeNumber"),
+                CheckCode.BrokenLetters => new(code, "Bezeichnung", "12", "K?bel"),
+                CheckCode.OlderDate => new(code, "Gültig ab", "2027-01-01", "2027-02-01"),
+                CheckCode.CameTogether => CheckReason.Together("april.csv", 7),
                 CheckCode.UnitChanged => new(code, "Preis netto", "1", "30", "eur", "eur/100stk"),
                 CheckCode.UnitNew or CheckCode.UnitGone => new(code, "Preis netto", "eur"),
                 CheckCode.Repeated => new(code, "1", "2", "0"),
-                CheckCode.EarlierFile => CheckReason.Earlier(new DateOnly(2027, 1, 3), 7, new DateOnly(2027, 2, 3)),
+                CheckCode.EarlierFile or CheckCode.EarlierPrices => CheckReason.Earlier(code, new DateOnly(2027, 1, 3), 7, new DateOnly(2027, 2, 3)),
                 _ => new(code, "1", "2"),
             };
             Assert.All(Languages.All, language =>
@@ -69,12 +74,21 @@ public sealed class RunJudgeTests
         Assert.Equal([CheckCode.OtherArticles, CheckCode.PriceTimes, CheckCode.FewerRows, CheckCode.DamagedCharacters, CheckCode.ChangedSince, CheckCode.AlwaysAsk], reasons.Select(reason => reason.Code));
     }
 
+    /// <summary>Whoever reads five knows enough. What is only a hint is never left out, because it may be the only one that is said.</summary>
+    [Fact]
+    public void Five_differences_are_shown_and_the_gravest_of_them()
+    {
+        CheckCode[] odd = [CheckCode.NewReport, CheckCode.FewerRows, CheckCode.Repeated, CheckCode.EarlierFile, CheckCode.MoreHeldBack, CheckCode.NothingToTell, CheckCode.OtherArticles];
+        Assert.Equal([CheckCode.OtherArticles, CheckCode.EarlierFile, CheckCode.Repeated, CheckCode.FewerRows, CheckCode.MoreHeldBack, CheckCode.DamagedCharacters],
+            RunJudge.Of(Good with { DamagedCharacters = 2, Odd = [.. odd.Select(code => new CheckReason(code, "1", "2", "3"))] }).Select(reason => reason.Code));
+    }
+
     [Fact]
     public void A_file_that_went_out_before_is_named_by_its_day()
     {
-        var reason = CheckReason.Earlier(new DateOnly(2027, 1, 3), 7, new DateOnly(2027, 2, 3));
+        var reason = CheckReason.Earlier(CheckCode.EarlierFile, new DateOnly(2027, 1, 3), 7, new DateOnly(2027, 2, 3));
         Assert.Equal(("Diese Datei ging schon am 3. Januar raus.", "This file already went out on 3 January.", 7), (reason.Text("de"), reason.Text("en"), reason.Delivery));
-        Assert.Equal("Diese Datei ging schon am 3. Dezember 2026 raus.", CheckReason.Earlier(new DateOnly(2026, 12, 3), 7, new DateOnly(2027, 2, 3)).Text("de"));
+        Assert.Equal("Diese Datei ging schon am 3. Dezember 2026 raus.", CheckReason.Earlier(CheckCode.EarlierFile, new DateOnly(2026, 12, 3), 7, new DateOnly(2027, 2, 3)).Text("de"));
     }
 
     /// <summary>The sheet is called after the month, and beside it are always the terms of delivery.</summary>

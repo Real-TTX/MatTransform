@@ -45,6 +45,9 @@ public sealed record BrokenOutput(string Name, OutputProblem Problem, string Det
 /// <summary>Says why a result needs a person, the worst first. What blocks can never go out: a missing column would leave a whole field empty.</summary>
 public static class RunJudge
 {
+    /// <summary>Nobody reads a long list, and the first of them are enough to look closer.</summary>
+    private const int MostOdd = 5;
+
     public static IReadOnlyList<CheckReason> Of(Examined run)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -54,7 +57,7 @@ public static class RunJudge
             reasons.Add(new CheckReason(run.IsAllLeftOut ? CheckCode.NoRowLeft : CheckCode.NoRowGood));
         }
 
-        reasons.AddRange(run.Odd);
+        reasons.AddRange(run.Odd.OrderBy(reason => reason.Rank).Take(MostOdd));
         if (run.GoneFields.Count > 0)
         {
             reasons.Add(new CheckReason(CheckCode.FieldsGone, run.GoneFields));

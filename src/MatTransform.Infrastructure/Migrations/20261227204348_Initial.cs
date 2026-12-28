@@ -324,6 +324,8 @@ namespace MatTransform.Infrastructure.Migrations
                     Answers = table.Column<string>(type: "json", nullable: false),
                     Supplier = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     ProfileId = table.Column<long>(type: "bigint", nullable: true),
+                    IsByHand = table.Column<bool>(type: "boolean", nullable: false),
+                    Import = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<long>(type: "bigint", nullable: true),
                     WrittenRunId = table.Column<long>(type: "bigint", nullable: true),
                     CreateDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
@@ -371,6 +373,7 @@ namespace MatTransform.Infrastructure.Migrations
                     Seen = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     Basis = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     Articles = table.Column<string>(type: "json", nullable: false),
+                    Prices = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     Levels = table.Column<string>(type: "json", nullable: false),
                     Supplier = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true)
                 },
@@ -463,6 +466,7 @@ namespace MatTransform.Infrastructure.Migrations
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityAlwaysColumn),
                     ProfileId = table.Column<long>(type: "bigint", nullable: false),
                     Sha256 = table.Column<string>(type: "character(64)", fixedLength: true, maxLength: 64, nullable: false),
+                    Prices = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     At = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
@@ -639,6 +643,12 @@ namespace MatTransform.Infrastructure.Migrations
                 schema: "public",
                 table: "Delivery",
                 column: "CreateDate");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Delivery_Import",
+                schema: "public",
+                table: "Delivery",
+                column: "Import");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Delivery_ProfileId_Id",

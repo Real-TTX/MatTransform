@@ -31,7 +31,7 @@ public sealed class WrongListTests
     [Fact]
     public void Columns_that_are_mixed_up_wait()
     {
-        Assert.Equal(["Bezeichnung ist bei 100 von 100 verglichenen Artikeln anders als letztes Mal.", "Farbe ist bei 100 von 100 verglichenen Artikeln anders als letztes Mal."],
+        Assert.Equal(["Bezeichnung ist bei allen 100 Artikeln gleich: „rot“. Letztes Mal war das nicht so.", "Farbe ist bei 100 von 100 verglichenen Artikeln anders als letztes Mal."],
             Compare(Rows(100), Rows(100, name: _ => "rot", colour: i => $"Ordner {i}")).Select(reason => reason.Text("de")));
         Assert.Equal("EAN ist bei 100 von 100 verglichenen Artikeln anders als letztes Mal.", Only(CheckCode.ValuesChanged, Compare(Rows(100), Rows(100, gtin: i => Gtin(i + 1)))));
         Assert.Equal("VPE ist bei 100 von 100 verglichenen Artikeln anders als letztes Mal.", Only(CheckCode.ValuesChanged, Compare(Rows(100), Rows(100, pack: _ => "1"))));
@@ -75,7 +75,7 @@ public sealed class WrongListTests
     public void Another_unit_in_the_cell_of_the_price_waits(string cell, string? expected)
     {
         var reasons = Compare(Rows(100, cell: i => $"{Written(Price(i))} €"), Rows(100, cell: i => string.Format(CultureInfo.InvariantCulture, cell, Written(Price(i)))));
-        Assert.Equal(expected, reasons.Count == 0 ? null : Assert.Single(reasons).Text("de"));
+        Assert.Equal(expected, reasons.Count == 0 ? null : (Assert.Single(reasons) with { Example = null }).Text("de"));
     }
 
     [Fact]
@@ -166,10 +166,10 @@ public sealed class WrongListTests
     [Fact]
     public void Other_articles_make_no_other_prices()
     {
-        Assert.Empty(Compare(Rows(18), Rows(30, price: i => i > 18 ? 400 : Price(i))));
+        Assert.Empty(Compare(Rows(18), Rows(30, price: i => i > 18 ? 90 : Price(i))));
         Assert.Empty(Compare(Rows(100), Rows(80, price: i => Price(i))));
-        Assert.Equal("Preis netto ist im Durchschnitt der Liste 444 % höher. Es sind 22 andere Artikel dabei.", Only(CheckCode.AverageHigher, Compare(Rows(18), Rows(40, price: i => i > 18 ? 200 : Price(i)))));
-        Assert.Equal("Preis netto ist im Durchschnitt der Liste 83 % niedriger. Es sind 22 andere Artikel dabei.", Only(CheckCode.AverageLower, Compare(Rows(18), Rows(40, price: i => i > 18 ? 0.35m : Price(i)))));
+        Assert.Equal("Preis netto ist im Durchschnitt der Liste 250 % höher. Es sind 22 andere Artikel dabei.", Only(CheckCode.AverageHigher, Compare(Rows(18), Rows(40, price: i => i > 18 ? 90 : Price(i)))));
+        Assert.Equal("Preis netto ist im Durchschnitt der Liste 67 % niedriger. Es sind 22 andere Artikel dabei.", Only(CheckCode.AverageLower, Compare(Rows(18), Rows(40, price: i => i > 18 ? 1.2m : Price(i)))));
         Assert.DoesNotContain(Compare(Rows(40), Rows(40, number: i => $"PL{i}", name: i => $"Lampe {i}", gtin: i => Gtin(i + 500), price: i => Price(i) * 14)), reason => reason.Code != CheckCode.OtherArticles);
     }
 

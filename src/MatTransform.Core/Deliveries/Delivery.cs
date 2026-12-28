@@ -39,6 +39,12 @@ public class Delivery
     public string? Supplier { get; set; }
     public long? ProfileId { get; set; }
 
+    /// <summary>A person has said whose list it is, and MatTransform would not have. Then it never goes out by itself, whatever is answered or calculated later.</summary>
+    public bool IsByHand { get; set; }
+
+    /// <summary>All files of one import have the same one.</summary>
+    public Guid Import { get; set; }
+
     /// <summary>The newest calculation.</summary>
     public long? RunId { get; set; }
 

@@ -27,6 +27,9 @@ public sealed record RunOrder(RunMode Mode, IReadOnlyList<string> Outputs, strin
 
     public static RunOrder Judge(string language, int? version = null) => new(RunMode.Judge, [], language, Version: version);
 
+    /// <summary>A person has said whose list it is, because MatTransform was not sure. So somebody has to see what comes of it.</summary>
+    public static RunOrder ByHand(string language) => Judge(language) with { Because = CheckCode.ChosenByHand };
+
     /// <summary>The first calculation of a list that was recognised, or the one after an answer.</summary>
     /// <param name="account">Who has answered; nobody when MatTransform has recognised it.</param>
     public static RunOrder Go(string language, long? account = null) => new(RunMode.Judge, [], language, Account: account, ByItself: true);

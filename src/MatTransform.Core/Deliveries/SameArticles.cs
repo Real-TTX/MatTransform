@@ -1,4 +1,3 @@
-using System.Globalization;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Running;
 using MatTransform.Engine.Values;
@@ -6,9 +5,12 @@ using MatTransform.Engine.Values;
 namespace MatTransform.Core.Deliveries;
 
 /// <summary>A price in both lists, with what stands beside it.</summary>
-internal sealed record PricePair(decimal Before, string UnitBefore, decimal Now, string UnitNow)
+internal sealed record PricePair(string Article, decimal Before, string UnitBefore, decimal Now, string UnitNow)
 {
     public decimal Ratio => Now / Before;
+
+    /// <summary>How far it has gone, up or down.</summary>
+    public decimal Step => Math.Max(Ratio, 1 / Ratio);
 }
 
 /// <summary>
@@ -74,6 +76,9 @@ internal sealed class SameArticles
 
     /// <summary>Articles that are gone and came back under another number.</summary>
     public int Renumbered => _renumbered.Index().Count(one => one.Item && _now[one.Index] is null);
+
+    /// <summary>Whether an article with this number stands in this list and stood in the last one nowhere. Of a long list that is only known for some.</summary>
+    public bool IsNew(string number) => _key.Count > 0 && StableHash.Of(number) is var hash && hash <= _limit && !_known.ContainsKey(hash);
 
     /// <summary>What part of the articles of this list was in the last one too.</summary>
     public double Share => Found == 0 ? 0 : (double)Found / (Found + _others.Count);
@@ -144,24 +149,24 @@ internal sealed class SameArticles
     public IReadOnlyList<PricePair> Prices(string field)
     {
         var place = Place(field);
-        return At(field) is not { } at ? [] : [.. _now.Index().Where(one => one.Item is { HeldBack: false } now && now.Values[place] is { Kind: ValueKind.Number, Number: > 0 }).Select(one => Pair(_last.Rows[one.Index][at], one.Item!)).OfType<PricePair>()];
+        return _last.PlaceOf(field) is not { } at ? [] : [.. _now.Index().Where(one => one.Item is { HeldBack: false } now && now.Values[place] is { Kind: ValueKind.Number, Number: > 0 }).Select(one => Pair(_last.Rows[one.Index], one.Item!)).OfType<PricePair>()];
 
-        PricePair? Pair(string? before, ResultRow now)
-        {
-            var parts = before?.Split(' ', 2);
-            return parts is not null && decimal.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var price) && price > 0 ? new(price, parts.Length > 1 ? parts[1] : "", now.Values[place].Number, _unitOf(now, place)) : null;
-        }
+        PricePair? Pair(IReadOnlyList<string?> before, ResultRow now) => ArticleSample.PriceOf(before[at]) is var (price, unit) ? new(before[0]!, price, unit, now.Values[place].Number, _unitOf(now, place)) : null;
+    }
+
+    /// <summary>The first article that had nothing in this field and has something now.</summary>
+    public ArticleExample? Filled(string field)
+    {
+        var (at, place) = (_last.PlaceOf(field), Place(field));
+        return at is { } column && place >= 0 ? _now.Index().Where(one => one.Item is { HeldBack: false } now && !now.Values[place].IsBlank && _last.Rows[one.Index][column] is null).Select(one => ArticleExample.Of(_last.Rows[one.Index][0]!, one.Item!.Values[place])).FirstOrDefault() : null;
     }
 
     /// <summary>What a field held and holds, for each article of the last list; nothing where one of the two is empty.</summary>
     private (string Before, string Now)?[] Values(string field)
     {
-        var (at, place) = (At(field), Place(field));
+        var (at, place) = (_last.PlaceOf(field), Place(field));
         return [.. _now.Select((now, i) => at is { } column && place >= 0 && now is not null && !now.Values[place].IsBlank && _last.Rows[i][column] is { } before ? (before, StableHash.Short(ArticleKey.Text(now.Values[place]))) : ((string, string)?)null)];
     }
-
-    /// <summary>Where the last list has kept the field.</summary>
-    private int? At(string field) => _last.Fields.Index().Where(one => one.Item == field).Select(one => (int?)(one.Index + 1)).FirstOrDefault();
 
     private int Place(string field) => _fields.Index().Where(one => one.Item.Id == field).Select(one => one.Index).FirstOrDefault(-1);
 

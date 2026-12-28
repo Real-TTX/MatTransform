@@ -51,10 +51,10 @@ internal sealed class DeliveryClearer(AppDbContext db, FileStore store, OpenFile
         await db.Database.ExecuteSqlAsync($"""select 1 from "SupplierProfile" where "Id" in (select "ProfileId" from "Delivery" where "Id" = any({held})) order by "Id" for update""", cancel);
         var old = await OldAsync(keep, before, held, cancel); // somebody may have deleted a newer one in the meantime
         await db.Database.ExecuteSqlAsync($"""
-            insert into "PastList" ("ProfileId", "Sha256", "At")
-            select list."ProfileId", list."Sha256", max(run."EndedAt") from "Delivery" list join "DeliveryRun" run on run."Id" = list."WrittenRunId" join "ProfileVersion" version on version."Id" = run."VersionId" and version."ProfileId" = list."ProfileId"
+            insert into "PastList" ("ProfileId", "Sha256", "Prices", "At")
+            select list."ProfileId", list."Sha256", (array_agg(run."Prices" order by run."EndedAt" desc))[1], max(run."EndedAt") from "Delivery" list join "DeliveryRun" run on run."Id" = list."WrittenRunId" join "ProfileVersion" version on version."Id" = run."VersionId" and version."ProfileId" = list."ProfileId"
             where list."Id" = any({old}) group by list."ProfileId", list."Sha256"
-            on conflict ("ProfileId", "Sha256") do update set "At" = greatest("PastList"."At", excluded."At")
+            on conflict ("ProfileId", "Sha256") do update set "Prices" = excluded."Prices", "At" = greatest("PastList"."At", excluded."At")
             """, cancel);
         await db.Deliveries.Where(x => old.Contains(x.Id)).ExecuteDeleteAsync(cancel);
         await work.CommitAsync(CancellationToken.None);

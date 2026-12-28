@@ -324,6 +324,12 @@ namespace MatTransform.Infrastructure.Migrations
                     b.Property<string>("Found")
                         .HasColumnType("json");
 
+                    b.Property<Guid>("Import")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsByHand")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Kind")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -378,6 +384,8 @@ namespace MatTransform.Infrastructure.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("CreateDate");
+
+                    b.HasIndex("Import");
 
                     b.HasIndex("RunId");
 
@@ -450,6 +458,11 @@ namespace MatTransform.Infrastructure.Migrations
 
                     b.Property<string>("Order")
                         .HasColumnType("json");
+
+                    b.Property<string>("Prices")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<int>("Read")
                         .HasColumnType("integer");
@@ -565,6 +578,11 @@ namespace MatTransform.Infrastructure.Migrations
 
                     b.Property<DateTime>("At")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Prices")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<long>("ProfileId")
                         .HasColumnType("bigint");

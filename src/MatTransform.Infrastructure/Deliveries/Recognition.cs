@@ -25,9 +25,9 @@ internal sealed class Recognition(AppDbContext db, JobQueue jobs, LogWriter log)
         }
 
         var language = await db.Accounts.Where(x => x.Id == delivery.AccountId).Select(x => x.Language).SingleOrDefaultAsync(cancel) ?? Languages.German;
-        (delivery.State, delivery.ProfileId, delivery.Supplier) = (DeliveryState.Calculating, profile.Id, profile.Name);
-        jobs.AddRun(delivery.Id, profile.Id == found ? RunOrder.Go(language) : RunOrder.Judge(language) with { Because = CheckCode.ChosenByHand });
-        if (profile.Id == found)
+        (delivery.State, delivery.ProfileId, delivery.Supplier, delivery.IsByHand) = (DeliveryState.Calculating, profile.Id, profile.Name, profile.Id != found);
+        jobs.AddRun(delivery.Id, delivery.IsByHand ? RunOrder.ByHand(language) : RunOrder.Go(language));
+        if (!delivery.IsByHand)
         {
             log.AddProfile(LogAction.ProfileRecognised, null, delivery.Id, profile.Id, profile.Name, delivery.FileName);
         }

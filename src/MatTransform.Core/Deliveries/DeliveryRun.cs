@@ -52,7 +52,10 @@ public class DeliveryRun
     /// <summary>Articles from the whole list, to compare the next one with.</summary>
     public ArticleSample Articles { get; set; } = ArticleSample.None;
 
-    /// <summary>How full each field is, where its prices lie, and how much of it has changed.</summary>
+    /// <summary>Names all its articles with their prices: the same prices in another file have the same one. Empty when nothing tells the articles apart.</summary>
+    public string Prices { get; set; } = "";
+
+    /// <summary>How full each field is, where its prices lie, and whether it is another one every time.</summary>
     public IReadOnlyList<FieldLevel> Levels { get; set; } = [];
 
     /// <summary>The name of the supplier then. It stays when the profile is deleted.</summary>

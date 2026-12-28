@@ -25,6 +25,7 @@ internal sealed class DeliveryConfiguration : IEntityTypeConfiguration<Delivery>
         b.HasIndex(x => x.State);
         b.HasIndex(x => x.Sha256);
         b.HasIndex(x => x.CreateDate);
+        b.HasIndex(x => x.Import);
         b.HasIndex(x => new { x.ProfileId, x.Id });
         b.HasOne<SupplierProfile>().WithMany().HasForeignKey(x => x.ProfileId).OnDelete(DeleteBehavior.SetNull);
         b.HasOne<DeliveryRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.SetNull);

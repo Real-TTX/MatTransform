@@ -52,26 +52,54 @@ A text that a spreadsheet would run as a formula gets a `'` in front of it in CS
 A list goes out without anybody looking at it only when all of this is true. In every other case it waits in `Check` and says why.
 
 1. **It is recognised** (`ImportMatcher`). The columns of the last list that went out are known (`SupplierProfile.KnownColumns`). At least four names have to be there, one of them may be missing, or one in ten, and at least half of
-   the names of the new list have to be known. When that is true for two suppliers the name of the file decides, without its numbers. When it does not, somebody chooses.
+   the names of the new list have to be known. When that is true for two suppliers the name of the file decides, without its numbers. When it does not, somebody chooses. A list that a person has brought to a supplier who was not recognised (`Delivery.IsByHand`) always waits, also after an answer.
 2. **It is the first calculation**, or the one after an answer about a missing column. Whatever somebody has calculated by hand waits.
 3. **There is a list to compare with**: the last one that has gone out with this profile and still belongs to it.
-4. **Nothing is strange** (`RunCompare`). It waits when
-   - fewer than half of the known articles are there, or known numbers belong to other articles all of a sudden,
-   - one article in ten has a new number: the same name or EAN stands under another one, or its leading zeros are gone,
-   - there are less than 80 % of the rows of the last time, or more than three times as many, or numbers stand in the list twice that did not,
-   - the same file has gone out before and is not the last one,
-   - prices are 10 % higher or lower in the middle, one in a hundred has become three times as high or low, or the unit or currency in the cells is another one,
-   - another field has changed in half of the articles, unless it changed as much in the last list. So a supplier with a stock waits once and never again,
-   - many more rows stay out, or a field that was filled is empty in many more rows,
-   - there is a kind of error or hint that the last list did not have, or one stands in far more rows,
-   - the profile, its target or a saved rule does something else than the last time. A new field of the target that the profile does not fill is nothing of that kind.
-5. **The profile does not say "always ask first"**. Profiles from before this was possible do.
+4. **It is the newest one** (`ListOrder`), see below.
+5. **Nothing is strange** (`RunCompare`), see below.
+6. **The profile does not say "always ask first"**. Profiles from before this was possible do.
+
+### What is compared
 
 Articles are compared one by one, and one or two of them may always be an exception. A run keeps the 1,000 articles whose numbers have the smallest hash (`ArticleSampler`, `StableHash`), so each month
 brings the same ones, wherever they stand in the list. What tells articles apart is found in the list (`ArticleKey`): a field that is different in nearly every row, or the number of the article together with the
 next field that tells variants apart. When there is none, every list waits, and the profile says so.
 
-What a person has let go is the measure for the next time: the share of changed values stands with the run (`FieldLevel.Changed`).
+| Subject | A list waits when |
+|---|---|
+| Articles | fewer than half of the known ones are there, or known numbers belong to other articles all of a sudden |
+| | one in ten has a new number: the same name or EAN stands under another one, or its leading zeros are gone |
+| Rows | there are less than 80 % of the last time, or more than three times as many |
+| | numbers stand in the list twice that did not, or many more rows stay out |
+| | there is a kind of error or hint that the last list did not have, or one stands in far more rows |
+| Prices | they are 10 % higher or lower in the middle, or the unit or currency in the cells is another one |
+| | one in a hundred is more than three times as high or low, or three articles are more than twenty times |
+| | a single one is eight times as high or low, as long as all articles were compared, so up to about 1,000 |
+| | one in ten, and more than two, has moved by the same step of more than 15 % (up to 0.5 % apart, prices from 2.00 on): one group is gross now, or for two pieces |
+| | one in five is a quarter dearer or a fifth cheaper, from 300 compared articles on: in a short list a few offers are that many |
+| | ten or more new articles, a tenth of the list, cost ten times as much as the known ones or a tenth, each in the middle |
+| Other fields | half of the articles have another value, unless the field is one that always changes |
+| | all articles have the same value, and there were four or more |
+| | umlauts are broken ("KÃ¼bel", "K?bel") in more articles than before |
+| | a field is empty in many more articles, or was empty in more than 80 % and is filled in more than half |
+| Dates | one day stands in all articles, and it is an earlier one than last time. A later one is what everybody expects |
+| Profile | the profile, its target or a saved rule does something else. A new field of the target that the profile does not fill is nothing of that kind |
+
+**A field that always changes** (`FieldLevel.Always`), like a stock, waits once. It is one from the list on in which half of the articles have another value, and stays one as long as it is a quarter. The name and the EAN never are, and a list with the
+articles and prices of the last one leaves the memory as it was.
+
+**The reasons** name the field, the numbers and, where that helps, an article that a person can look up. At most five differences are shown, the gravest first (`CheckReason.Rank`), of at most three fields; when several prices have the same trouble the first one
+says it, and the others are counted.
+
+What none of this sees: an error in fewer articles than the table names, a list that loses less than a fifth of its rows every month, and prices that are wrong by less than 10 %.
+
+### Which list is newer
+
+Article by article an old list looks like any other. So a list waits when
+
+- the same file has gone out before and is not the last one,
+- its articles and prices are those of an earlier list and not of the last one, whatever the file is called now and whatever else stands in it (`DeliveryRun.Prices`, a sum over all rows, so their order does not matter),
+- it came in one import with another list of the same supplier (`Delivery.Import`). The first one goes its way, and a person says whether the second one is newer.
 
 Before the files are stored the job holds the delivery and the profile and looks once more: when the version, the target, a rule or the last list is another one by now, it begins anew. Two lists at once are
 compared one after the other.
@@ -110,7 +138,7 @@ the files after them, so a program that dies on the way leaves files without a r
 - one whose newest result has not gone out,
 - one with which somebody is changing a profile at the moment.
 
-"The same file has gone out before" needs the fingerprint of the list and the day. Both stay in `PastList`, some 100 bytes for each list, until the profile is deleted. A list that nobody could read goes after 30 days.
+"This file has gone out before" and "these prices have gone out before" need the two fingerprints of the list and the day. They stay in `PastList`, some 100 bytes for each list, until the profile is deleted. A list that nobody could read goes after 30 days.
 
 ## Files that are too much for the server
 

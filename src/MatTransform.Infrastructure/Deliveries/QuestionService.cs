@@ -72,7 +72,7 @@ public sealed class QuestionService(AppDbContext db, RunInputs inputs, JobQueue 
 
         var answers = question.Columns.Select((asked, place) => Read(asked, place, typed, question.Offers, actor)).ToList();
         (delivery.State, delivery.Reason, delivery.Answers) = (DeliveryState.Calculating, null, answers);
-        jobs.AddRun(id, RunOrder.Go(actor.Language, actor.Id));
+        jobs.AddRun(id, delivery.IsByHand ? RunOrder.ByHand(actor.Language) : RunOrder.Go(actor.Language, actor.Id));
         log.AddProfile(LogAction.QuestionAnswered, actor, id, delivery.ProfileId!.Value, EngineJson.Write(answers.Select(answer => answer with { By = null, ByName = null })), delivery.FileName);
         await db.SaveChangesAsync(cancel);
         await work.CommitAsync(CancellationToken.None);
@@ -98,7 +98,7 @@ public sealed class QuestionService(AppDbContext db, RunInputs inputs, JobQueue 
         var content = version.Content with { Profile = prepared.Input.Profile };
         var questions = ColumnQuestion.Of(content, ColumnQuestion.Missing(content.Profile, now, prepared.Named), now, before?.ReadColumns ?? before?.Found?.Columns ?? [], prepared.Target.Fields, prepared.Target.Words, prepared.Named, await EarlierAsync(version, cancel));
         var written = await db.Runs.Where(x => x.Id == delivery.WrittenRunId).Select(x => (DateTime?)x.EndedAt).SingleOrDefaultAsync(cancel);
-        return new OpenQuestion(delivery.FileName, delivery.Supplier ?? "", version.Number, before?.CreateDate, questions, now, delivery.Answers, written, MayGo: written is null && before is not null && !version.Content.AlwaysAsk);
+        return new OpenQuestion(delivery.FileName, delivery.Supplier ?? "", version.Number, before?.CreateDate, questions, now, delivery.Answers, written, MayGo: written is null && before is not null && !version.Content.AlwaysAsk && !delivery.IsByHand);
     }
 
     /// <summary>The columns of the fields in the versions before, the newest first.</summary>

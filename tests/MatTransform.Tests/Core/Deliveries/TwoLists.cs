@@ -14,7 +14,7 @@ namespace MatTransform.Tests.Core.Deliveries;
 /// <summary>Takes two lists of a supplier through the profile, one after the other, and says what is different.</summary>
 internal static class TwoLists
 {
-    public const string Headings = "sku;name;gtin;price;pack;stock;colour;currency";
+    public const string Headings = "sku;name;gtin;price;pack;stock;colour;currency;offer;valid";
 
     public static readonly TargetField[] Fields =
     [
@@ -27,6 +27,8 @@ internal static class TwoLists
         new("stock", "Bestand", "stock", FieldType.WholeNumber),
         new("colour", "Farbe", "colour", FieldType.Text),
         new("currency", "Währung", "currency", FieldType.Text),
+        new("offer", "Aktionspreis", "offer", FieldType.Money),
+        new("valid", "Gültig ab", "valid", FieldType.Date),
     ];
 
     static TwoLists() => AllTexts.Load();
@@ -61,9 +63,9 @@ internal static class TwoLists
     }
 
     public static IEnumerable<string> Rows(int count, Func<int, string>? number = null, Func<int, string>? name = null, Func<int, string>? gtin = null, Func<int, decimal?>? price = null, Func<int, string>? pack = null, Func<int, string>? cell = null,
-        Func<int, string>? stock = null, Func<int, string>? colour = null, Func<int, string>? currency = null) =>
+        Func<int, string>? stock = null, Func<int, string>? colour = null, Func<int, string>? currency = null, Func<int, string>? offer = null, Func<int, string>? valid = null) =>
         Enumerable.Range(1, count).Select(i => string.Join(';', number?.Invoke(i) ?? $"FK-{i}", name?.Invoke(i) ?? $"Ordner {i}", gtin?.Invoke(i) ?? Gtin(i), cell?.Invoke(i) ?? Written(price is null ? Price(i) : price(i)), pack?.Invoke(i) ?? "10",
-            stock?.Invoke(i) ?? "", colour?.Invoke(i) ?? "rot", currency?.Invoke(i) ?? "EUR"));
+            stock?.Invoke(i) ?? "", colour?.Invoke(i) ?? "rot", currency?.Invoke(i) ?? "EUR", offer?.Invoke(i) ?? "", valid?.Invoke(i) ?? ""));
 
     public static decimal Price(int i) => 1.25m + (i % 40);
 

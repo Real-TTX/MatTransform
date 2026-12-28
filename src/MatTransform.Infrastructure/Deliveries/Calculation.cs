@@ -20,7 +20,7 @@ internal sealed record Calculated(DeliveryRun Run, IReadOnlyList<FoundColumn>? C
 /// Takes a whole list through its profile: once to see what comes of it, and once more for every file that is wanted. Files that nobody has asked for are only written when
 /// <see cref="RunJudge.MayGo"/> says so. It changes nothing.
 /// </summary>
-internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate, RunInputs inputs, RunProgress progress, FixedSettings settings, TimeProvider clock)
+internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate, RunInputs inputs, RunProgress progress, ListOrder lists, FixedSettings settings, TimeProvider clock)
 {
     /// <param name="files">Gets the files. It stays empty when they were not wanted, or when something speaks against them.</param>
     public async Task<Calculated> RunAsync(Delivery delivery, SupplierProfile profile, ProfileVersion version, RunOrder order, MadeFiles files, CancellationToken cancel)
@@ -30,7 +30,6 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
         var run = new DeliveryRun { DeliveryId = delivery.Id, VersionId = version.Id, VersionNumber = version.Number, Input = input, Seen = input.Seen(), Order = order, Supplier = profile.Name };
         var last = await LastOutput.OfAsync(db, profile.Id, delivery.Id, cancel);
         var basis = (await inputs.BuildAsync(version.Content, cancel)).Input.Basis();
-        var earlier = last.Run is null || delivery.WrittenRunId is not null ? null : await EarlierAsync(delivery, profile.Id, last.Run, cancel);
         var changed = order.Seen is { } seen && seen != run.Seen;
         CheckReason? news = order.Version is { } known && known != version.Number ? new(CheckCode.NewVersion, version.Number.ToString(CultureInfo.InvariantCulture)) : changed ? new(CheckCode.Changed) : null;
         var chosen = order.Mode == RunMode.Write && !changed ? input.Outputs.Where(output => order.Outputs.Contains(output.Key)).ToList() : [];
@@ -67,7 +66,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
             if (chosen.Count == 0)
             {
                 await InTimeAsync(rented.File, table => CountWithRest(table, pass.Count), cancel);
-                Judge();
+                await JudgeAsync();
                 if (order.ByItself && delivery.WrittenRunId is null && RunJudge.MayGo(order, run.Reasons, last.Run?.Reasons)) // what has gone out is only replaced by a person
                 {
                     chosen = [.. input.Outputs];
@@ -96,12 +95,12 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
                 }
             }
 
-            Judge();
+            await JudgeAsync();
             return new Calculated(run, columns, last.Run?.Id);
 
             StagedFile Begin(RunOutput output) => files.Add(new OutputFile { Kind = OutputFileKind.Output, OutputKey = output.Key, Name = output.Name, FileName = names[output.Key] });
 
-            void Judge()
+            async Task JudgeAsync()
             {
                 pass.Fill(run);
                 run.Reasons = WithWay(RunJudge.Of(examined with
@@ -109,7 +108,7 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
                     Good = run.Good,
                     IsAllLeftOut = run.Read > 0 && run.Dropped == run.Read,
                     Replaced = pass.Replaced,
-                    Odd = last.Run is { Levels.Count: > 0 } before && !isBroken && run.Good > 0 ? [.. pass.Compare(before, run, basis, profile.Name), .. earlier is null ? [] : new[] { earlier }] : [],
+                    Odd = last.Run is { Levels.Count: > 0 } before && !isBroken && run.Good > 0 ? await lists.WithAsync(delivery, run, before, pass.Compare(before, run, basis, profile.Name), cancel) : [],
                 }));
             }
 
@@ -153,20 +152,6 @@ internal sealed class Calculation(AppDbContext db, OpenFiles open, RunGate gate,
             var way = news ?? (isAsked && reasons.All(reason => reason.IsHint || reason.Code == CheckCode.KnownLists) ? new CheckReason(order.Because ?? CheckCode.Recalculated) : null);
             return way is null ? reasons : [.. reasons.Append(way).OrderBy(reason => reason.Rank)];
         }
-    }
-
-    /// <summary>Somebody has taken last month's file once more: its prices were replaced by newer ones in the meantime. The file that went out last may come again, nothing changes with it.</summary>
-    private async Task<CheckReason?> EarlierAsync(Delivery delivery, long profile, DeliveryRun last, CancellationToken cancel)
-    {
-        var same = await LastOutput.Of(db, profile, delivery.Id).Where(one => db.Deliveries.Any(x => x.Id == one.DeliveryId && x.Sha256 == delivery.Sha256))
-            .OrderByDescending(one => one.EndedAt).ThenByDescending(one => one.Id).Select(one => new { one.Id, one.DeliveryId, one.EndedAt }).FirstOrDefaultAsync(cancel);
-        if (same?.Id == last.Id)
-        {
-            return null;
-        }
-
-        var past = same is null ? await db.PastLists.Where(x => x.ProfileId == profile && x.Sha256 == delivery.Sha256).Select(x => (DateTime?)x.At).SingleOrDefaultAsync(cancel) : null; // its delivery was too old to be kept
-        return (same?.EndedAt ?? past) is { } at ? CheckReason.Earlier(DateOnly.FromDateTime(settings.Local(at)), same?.DeliveryId, DateOnly.FromDateTime(settings.Now(clock))) : null;
     }
 
     /// <summary>One pass over all rows. Waiting for the file does not count.</summary>

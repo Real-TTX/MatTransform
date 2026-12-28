@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Values;
 
@@ -73,6 +74,15 @@ public enum CheckCode
     /// <summary>The very same file has gone out before, and another one since then.</summary>
     EarlierFile,
 
+    /// <summary>Another file with exactly the articles and prices of a list that has gone out before, and another one since then.</summary>
+    EarlierPrices,
+
+    /// <summary>Two lists of the supplier came in one import, and nothing says which one is newer.</summary>
+    CameTogether,
+
+    /// <summary>The one day that stands in all articles is before the one of the last list.</summary>
+    OlderDate,
+
     /// <summary>No field tells the articles apart, so no list of this supplier can be compared with another one.</summary>
     NothingToTell,
 
@@ -88,7 +98,13 @@ public enum CheckCode
     /// <summary>A field has another value in most articles, and it is not one that changes every time.</summary>
     ValuesChanged,
 
-    /// <summary>The same for more fields than are named.</summary>
+    /// <summary>All articles have the same value in a field that had many.</summary>
+    OneValue,
+
+    /// <summary>Umlauts were lost before the file was written.</summary>
+    BrokenLetters,
+
+    /// <summary>More fields are different than are named.</summary>
     MoreFields,
 
     /// <summary>One number stands in several rows, more often than last time.</summary>
@@ -107,6 +123,9 @@ public enum CheckCode
 
     /// <summary>A field is empty in more articles than last time.</summary>
     FieldMissing,
+
+    /// <summary>A field was empty in nearly all articles, and now it is not.</summary>
+    FieldFilled,
     PriceHigher,
     PriceLower,
 
@@ -115,6 +134,16 @@ public enum CheckCode
 
     /// <summary>Some prices have jumped, the others have not.</summary>
     PricesUneven,
+
+    /// <summary>The prices of a group have all moved by the same step.</summary>
+    GroupHigher,
+    GroupLower,
+
+    /// <summary>Many prices are far from the old ones, each by another step.</summary>
+    PricesApart,
+
+    /// <summary>The new articles cost ten times what the known ones do, or a tenth.</summary>
+    NewcomersApart,
 
     /// <summary>Another currency, or a price for another quantity.</summary>
     UnitChanged,
@@ -133,14 +162,18 @@ public enum CheckCode
 /// <param name="Values">What goes into the places of the sentence.</param>
 public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Values)
 {
+    /// <summary>An article that shows it; nothing when none does.</summary>
+    public ArticleExample? Example { get; init; }
+
     private const int MostNames = 4;
     private const int MostSigns = 12;
 
     /// <summary>What does not block, the gravest first. Why it was calculated at all comes last.</summary>
     private static readonly CheckCode[] ByWeight =
     [
-        CheckCode.OtherArticles, CheckCode.OtherNames, CheckCode.EarlierFile, CheckCode.NewNumbers, CheckCode.UnitChanged, CheckCode.UnitNew, CheckCode.UnitGone, CheckCode.PriceTimes, CheckCode.PricesUneven, CheckCode.PriceHigher, CheckCode.PriceLower,
-        CheckCode.AverageHigher, CheckCode.AverageLower, CheckCode.FieldMissing, CheckCode.ValuesChanged, CheckCode.MoreFields, CheckCode.Repeated, CheckCode.FewerRows, CheckCode.MoreRows, CheckCode.NewFinding,
+        CheckCode.OtherArticles, CheckCode.OtherNames, CheckCode.EarlierFile, CheckCode.EarlierPrices, CheckCode.OlderDate, CheckCode.CameTogether, CheckCode.NewNumbers, CheckCode.UnitChanged, CheckCode.UnitNew, CheckCode.UnitGone, CheckCode.PriceTimes, CheckCode.PricesUneven, CheckCode.PriceHigher, CheckCode.PriceLower,
+        CheckCode.GroupHigher, CheckCode.GroupLower, CheckCode.PricesApart, CheckCode.NewcomersApart, CheckCode.AverageHigher, CheckCode.AverageLower, CheckCode.FieldMissing, CheckCode.FieldFilled,
+        CheckCode.OneValue, CheckCode.BrokenLetters, CheckCode.ValuesChanged, CheckCode.MoreFields, CheckCode.Repeated, CheckCode.FewerRows, CheckCode.MoreRows, CheckCode.NewFinding,
         CheckCode.MoreFound, CheckCode.MoreHeldBack, CheckCode.NewReport, CheckCode.MoreReports, CheckCode.NothingToTell, CheckCode.FieldsGone, CheckCode.OtherLists, CheckCode.DamagedCharacters,
         CheckCode.ReplacedCharacters, CheckCode.ChangedSince, CheckCode.FirstTime, CheckCode.BeforeUpdate, CheckCode.NothingToCompare, CheckCode.AlwaysAsk, CheckCode.ChosenByHand, CheckCode.AnsweredByOther,
         CheckCode.KnownLists, CheckCode.Recalculated, CheckCode.Changed, CheckCode.NewVersion,
@@ -165,6 +198,15 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
 
     /// <summary>The list differs from the last one of the supplier.</summary>
     public bool IsOdd => !Blocks && !IsHint && !IsFormal;
+
+    /// <summary>It is about the prices of a field.</summary>
+    [JsonIgnore]
+    public bool IsPrice => Code is CheckCode.UnitChanged or CheckCode.UnitNew or CheckCode.UnitGone or CheckCode.PriceTimes or CheckCode.PricesUneven or CheckCode.PriceHigher or CheckCode.PriceLower or CheckCode.GroupHigher
+        or CheckCode.GroupLower or CheckCode.PricesApart or CheckCode.NewcomersApart or CheckCode.AverageHigher or CheckCode.AverageLower;
+
+    /// <summary>The name of the field that it is about; nothing when it is about the list.</summary>
+    [JsonIgnore]
+    public string? Field => IsPrice || Code is CheckCode.FieldMissing or CheckCode.FieldFilled or CheckCode.OlderDate or CheckCode.OneValue or CheckCode.BrokenLetters or CheckCode.ValuesChanged ? Values[0] : null;
 
     /// <summary>The last list had the same hint, and it has gone out. Whoever let it go knows it.</summary>
     public bool IsKnownFrom(IReadOnlyList<CheckReason> last)
@@ -203,7 +245,9 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
         return new(CheckCode.Unreadable, [reason.Trouble.ToString(), .. reason.Values]);
     }
 
-    public string Text(string language) => Code switch
+    public string Text(string language) => Example is null ? Sentence(language) : Sentence(language).TrimEnd('.') + Example.Text(language) + ".";
+
+    private string Sentence(string language) => Code switch
     {
         CheckCode.Unreadable => new DeliveryReason(Enum.Parse<FileTrouble>(Values[0]), [.. Values.Skip(1)]).Heading(language) + ".",
         CheckCode.OutputBroken => TextCatalog.Get(language, "Check.OutputBroken", Values[0], TextCatalog.Get(language, "OutputProblem." + Values[1], Values[2])),
@@ -220,34 +264,41 @@ public sealed record CheckReason(CheckCode Code, params IReadOnlyList<string> Va
         CheckCode.FewerRows => TextCatalog.Get(language, Values[0] == "1" ? "Check.FewerRows.One" : "Check.FewerRows", Count(language, 0), Count(language, 1)),
         CheckCode.FieldMissing => TextCatalog.Get(language, Values[1] == "1" ? "Check.FieldMissing.One" : "Check.FieldMissing", Values[0], Count(language, 1), Count(language, 2)),
         CheckCode.PriceHigher or CheckCode.PriceLower or CheckCode.PriceTimes => TextCatalog.Get(language, "Check." + Code, Values[0], Count(language, 1)),
-        CheckCode.PricesUneven or CheckCode.ValuesChanged or CheckCode.AverageHigher or CheckCode.AverageLower => TextCatalog.Get(language, "Check." + Code, Values[0], Count(language, 1), Count(language, 2)),
+        CheckCode.PricesUneven or CheckCode.PricesApart or CheckCode.ValuesChanged or CheckCode.AverageHigher or CheckCode.AverageLower => TextCatalog.Get(language, "Check." + Code, Values[0], Count(language, 1), Count(language, 2)),
+        CheckCode.GroupHigher or CheckCode.GroupLower or CheckCode.FieldFilled => TextCatalog.Get(language, "Check." + Code, Values[0], Count(language, 1), Count(language, 2), Count(language, 3)),
+        CheckCode.NewcomersApart => TextCatalog.Get(language, "Check.NewcomersApart", Values[0], Price(language, 1), Price(language, 2)),
+        CheckCode.OneValue => TextCatalog.Get(language, "Check.OneValue", Values[0], Count(language, 1), Values[3] == nameof(FieldType.Number) ? decimal.Parse(Values[2], CultureInfo.InvariantCulture).ToString(CultureInfo.GetCultureInfo(language)) : Values[2]),
+        CheckCode.BrokenLetters => TextCatalog.Get(language, Values[1] == "1" ? "Check.BrokenLetters.One" : "Check.BrokenLetters", Values[0], Count(language, 1), Values[2]),
+        CheckCode.OlderDate => TextCatalog.Get(language, "Check.OlderDate", Values[0], Day(language, 1, isWithYear: true), Day(language, 2, isWithYear: true)),
         CheckCode.UnitChanged => TextCatalog.Get(language, Values[1] == "1" ? "Check.UnitChanged.One" : "Check.UnitChanged", Values[0], Count(language, 1), Count(language, 2), Unit(3), Unit(4)),
         CheckCode.UnitNew or CheckCode.UnitGone => TextCatalog.Get(language, "Check." + Code, Values[0], Unit(1)),
         CheckCode.NewNumbers => TextCatalog.Get(language, "Check.NewNumbers", Count(language, 0), Count(language, 1)),
         CheckCode.MoreFields => TextCatalog.Get(language, Values[0] == "1" ? "Check.MoreFields.One" : "Check.MoreFields", Count(language, 0)),
         CheckCode.Repeated => TextCatalog.Get(language, "Check.Repeated", Count(language, 0), Count(language, 1), Count(language, 2)),
-        CheckCode.EarlierFile => TextCatalog.Get(language, "Check.EarlierFile", Day(language)),
+        CheckCode.EarlierFile or CheckCode.EarlierPrices => TextCatalog.Get(language, "Check." + Code, Day(language, 0, isWithYear: Values[0][..4] != Values[2][..4])),
         _ => TextCatalog.Get(language, "Check." + Code, [.. Values]),
     };
 
     /// <summary>The delivery that the sentence speaks of; nothing when it speaks of none.</summary>
     [JsonIgnore]
-    public long? Delivery => Code == CheckCode.EarlierFile && Values[1].Length > 0 ? Number(1) : null;
+    public long? Delivery => Code is CheckCode.EarlierFile or CheckCode.EarlierPrices or CheckCode.CameTogether && Values[1].Length > 0 ? Number(1) : null;
 
     /// <summary>The same sentence when that delivery is gone.</summary>
     public CheckReason WithoutDelivery() => this with { Values = [Values[0], "", .. Values.Skip(2)] };
 
-    /// <param name="day">When the same file went out, and what day it is, both where the installation is.</param>
-    public static CheckReason Earlier(DateOnly day, long? delivery, DateOnly today) => new(CheckCode.EarlierFile, Written(day), delivery?.ToString(CultureInfo.InvariantCulture) ?? "", Written(today));
+    /// <param name="code"><see cref="CheckCode.EarlierFile"/> or <see cref="CheckCode.EarlierPrices"/>.</param>
+    /// <param name="day">When that list went out, and what day it is, both where the installation is.</param>
+    public static CheckReason Earlier(CheckCode code, DateOnly day, long? delivery, DateOnly today) => new(code, Written(day), delivery?.ToString(CultureInfo.InvariantCulture) ?? "", Written(today));
+
+    /// <param name="fileName">The other list of the same import.</param>
+    public static CheckReason Together(string fileName, long delivery) => new(CheckCode.CameTogether, fileName, delivery.ToString(CultureInfo.InvariantCulture));
 
     private static string Written(DateOnly day) => day.ToString("O", CultureInfo.InvariantCulture);
 
-    /// <summary>The year is only named when it is another one.</summary>
-    private string Day(string language)
-    {
-        var (day, today) = (DateOnly.Parse(Values[0], CultureInfo.InvariantCulture), DateOnly.Parse(Values[2], CultureInfo.InvariantCulture));
-        return day.ToString(TextCatalog.Get(language, "Check.Day") + (day.Year == today.Year ? "" : " yyyy"), CultureInfo.GetCultureInfo(language));
-    }
+    private string Day(string language, int place, bool isWithYear) =>
+        DateOnly.Parse(Values[place], CultureInfo.InvariantCulture).ToString(TextCatalog.Get(language, "Check.Day") + (isWithYear ? " yyyy" : ""), CultureInfo.GetCultureInfo(language));
+
+    private string Price(string language, int place) => decimal.Parse(Values[place], CultureInfo.InvariantCulture).ToString("N2", CultureInfo.GetCultureInfo(language));
 
     /// <summary>What stands beside a price, as people write it: "EUR", "EUR/100 Stk".</summary>
     private string Unit(int place) => Values[place].ToUpperInvariant().Replace("STK", " Stk", StringComparison.Ordinal).Trim();

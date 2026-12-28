@@ -35,7 +35,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
             throw new RuleException("Rule.FileMissing");
         }
 
-        var (added, refused) = (new List<long>(), new List<RefusedFile>());
+        var (added, refused, import) = (new List<long>(), new List<RefusedFile>(), Guid.NewGuid());
         foreach (var file in files)
         {
             var name = UploadName.Of(file.Name);
@@ -49,7 +49,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
             }
             else if (await ReceiveAsync(file, cancel) is { } received)
             {
-                added.Add(await AddAsync(actor, name, received, profile, cancel));
+                added.Add(await AddAsync(actor, name, received, profile, import, cancel));
             }
             else
             {
@@ -262,7 +262,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
         return await store.ReceiveAsync(content, Limits.PriceList, cancel);
     }
 
-    private async Task<long> AddAsync(Person actor, string name, ReceivedFile received, long? profile, CancellationToken cancel)
+    private async Task<long> AddAsync(Person actor, string name, ReceivedFile received, long? profile, Guid import, CancellationToken cancel)
     {
         try
         {
@@ -273,6 +273,7 @@ public sealed class DeliveryService(AppDbContext db, JobQueue jobs, LogWriter lo
             {
                 ProfileId = supplier?.Id,
                 Supplier = supplier?.Name,
+                Import = import,
                 FileName = name,
                 Size = received.Size,
                 Sha256 = received.Sha256,

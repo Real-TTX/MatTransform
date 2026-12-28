@@ -104,6 +104,7 @@ public sealed class RunPass
         run.Held = HeldRows.Of(Columns, _held, _left);
         run.Levels = _levels.Result;
         run.Articles = _articles.Result();
+        run.Prices = _articles.Prices;
     }
 
     /// <summary>What is different from the last list of the supplier. Only after <see cref="Fill"/>, and for a pass that was told its articles.</summary>

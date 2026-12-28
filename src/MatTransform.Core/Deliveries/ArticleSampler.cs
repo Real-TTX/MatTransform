@@ -17,6 +17,7 @@ internal sealed class ArticleSampler(IReadOnlyList<TargetField> fields, IReadOnl
     /// <summary>How many fields may name an article besides its key.</summary>
     private const int MostTelling = 4;
 
+    private readonly IReadOnlyList<int> _priced = [.. kept.Where(place => fields[place].Type == FieldType.Money).OrderBy(place => fields[place].Id, StringComparer.Ordinal)];
     private readonly Dictionary<ulong, List<ResultRow>> _articles = [];
     private readonly PriorityQueue<ulong, ulong> _largest = new(Comparer<ulong>.Create((one, other) => other.CompareTo(one)));
     private readonly Dictionary<int, DistinctValues> _different = [];
@@ -24,6 +25,13 @@ internal sealed class ArticleSampler(IReadOnlyList<TargetField> fields, IReadOnl
     private IReadOnlyList<int> _key = [];
     private ulong _limit = ulong.MaxValue;
     private int _rows;
+    private ulong _prices;
+
+    /// <summary>
+    /// Names all articles of the list with their prices: another list has the same one only when each of its articles costs the same, whatever else stands in it, in which order, and in which kind of
+    /// file. Nothing when the articles cannot be told apart.
+    /// </summary>
+    public string Prices => _prices == 0 ? "" : _prices.ToString("x16", CultureInfo.InvariantCulture);
 
     public void Add(ResultRow row)
     {
@@ -85,7 +93,14 @@ internal sealed class ArticleSampler(IReadOnlyList<TargetField> fields, IReadOnl
             values.Add(row.Values[place]);
         }
 
-        if (_key.Count == 0 || ArticleKey.Of(row, _key) is not { } key || StableHash.Of(key) is var hash && hash >= _limit)
+        if (_key.Count == 0 || ArticleKey.Of(row, _key) is not { } key)
+        {
+            return;
+        }
+
+        _prices += StableHash.Of(string.Join('\n', _priced.Select(place => $"{fields[place].Id} {row.Values[place].AsText()} {unitOf(row, place)}").Prepend(key)));
+        var hash = StableHash.Of(key);
+        if (hash >= _limit)
         {
             return;
         }

@@ -98,7 +98,8 @@ public sealed class KnownDeliveryTests(TestApp app) : IClassFixture<TestApp>
         var known = await Known.BeginAsync(app, list: tag => Known.List(tag, price: i => $"{Known.Price(i)} €"));
         Assert.Equal((DeliveryState.Done, ""), await known.OutcomeAsync(Known.List(known.Tag, price: i => $"{Known.Price(i, 1.02m)} €")));
         var (state, reasons) = await known.OutcomeAsync(Known.List(known.Tag, price: i => $"{Known.Price(i)} $"));
-        Assert.Equal((DeliveryState.Check, "Preis netto is in “USD” instead of “EUR” in 40 of 40 compared articles."), (state, reasons));
+        Assert.Equal(DeliveryState.Check, state);
+        Assert.Matches("^Preis netto is in “USD” instead of “EUR” in 40 of 40 compared articles, e\\.g\\. F-10[0-9]{3}: [0-9.]+\\.$", reasons);
     }
 
     /// <summary>February has other prices. Whoever sends the file of January once more by mistake would bring the old ones back.</summary>

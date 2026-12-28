@@ -57,7 +57,7 @@ public sealed class MeanwhileTests(TestApp app) : IClassFixture<TestApp>
     public async Task Two_lists_at_the_same_moment_are_never_both_compared_with_the_same_one()
     {
         var known = await Known.BeginAsync(app);
-        var sent = (await app.SendAsync(known.Person, ("a.csv", Bytes(Known.List(known.Tag, 35))), ("b.csv", Bytes(Known.List(known.Tag, 60))))).Added;
+        long[] sent = [.. (await app.SendAsync(known.Person, ("a.csv", Bytes(Known.List(known.Tag, 35))))).Added, .. (await app.SendAsync(known.Person, ("b.csv", Bytes(Known.List(known.Tag, 60))))).Added];
         Assert.True(await app.NextAsync() && await app.NextAsync()); // both are read
         Task? first = null;
         await app.WhileAsync($"""select 1 from "Delivery" where "Id" = {sent[0]} for update""", async waiting =>
