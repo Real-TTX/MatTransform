@@ -14,17 +14,22 @@ namespace MatTransform.Tests.Speed;
 
 /// <summary>What a large installation asks of the night: a backup of 300 profiles with 20 versions each, and the care for 5,000 deliveries. It only fails far away from what is usual.</summary>
 [Collection(DatabaseCollection.Name)]
-public sealed class ManyThingsTests(TestApp app, TestDatabases databases, ITestOutputHelper output) : IClassFixture<TestApp>
+public sealed class ManyThingsTests(TestDatabases databases, ITestOutputHelper output) : IAsyncLifetime
 {
     private const int Profiles = 300;
+    private readonly TestApp _app = new(databases); // each test counts everything there is
+
+    public Task InitializeAsync() => _app.InitializeAsync();
+
+    public Task DisposeAsync() => _app.DisposeAsync();
 
     [SpeedTheory]
     [InlineData(20, 20)]
     public async Task Many_profiles_are_backed_up_and_restored(int versions, int fields)
     {
-        var person = await app.ManagerAsync();
-        var known = await Known.BeginAsync(app);
-        await app.WithDbAsync(async db =>
+        var person = await _app.ManagerAsync();
+        var known = await Known.BeginAsync(_app);
+        await _app.WithDbAsync(async db =>
         {
             var profile = await db.Profiles.SingleAsync(x => x.Id == known.Profile);
             var first = await db.Versions.SingleAsync(x => x.ProfileId == profile.Id);
@@ -41,10 +46,10 @@ public sealed class ManyThingsTests(TestApp app, TestDatabases databases, ITestO
             return await db.Database.ExecuteSqlAsync($"""update "SupplierProfile" set "CurrentVersionId" = (select "Id" from "ProfileVersion" where "ProfileId" = "SupplierProfile"."Id" order by "Number" desc limit 1)""");
         });
 
-        var (name, make) = await TimedAsync(() => app.BackUpAsync(person));
-        var file = await app.BytesAsync(name);
+        var (name, make) = await TimedAsync(() => _app.BackUpAsync(person));
+        var file = await _app.BytesAsync(name);
         var source = new RestoreSource(name, null);
-        var (_, look) = await TimedAsync(() => app.RestoreAsync(restore => restore.LookAsync(person, source)));
+        var (_, look) = await TimedAsync(() => _app.RestoreAsync(restore => restore.LookAsync(person, source)));
         var other = new TestApp(databases);
         await other.InitializeAsync();
         try
@@ -68,21 +73,21 @@ public sealed class ManyThingsTests(TestApp app, TestDatabases databases, ITestO
     [InlineData(5_000)]
     public async Task Old_deliveries_are_cleared(int count)
     {
-        var known = await Known.BeginAsync(app);
-        await app.CopyAsync(known.First, count);
+        var known = await Known.BeginAsync(_app);
+        await _app.CopyAsync(known.First, count);
         var (_, nothing) = await TimedAsync(async () =>
         {
-            await app.WithDbAsync(db => db.Settings.ExecuteUpdateAsync(set => set.SetProperty(x => x.KeepDeliveries, 0)));
-            await app.CareAsync();
+            await _app.WithDbAsync(db => db.Settings.ExecuteUpdateAsync(set => set.SetProperty(x => x.KeepDeliveries, 0)));
+            await _app.CareAsync();
             return 0;
         });
-        await app.WithDbAsync(db => db.Settings.ExecuteUpdateAsync(set => set.SetProperty(x => x.KeepDeliveries, 50)));
+        await _app.WithDbAsync(db => db.Settings.ExecuteUpdateAsync(set => set.SetProperty(x => x.KeepDeliveries, 50)));
         var (_, time) = await TimedAsync(async () =>
         {
-            await app.CareAsync();
+            await _app.CareAsync();
             return 0;
         });
-        Assert.InRange(await app.WithDbAsync(db => db.Deliveries.CountAsync(x => x.ProfileId == known.Profile)), 50, 52);
+        Assert.InRange(await _app.WithDbAsync(db => db.Deliveries.CountAsync(x => x.ProfileId == known.Profile)), 50, 52);
         Report($"{count} deliveries: {time:0.0} s until 50 are left, {nothing:0.0} s when all of them stay");
         Assert.True(time < 120, $"It takes {time} s.");
     }
