@@ -1,6 +1,6 @@
 # MatTransform
 #   docker compose up -d        ->  http://localhost:7130
-# The first account that registers is the administrator. No variable is needed.
+# The first account that registers is the administrator. No variable is needed, and no file .env.
 name: mattransform
 
 x-logging: &logging
@@ -17,10 +17,11 @@ services:
       - web-data:/data
     environment:
       ConnectionStrings__Default: "Host=db;Port=5432;Database=mattransform;Username=mattransform;Password=mattransform"
+      # Both from a file .env beside this one. With a password the administrator is made at the first start, and nobody can register.
+      MATTRANSFORM_ADMIN_PASSWORD: "${MATTRANSFORM_ADMIN_PASSWORD:-}"
+      MATTRANSFORM_ADMIN_EMAIL: "${MATTRANSFORM_ADMIN_EMAIL:-}"   # otherwise admin@mattransform.local
       # Optional:
       # TimeZone: "Europe/Berlin"            # the clock of the pages
-      # MATTRANSFORM_ADMIN_PASSWORD: ""      # makes the administrator at the first start, then nobody can register
-      # MATTRANSFORM_ADMIN_EMAIL: ""         # the address of that administrator, otherwise admin@mattransform.local
       # MAT_PUBLIC_URL: ""                   # how people open it, like https://prices.example.com; links in mails begin with it
       # MATSMTP_HOST: ""                     # the mail server; without it an administrator connects one in the settings
       # MATSMTP_PORT: ""                     # 2025 when it is not set

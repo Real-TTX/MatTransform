@@ -117,6 +117,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Start the whole stack once
+        timeout-minutes: 12
         run: scripts/smoke.sh smoke
 
   # only main and dev publish an image, and only this job may

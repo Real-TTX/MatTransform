@@ -24,7 +24,8 @@ You need Docker with Compose and nothing else. Put [`docker-compose.yml`](docker
 docker compose up -d
 ```
 
-Open http://localhost:7130 and register: the first account is the administrator. If strangers can reach the address, set `MATTRANSFORM_ADMIN_PASSWORD` before the first start, then nobody can register.
+Open http://localhost:7130 and register: the first account is the administrator. If strangers can reach the address, write
+`MATTRANSFORM_ADMIN_PASSWORD='…'` into a file `.env` beside it before the first start, then nobody can register. All other variables belong under `environment` in `docker-compose.yml`.
 
 | Variable | What for |
 | --- | --- |
