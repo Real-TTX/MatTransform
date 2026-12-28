@@ -2,8 +2,11 @@ using System.Net;
 using MatTransform.Core;
 using MatTransform.Core.Rights;
 using MatTransform.Infrastructure.Accounts;
+using MatTransform.Infrastructure.Mail;
+using MatTransform.Infrastructure.Settings;
 using MatTransform.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MatTransform.Tests.Pages;
 
@@ -14,7 +17,8 @@ public sealed class InvitationPageTests(TestApp app) : IClassFixture<TestApp>
     [DbFact]
     public async Task Without_a_mail_server_the_link_is_copied_and_with_one_it_is_mailed()
     {
-        using var admin = await app.BrowserAsync(await app.AddPersonAsync("Admin", AppRole.Administrator));
+        var person = await app.AddPersonAsync("Admin", AppRole.Administrator);
+        using var admin = await app.BrowserAsync(person);
         var made = await InviteAsync(admin, "Berta Beispiel", "berta@example.com");
         var path = LinkIn(made, "http://localhost/invitation/");
         Assert.Contains("Schick Berta Beispiel diesen Link.", made.Text, StringComparison.Ordinal);
@@ -48,6 +52,10 @@ public sealed class InvitationPageTests(TestApp app) : IClassFixture<TestApp>
         var old = await late.GetAsync(path);
         Assert.Contains("Diese Einladung gilt nicht mehr.", old.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("name=\"Password\"", old.Html, StringComparison.Ordinal);
+
+        // the other tests have neither
+        await app.WithAsync(sp => sp.GetRequiredService<MailConnection>().DisconnectAsync(person));
+        await app.WithAsync(sp => sp.GetRequiredService<SettingService>().SaveAddressAsync(person, null));
     }
 
     [DbFact]

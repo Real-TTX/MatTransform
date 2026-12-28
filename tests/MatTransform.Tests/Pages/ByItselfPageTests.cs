@@ -20,14 +20,14 @@ public sealed class ByItselfPageTests(TestApp app) : IClassFixture<TestApp>
         var known = await Known.BeginAsync(app);
         using var browser = await app.BrowserAsync(known.Person);
         Assert.DoesNotContain("von selbst", (await browser.GetAsync($"/deliveries/{known.First}")).Text, StringComparison.OrdinalIgnoreCase); // somebody has pressed the button
-        Assert.DoesNotContain("von selbst", (await browser.GetAsync("/deliveries")).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("von selbst", (await browser.GetAsync("/deliveries?q=" + Uri.EscapeDataString(known.Name))).Text, StringComparison.Ordinal);
 
         var second = await known.SendAsync(name: "februar.csv");
         Assert.Equal(DeliveryState.Done, second.State);
         var page = await browser.GetAsync($"/deliveries/{second.Id}");
         Assert.Contains("Von selbst ausgegeben, wie letztes Mal.", page.Text, StringComparison.Ordinal);
         Assert.Contains("40 Artikel von selbst ausgegeben", page.Text, StringComparison.Ordinal); // in the history
-        Assert.Contains("Ausgegeben von selbst", (await browser.GetAsync("/deliveries")).Text, StringComparison.Ordinal);
+        Assert.Contains("Ausgegeben von selbst", (await browser.GetAsync("/deliveries?q=" + Uri.EscapeDataString(known.Name))).Text, StringComparison.Ordinal);
         var home = (await browser.GetAsync("/")).Text;
         Assert.Contains(known.Name + " von selbst · 40 Artikel an A februar.csv", home, StringComparison.Ordinal);
     }

@@ -116,10 +116,10 @@ public sealed class RulesInRunTests(SampleApp app) : IClassFixture<SampleApp>
         var delivery = saved.Delivery!.Value;
         var waits = await app.CalculateAsync(person, saved.Profile, "wartet.csv", List);
         var draft = await app.ReopenAsync(person, delivery);
-        foreach (var (table, column) in new[] { ("ProfileDraft", "Content"), ("ProfileVersion", "Content"), ("DeliveryRun", "Input") })
+        foreach (var (table, column, own) in new[] { ("ProfileDraft", "Content", $"\"Id\" = {draft}"), ("ProfileVersion", "Content", $"\"ProfileId\" = {saved.Profile}"), ("DeliveryRun", "Input", $"\"DeliveryId\" in ({delivery}, {waits})") })
         {
             var forget = """update "TABLE" set "COLUMN" = replace(replace(replace("COLUMN"::text, ',"rowRules":[]', ''), ',"resultRules":[]', ''), ',"goneRuleFields":{}', '')::json""".Replace("TABLE", table, StringComparison.Ordinal).Replace("COLUMN", column, StringComparison.Ordinal).Replace("{}", "{{}}", StringComparison.Ordinal);
-            var known = """select count(*)::int as "Value" from "TABLE" where "COLUMN"::text ~ 'owRules|esultRules|goneRule'""".Replace("TABLE", table, StringComparison.Ordinal).Replace("COLUMN", column, StringComparison.Ordinal);
+            var known = """select count(*)::int as "Value" from "TABLE" where "COLUMN"::text ~ 'owRules|esultRules|goneRule' and OWN""".Replace("TABLE", table, StringComparison.Ordinal).Replace("COLUMN", column, StringComparison.Ordinal).Replace("OWN", own, StringComparison.Ordinal);
             await app.WithDbAsync(db => db.Database.ExecuteSqlRawAsync(forget));
             Assert.Equal(0, await app.WithDbAsync(db => db.Database.SqlQueryRaw<int>(known).SingleAsync()));
         }

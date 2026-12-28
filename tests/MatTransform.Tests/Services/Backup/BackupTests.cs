@@ -119,6 +119,8 @@ public sealed class BackupTests(TestApp app) : IClassFixture<TestApp>
         await app.ConnectMailAsync();
         await app.CareAsync();
         app.Clock.Move(TimeSpan.FromDays(1));
+        await app.WorkAsync(BackupHandler.Name); // the night before went well, whatever the other tests have left behind
+        app.Clock.Move(TimeSpan.FromDays(1));
         var (files, mails) = (app.BackupFiles().Count, app.Mail.All.Count);
         await WhileFullAsync(async () =>
         {
