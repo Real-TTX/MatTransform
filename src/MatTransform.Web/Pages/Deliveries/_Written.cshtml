@@ -2,7 +2,10 @@
 @* The files that lie there to be downloaded. One that was not written with the others says when it was. *@
 @{
   var written = Model.Result.Written!;
-  var mayRepeat = Model.MayWork && Model.Delivery.State == DeliveryState.Done && Model.Result.Run is { IsBlocked: false } && Model.Delivery.ProfileId is not null;
+  var isMany = Model.Result.Files.Count(file => !Model.Result.Gone.Contains(file.Id)) > 1;
+  var isDone = Model.Delivery.State == DeliveryState.Done;
+  var mayKeep = Model.MayWork && Model.Delivery.CanKeep;
+  var mayRepeat = Model.MayWork && isDone && Model.Result.Run is { IsBlocked: false } && Model.Delivery.ProfileId is not null;
 }
 <section class="mat-card tf-lines">
   <div class="mat-card__head">
@@ -39,10 +42,17 @@
       </a></li>
     }
   </ul>
-  @if (Model.Delivery.State == DeliveryState.Done)
+  @if (isMany || isDone || mayKeep)
   {
     <div class="mat-card__foot tf-after">
-      <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here/result">@UiHtml.Icon("eye")<span>@T["Out.Look"]</span></a>
+      @if (isMany)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--sm" id="all" href="@Model.Here/files" download>@UiHtml.Icon("download")<span>@T["Out.DownloadAll"]</span></a>
+      }
+      @if (isDone)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here/result">@UiHtml.Icon("eye")<span>@T["Out.Look"]</span></a>
+      }
       @if (mayRepeat)
       {
         <details class="tf-again" id="again" open="@(Model.OutputError is not null)">
@@ -55,16 +65,10 @@
           </form>
         </details>
       }
-      @if (Model.MayWork && Model.Delivery.CanKeep)
+      @if (mayKeep)
       {
         <form method="post" action="@Model.Here?handler=Keep" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" id="keep">@UiHtml.Icon("undo")<span>@T["Delivery.Keep"]</span></button></form>
       }
     </div>
-  }
-  else if (Model.MayWork && Model.Delivery.CanKeep)
-  {
-    <form class="mat-card__foot tf-after" method="post" action="@Model.Here?handler=Keep" asp-antiforgery="true">
-      <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" id="keep">@UiHtml.Icon("undo")<span>@T["Delivery.Keep"]</span></button>
-    </form>
   }
 </section>

@@ -29,7 +29,7 @@ public sealed class ByItselfPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("40 Artikel von selbst ausgegeben", page.Text, StringComparison.Ordinal); // in the history
         Assert.Contains("Ausgegeben von selbst", (await browser.GetAsync("/deliveries")).Text, StringComparison.Ordinal);
         var home = (await browser.GetAsync("/")).Text;
-        Assert.Contains(known.Name + " februar.csv · von selbst · 40 Artikel an A", home, StringComparison.Ordinal);
+        Assert.Contains(known.Name + " von selbst · 40 Artikel an A februar.csv", home, StringComparison.Ordinal);
     }
 
     /// <summary>A wrong list has taught the profile a column, and somebody has saved another version since then. Only that person can say whether the column still counts.</summary>
@@ -71,10 +71,10 @@ public sealed class ByItselfPageTests(TestApp app) : IClassFixture<TestApp>
         await known.ChangeAsync(content => ProfileEdit.AddStep(content, "name", new PutInFront("Neu: "), out _));
         using var browser = await app.BrowserAsync(known.Person);
         var home = (await browser.GetAsync("/")).Text;
-        Assert.Contains("juni.csv · Preis netto ist rund 100-mal so hoch", home, StringComparison.Ordinal);
-        Assert.Contains("juli.csv · ", home, StringComparison.Ordinal);
+        Assert.Matches($"{known.Name} Preis netto ist rund 100-mal so hoch wie letztes Mal, z\\. B\\. [^ ]+ [0-9.,]+ statt [0-9,]+\\. juni\\.csv", home); // first the reason
+        Assert.Contains(" juli.csv", home, StringComparison.Ordinal);
         Assert.DoesNotContain("steht ein anderer Artikel", home, StringComparison.Ordinal); // the names are other ones because of the profile
-        Assert.Contains($"{known.Name}.csv · Neu gerechnet.", home, StringComparison.Ordinal); // January itself, and nothing else is to be said about it
+        Assert.Contains($"{known.Name} Neu gerechnet. {known.Name}.csv", home, StringComparison.Ordinal); // January itself, and nothing else is to be said about it
     }
 
     [DbFact]
@@ -88,13 +88,27 @@ public sealed class ByItselfPageTests(TestApp app) : IClassFixture<TestApp>
         var page = await browser.GetAsync($"/deliveries/{third.Id}");
         Assert.Equal(DeliveryState.Check, third.State);
         Assert.Contains("Noch nicht ausgegeben Diese Datei ging schon", page.Text, StringComparison.Ordinal);
-        Assert.Contains($"<a href=\"/deliveries/{known.First}\">Diese Datei", page.Html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/deliveries/{known.First}\">Diese Liste ansehen", page.Html, StringComparison.Ordinal); // a button of its own, beside the other one
+        Assert.DoesNotContain("<p><a href", page.Html, StringComparison.Ordinal);
         Assert.Contains($"id=\"last\" href=\"/deliveries/{second.Id}\"", page.Html, StringComparison.Ordinal);
 
         await app.DeliveriesAsync(service => service.DeleteAsync(known.Person, known.First));
         page = await browser.GetAsync($"/deliveries/{third.Id}");
         Assert.Contains("Diese Datei ging schon", page.Text, StringComparison.Ordinal);
         Assert.DoesNotContain($"/deliveries/{known.First}\"", page.Html, StringComparison.Ordinal); // nobody is led to a list that is gone
+    }
+
+    [DbFact]
+    public async Task A_reason_that_speaks_of_the_last_list_needs_no_second_button()
+    {
+        var known = await Known.BeginAsync(app);
+        var arrival = await app.SendAsync(known.Person, ("mai.csv", Encoding.UTF8.GetBytes(Known.List(known.Tag, 41))), ("juni.csv", Encoding.UTF8.GetBytes(Known.List(known.Tag, 42))));
+        await app.WorkAsync("files");
+        using var browser = await app.BrowserAsync(known.Person);
+        var page = await browser.GetAsync($"/deliveries/{arrival.Added[1]}");
+        Assert.Contains("Kam zusammen mit „mai.csv“.", page.Text, StringComparison.Ordinal);
+        Assert.Contains($"id=\"last\" href=\"/deliveries/{arrival.Added[0]}\"", page.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Diese Liste ansehen", page.Text, StringComparison.Ordinal);
     }
 
     [DbFact]

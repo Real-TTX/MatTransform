@@ -7,6 +7,7 @@ using MatTransform.Core.Deliveries;
 using MatTransform.Core.Log;
 using MatTransform.Core.Mail;
 using MatTransform.Engine.Writing;
+using MatTransform.Infrastructure.Backup;
 using MatTransform.Infrastructure.Files;
 using MatTransform.Tests.Support;
 using MatTransform.Web.Infrastructure;
@@ -161,13 +162,26 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
         const string Here = "/settings/backup";
         var person = await app.WithDbAsync(db => db.Accounts.Where(x => x.Name == "Ada").Select(x => new Person(x.Id, x.Name, x.Email, x.Language, x.Theme, x.Role)).SingleAsync());
         var saved = await app.PutOutAsync(person, await app.TargetAsync(new CsvFormat()), "Pellin");
+        await app.SaveAsync(person, await app.ReopenAsync(person, saved.Delivery!.Value)); // a second version
+        await app.WorkAsync("files");
         await ada.GetAsync($"/profiles/{saved.Profile}/file");
         await HandleAsync(ada, Here, "Make");
         var backup = app.BackupFiles()[0].Name;
         await ada.FillAsync(Here, ("Keep", "10"));
+        await NumberAsync(2, int.MaxValue); // after it there is no next one
+        await HandleAsync(ada, Here, "Make");
+        await NumberAsync(int.MaxValue, 2);
+        var most = (await app.BytesAsync(backup)).Length - 1; // one version fewer has room
+        await app.WithAsync(async sp =>
+        {
+            var store = sp.GetRequiredService<BackupStore>();
+            (var before, store.Most) = (store.Most, most);
+            await HandleAsync(ada, Here, "Make");
+            store.Most = before;
+        });
         await ada.SendAsync(await ada.GetAsync($"{Here}/restore?name={backup}"));
         await HandleAsync(ada, Here, "Delete", ("name", backup));
-        await app.CopyAsync(saved.Delivery!.Value, 12);
+        await app.CopyAsync(saved.Delivery.Value, 12);
         await app.WithDbAsync(db => db.Settings.ExecuteUpdateAsync(set => set.SetProperty(x => x.KeepDeliveries, 10)));
         await app.CareAsync();
         await app.WithAsync(async sp =>
@@ -178,6 +192,8 @@ public sealed class LogOfEverythingTests(TestApp app) : IClassFixture<TestApp>
             await HandleAsync(ada, Here, "Make");
             store.Free = free;
         });
+
+        Task NumberAsync(int from, int to) => app.WithDbAsync(db => db.Versions.Where(x => x.ProfileId == saved.Profile && x.Number == from).ExecuteUpdateAsync(set => set.SetProperty(x => x.Number, to)));
     }
 
     private async Task ChooseAsync(Browser ada, string list, string profile)

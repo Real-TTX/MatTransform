@@ -35,11 +35,6 @@ public sealed class ResultModel(ResultService results, DeliveryService deliverie
         return Page();
     }
 
-    public static bool IsNumber(TargetField field)
-    {
-        ArgumentNullException.ThrowIfNull(field);
-        return field.Type is FieldType.Number or FieldType.WholeNumber or FieldType.Money;
-    }
 
     public static string TextOf(Value value, TargetField field)
     {

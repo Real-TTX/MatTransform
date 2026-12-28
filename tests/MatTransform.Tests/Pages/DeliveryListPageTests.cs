@@ -18,6 +18,7 @@ public sealed class DeliveryListPageTests(TestApp app) : IClassFixture<TestApp>
 
         var empty = await browser.GetAsync("/");
         Assert.Contains("Preisliste hier ablegen", empty.Text, StringComparison.Ordinal);
+        Assert.Contains("MatTransform macht daraus deine Felder.", empty.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("Wartet auf dich", empty.Text, StringComparison.Ordinal);
         Assert.Contains("Noch keine Preislisten", (await viewer.GetAsync("/")).Text, StringComparison.Ordinal);
         Assert.Contains("Noch keine Lieferung Importiere deine erste Preisliste.", (await browser.GetAsync("/deliveries")).Text, StringComparison.Ordinal);
@@ -27,6 +28,7 @@ public sealed class DeliveryListPageTests(TestApp app) : IClassFixture<TestApp>
         var clear = await browser.GetAsync("/");
         Assert.Contains("Nichts mehr offen.", clear.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("noch offen", clear.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("macht daraus", clear.Text, StringComparison.Ordinal); // whoever has begun knows it
 
         for (var i = 1; i <= Limits.WaitingShown + 1; i++)
         {

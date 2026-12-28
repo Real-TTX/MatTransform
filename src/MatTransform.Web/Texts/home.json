@@ -9,6 +9,7 @@
   "Home.AllWaiting": { "de": "Alle {0} zeigen", "en": "Show all {0}" },
   "Home.Choose": { "de": "Welches Profil passt?", "en": "Which profile fits?" },
   "Home.Empty": { "de": "Noch keine Preislisten", "en": "No price lists yet" },
+  "Home.About": { "de": "MatTransform macht daraus deine Felder.", "en": "MatTransform turns it into your own fields." },
   "Drop.Title": { "de": "Preisliste hier ablegen", "en": "Drop a price list here" },
   "Drop.Title.Phone": { "de": "Preisliste importieren", "en": "Import a price list" },
   "Drop.Text": { "de": "Excel, CSV, JSON oder XML bis {0} MB", "en": "Excel, CSV, JSON or XML up to {0} MB" },

@@ -31,10 +31,20 @@
   .tf-deliveries th:nth-child(3) { width: 170px; }
   .tf-deliveries th:nth-child(4) { width: 100px; }
   .tf-deliveries th:nth-child(5) { width: 160px; }
-  .tf-deliveries :is(a, td:nth-child(2)), .tf-found td { overflow-wrap: anywhere; }
+  .tf-deliveries td:nth-child(2), .tf-found td { overflow-wrap: anywhere; }
+  .tf-deliveries a { min-width: 0; }
   .tf-found td:first-child { font-weight: 600; }
   .tf-found th:nth-child(1) { width: 34%; }
   .tf-found th:nth-child(2) { width: 90px; }
+}
+@media (min-width: 721px) and (max-width: 999px) { /* the name of the file needs the room */
+  .tf-deliveries th:nth-child(2) { width: 19%; }
+  .tf-deliveries th:nth-child(3) { width: 150px; }
+  .tf-deliveries th:nth-child(4) { width: 76px; }
+  .tf-deliveries th:nth-child(5) { width: 148px; }
+}
+@media (max-width: 720px) { /* on a card there is room for the whole name */
+  .tf-deliveries .tf-file-name { display: inline; overflow-wrap: anywhere; white-space: normal; }
 }
 @media (max-width: 720px) { /* how often a column is filled stands at the right of its name, and the examples have a line of their own */
   .tf-found tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--mat-space-1) var(--mat-space-3); }
@@ -112,7 +122,6 @@
 /* ---- a column is missing ---- */
 .tf-reasons { display: grid; gap: var(--mat-space-1); }
 .tf-reasons p { margin: 0; }
-@media (pointer: coarse) { .tf-reasons a { display: inline-block; } .tf-reasons p:has(a) + p:has(a) { margin-top: 20px; } } /* two links below each other, each with room for a finger, also in two lines */
 .tf-asked { min-width: 0; margin: 0; padding: 0; }
 .tf-asked.is-invalid { border-color: var(--mat-danger); }
 .tf-asked .mat-card__body { display: grid; gap: var(--mat-space-5); }

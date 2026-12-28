@@ -37,6 +37,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
         ["/deliveries"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/question"] = [Away, No, Away, Away, Away], // nothing is asked about it
+        ["/deliveries/{id:long}/files"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/files/{file:long}"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/result"] = [Away, Ok, Ok, Ok, Ok],
         ["/deliveries/{id:long}/rows"] = [Away, Ok, Ok, Ok, Ok],
@@ -191,7 +192,7 @@ public sealed partial class AccessTests(SampleApp app) : IClassFixture<SampleApp
     /// <summary>The address with something in the places that stand for something.</summary>
     private string Real(string address, long person)
     {
-        var id = address.EndsWith("/result", StringComparison.Ordinal) || address.EndsWith("/rows", StringComparison.Ordinal) || address.EndsWith("/{file:long}", StringComparison.Ordinal) ? _written.Delivery : address.StartsWith("/profiles", StringComparison.Ordinal) ? _written.Profile : address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
+        var id = address.EndsWith("/result", StringComparison.Ordinal) || address.EndsWith("/rows", StringComparison.Ordinal) || address.EndsWith("/files", StringComparison.Ordinal) || address.EndsWith("/{file:long}", StringComparison.Ordinal) ? _written.Delivery : address.StartsWith("/profiles", StringComparison.Ordinal) ? _written.Profile : address.StartsWith("/targets", StringComparison.Ordinal) ? app.Target : address.StartsWith("/deliveries", StringComparison.Ordinal) || address.StartsWith("/import", StringComparison.Ordinal) ? 1 : person;
         return Places().Replace(address, place => place.Value switch
         {
             "{id:long}" => id.ToString(CultureInfo.InvariantCulture),

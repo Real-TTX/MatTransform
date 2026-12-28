@@ -1,7 +1,7 @@
 {
   "Connections.Title": { "de": "Verbindungen", "en": "Connections" },
   "Connections.On": { "de": "Verbunden", "en": "Connected" },
-  "Connections.Check": { "de": "Prüfen", "en": "Check" },
+  "Connections.Check": { "de": "Fehler", "en": "Error" },
   "Connections.Off": { "de": "Aus", "en": "Off" },
   "Connections.NeedsAddress": { "de": "Trag die Adresse von MatTransform ein. Erst dann gehen Links per Mail.", "en": "Enter the address of MatTransform. Only then links can go out by mail." },
   "Connections.ToAddress": { "de": "Adresse eintragen", "en": "Enter the address" },

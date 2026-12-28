@@ -95,17 +95,28 @@
 else if (waits.Count > 0)
 {
   var isOdd = waits.Exists(reason => reason.IsOdd || reason.IsNews);
+  var last = isOdd ? one.Last : null;
+  var earlier = waits.Select(reason => reason.Delivery).OfType<long>().Distinct().Where(id => id != last?.Id).ToList(); // the lists that the reasons speak of
   <div class="mat-alert @(isOdd ? "mat-alert--warning" : "mat-alert--info")" id="reasons" data-news>
     @UiHtml.Icon(isOdd ? "alert" : "info")
     <div class="mat-alert__body tf-reasons">
       <strong class="mat-alert__title">@T[Model.Result.Written is null ? "Delivery.NotYet" : "Delivery.NotYet.Again"]</strong>
       @foreach (var reason in waits)
       {
-        <p>@if (reason.Delivery is { } earlier) { <a href="/deliveries/@earlier">@reason.Text(PageTexts.Language)</a> } else { @reason.Text(PageTexts.Language) }</p>
+        <p>@reason.Text(PageTexts.Language)</p>
       }
-      @if (isOdd && one.Last is { } last)
+      @if (last is not null || earlier.Count > 0)
       {
-        <p><a id="last" href="/deliveries/@last.Id">@T["Delivery.Last", T.From(last.At)]</a></p>
+        <div class="mat-alert__actions">
+          @foreach (var id in earlier)
+          {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/deliveries/@id">@T["Delivery.Earlier"]</a>
+          }
+          @if (last is not null)
+          {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" id="last" href="/deliveries/@last.Id">@T["Delivery.Last", T.From(last.At)]</a>
+          }
+        </div>
       }
     </div>
   </div>

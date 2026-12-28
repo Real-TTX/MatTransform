@@ -41,7 +41,7 @@ else
             var look = DeliveryLook.Of(line.State);
             <tr>
               <td data-label="@T["Deliveries.File"]" class="mat-table__primary">
-                <div class="mat-table__name"><span class="mat-item__tile @look.Tile" aria-hidden="true">@UiHtml.Icon(look.Icon)</span><span class="tf-name"><a href="/deliveries/@line.Id">@line.FileName</a></span></div>
+                <div class="mat-table__name"><span class="mat-item__tile @look.Tile" aria-hidden="true">@UiHtml.Icon(look.Icon)</span><a href="/deliveries/@line.Id">@FileLook.Of(line.FileName)</a></div>
               </td>
               <td data-label="@T["Deliveries.Supplier"]" class="@(line.Supplier is null ? "mat-hide-sm" : "")">@(line.Supplier ?? "–")</td>
               <td data-label="@T["Deliveries.At"]">@T.At(line.At)</td>

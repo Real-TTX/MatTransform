@@ -53,19 +53,6 @@ public sealed class PutOutPageTests(SampleApp app) : IClassFixture<SampleApp>
     }
 
     [DbFact]
-    public async Task A_file_belongs_to_its_delivery()
-    {
-        var (person, target) = await BeginAsync();
-        var one = (await app.PutOutAsync(person, target, "Falkner " + person.Id)).Delivery!.Value;
-        var other = (await app.PutOutAsync(person, target, "Pellin " + person.Id)).Delivery!.Value;
-        var file = (await app.ResultAsync(person, one)).Files[0].Id;
-        using var browser = await app.BrowserAsync(person);
-        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"/deliveries/{other}/files/{file}")).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"/deliveries/{one}/files/999999")).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/deliveries/999999/result")).Status);
-    }
-
-    [DbFact]
     public async Task What_blocks_is_said_and_there_is_no_button_to_put_it_out()
     {
         var (person, target) = await BeginAsync();

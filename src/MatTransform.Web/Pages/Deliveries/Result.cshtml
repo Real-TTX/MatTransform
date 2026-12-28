@@ -8,11 +8,11 @@
 <section class="mat-card tf-lines">
   <div class="tf-result" tabindex="0" role="region" aria-label="@T["Result.Title"]">
     <table class="tf-sheet">
-      <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th>@foreach (var (field, _) in Model.Fields) { <th scope="col" class="@(ResultModel.IsNumber(field) ? "tf-right" : "")">@field.Name<small>@field.TechnicalName</small></th> }</tr></thead>
+      <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th>@foreach (var (field, _) in Model.Fields) { <th scope="col" class="@StepLook.Side(field.Type)">@field.Name<small>@field.TechnicalName</small></th> }</tr></thead>
       <tbody>
         @foreach (var row in Model.Rows)
         {
-          <tr><th scope="row" class="tf-right">@row.Number</th>@foreach (var (field, place) in Model.Fields) { <td data-label="@field.Name" class="@(ResultModel.IsNumber(field) ? "tf-right" : "")">@ResultModel.TextOf(row.Values[place], field)</td> }</tr>
+          <tr><th scope="row" class="tf-right">@row.Number</th>@foreach (var (field, place) in Model.Fields) { <td data-label="@field.Name" class="@StepLook.Side(field.Type)">@ResultModel.TextOf(row.Values[place], field)</td> }</tr>
         }
       </tbody>
     </table>

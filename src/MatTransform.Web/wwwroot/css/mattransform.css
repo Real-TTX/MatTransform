@@ -42,7 +42,10 @@
 .tf-kind { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--mat-radius); background: var(--mat-accent-soft); color: var(--mat-accent-text); }
 .tf-seg { align-self: flex-start; } /* as wide as its choices, not as the form */
 .tf-seg [aria-pressed="true"] { background: var(--mat-accent-soft-strong); }
-.tf-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--mat-space-2); }
+.tf-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--mat-space-2); min-width: 0; }
+.tf-file-name { display: flex; min-width: 0; white-space: pre; }
+.tf-file-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.tf-file-name > span:last-child { flex: none; }
 
 .tf-warn { color: var(--mat-warning-text); font-size: var(--mat-fs-sm); }
 .tf-section { margin: var(--mat-space-3) 0 0; font-size: var(--mat-fs-lg); font-weight: 650; }
@@ -164,7 +167,7 @@
 .tf-sheet :is(th, td) { padding: var(--mat-space-2) var(--mat-space-4); border-top: 1px solid var(--mat-border); text-align: left; white-space: nowrap; }
 .tf-sheet :is(th, td):first-child { padding-left: var(--mat-card-pad, var(--mat-space-6)); }
 .tf-sheet th { background: var(--mat-surface-2); font-weight: 600; }
-.tf-sheet .tf-right { text-align: right; font-variant-numeric: tabular-nums; }
+:is(.tf-sheet, .tf-grid, .tf-probe) .tf-right { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* the fields of a file with their numbers */
 .tf-order { max-height: 460px; counter-reset: field; overflow-y: auto; }
@@ -258,7 +261,7 @@ form #taken { justify-self: start; margin-top: var(--mat-space-2); }
   .tf-order .mat-item { padding-block: 0; }
 }
 
-@media (pointer: coarse) and (min-width: 721px) { .tf-name a { position: relative; padding-block: 14px; margin-block: -14px; } } /* on a phone the whole card is the link */
+@media (pointer: coarse) and (min-width: 721px) { :is(.tf-name, .tf-deliveries) a { position: relative; padding-block: 14px; margin-block: -14px; } } /* on a phone the whole card is the link */
 
 /* a message on the tinted page stands on a surface, otherwise its tint looks dirty */
 .mat-alert--info { --tf-tint: var(--mat-info-bg); }
@@ -301,6 +304,7 @@ form #taken { justify-self: start; margin-top: var(--mat-space-2); }
 .tf-drop--large .tf-drop__icon { width: 68px; height: 68px; border-radius: 20px; font-size: 2rem; }
 .tf-drop--large .tf-drop__text { flex: none; gap: var(--mat-space-1); margin-bottom: var(--mat-space-3); font-size: var(--mat-fs-md); }
 .tf-drop--large .tf-drop__text strong { font-size: var(--mat-fs-xl); }
+.tf-about { margin: 0; color: var(--mat-text-muted); text-align: center; }
 @media (max-width: 700px) { /* nobody drops a file on a phone: the button is enough */
   .tf-drop:not(.tf-drop--large) .mat-dropzone { padding: 0; border: 0; background: none; }
   .tf-drop:not(.tf-drop--large) .mat-dropzone :is(.tf-drop__icon, .tf-drop__text) { display: none; }

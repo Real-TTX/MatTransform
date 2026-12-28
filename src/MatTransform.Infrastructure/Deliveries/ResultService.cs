@@ -27,6 +27,10 @@ public sealed record DeliveryResult(DeliveryRun? Run, DeliveryRun? Written, IRea
     internal static DeliveryRun? ShownOf(DeliveryRun? run, DeliveryRun? written) => run is { IsBlocked: true } && written is not null ? written : run;
 }
 
+/// <summary>A file that was written, open to be read.</summary>
+/// <param name="At">When it was written.</param>
+public sealed record WrittenFile(string Name, DateTime At, Stream Content);
+
 /// <summary>Shows results and hands out the files that were written.</summary>
 public sealed class ResultService(AppDbContext db, FileStore store, RunProgress progress)
 {
@@ -70,5 +74,21 @@ public sealed class ResultService(AppDbContext db, FileStore store, RunProgress 
         {
             throw new NotFoundException();
         }
+    }
+
+    /// <summary>All files that lie there. The caller closes them.</summary>
+    /// <returns>The name of the price list, and the files in the order of the page. One that the disk does not have any more is not among them.</returns>
+    /// <exception cref="NotFoundException">There is no such delivery, or no file.</exception>
+    public async Task<(string List, IReadOnlyList<WrittenFile> Files)> OpenAllAsync(Person actor, long delivery, CancellationToken cancel = default)
+    {
+        var result = await GetAsync(actor, delivery, cancel);
+        var list = await db.Deliveries.Where(x => x.Id == delivery).Select(x => x.FileName).SingleAsync(cancel);
+        var files = new List<WrittenFile>();
+        foreach (var file in result.Files.Where(file => !result.Gone.Contains(file.Id)))
+        {
+            files.Add(new WrittenFile(file.FileName, file.WrittenAt, store.Open(delivery, file.StoredAs)));
+        }
+
+        return files.Count > 0 ? (list, files) : throw new NotFoundException();
     }
 }

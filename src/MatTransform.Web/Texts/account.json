@@ -1,5 +1,5 @@
 {
-  "Account.Profile": { "de": "Profil", "en": "Profile" },
+  "Account.Profile": { "de": "Angaben", "en": "Details" },
   "Account.Name": { "de": "Name", "en": "Name" },
   "Account.Role": { "de": "Rolle", "en": "Role" },
   "Email.Label": { "de": "E-Mail", "en": "E-mail" },

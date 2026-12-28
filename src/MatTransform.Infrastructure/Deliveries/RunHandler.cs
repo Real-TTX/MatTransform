@@ -143,9 +143,9 @@ internal sealed class RunHandler(AppDbContext db, Calculation calculation, RunIn
             delivery.WrittenRunId = run.Id;
             run.ByItself = order is { Mode: RunMode.Judge, Account: null };
             (profile.KnownColumns, profile.FileStem) = ([.. delivery.Found?.Columns.Select(column => column.Name) ?? []], SupplierFile.StemOf(delivery.FileName));
-            if (order.Mode == RunMode.Write && order.Version == version.Number && profile.CurrentVersionId == version.Id)
+            if (order.Version == version.Number && profile.CurrentVersionId == version.Id)
             {
-                profile.AskNext = null; // a person has seen what comes of it
+                profile.AskNext = null; // a person has seen what comes of it: such a list never goes out by itself
             }
 
             run.Basis = (await inputs.BuildAsync(await learning.LearnAsync(delivery, profile, cancel), cancel)).Input.Basis();

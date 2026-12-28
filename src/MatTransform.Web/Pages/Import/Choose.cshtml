@@ -57,15 +57,13 @@ else if (Model.MayEdit)
         {
           <input type="hidden" name="Target" value="@Model.Target" />
         }
+        <div class="mat-field--full"><button type="submit" class="mat-btn @(Model.IsKnown ? "mat-btn--secondary" : "mat-btn--primary")" id="create"><span>@T["Choose.Create"]</span>@UiHtml.Icon("chevron-right")</button></div>
       </div>
     </div>
-    <mat-buttons>
-      <button type="submit" class="mat-btn @(Model.IsKnown ? "mat-btn--secondary" : "mat-btn--primary")"><span>@T["Choose.Continue"]</span>@UiHtml.Icon("chevron-right")</button>
-      <a class="mat-btn mat-btn--secondary" href="/deliveries/@Model.Choice.Id">@T["Dialog.Cancel"]</a>
-    </mat-buttons>
   </form>
 }
 @if (Model.MayEdit && !Model.IsKnown && Model.Choice.Profiles.Count > 0)
 {
   <partial name="_Profile" model="Model" />
 }
+<div class="mat-btn-row"><a class="mat-btn mat-btn--secondary" href="/deliveries/@Model.Choice.Id">@T["Dialog.Cancel"]</a></div>

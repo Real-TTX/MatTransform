@@ -20,6 +20,10 @@
 @if (Model.MayImport && clear)
 {
   <partial name="_Drop" model="Model.IsNew" />
+  @if (Model.IsNew)
+  {
+    <p class="tf-about">@T["Home.About"]</p>
+  }
 }
 @if (!Model.IsNew)
 {
@@ -46,7 +50,7 @@
           <li class="mat-item">
             <a class="mat-item__main" href="@url">
               <span class="mat-item__lead"><span class="mat-item__tile @look.Tile">@UiHtml.Icon(look.Icon)</span></span>
-              <span class="mat-item__body"><span class="mat-item__title">@(line.Supplier ?? line.FileName)</span><span class="mat-item__text mat-item__text--clamp">@(line.Supplier is null ? "" : line.FileName + " · ")@(ask ?? T.Size(line.Rows, line.Columns))</span></span>
+              <span class="mat-item__body"><span class="mat-item__title">@if (line.Supplier is null) { @FileLook.Of(line.FileName) } else { @line.Supplier }</span><span class="mat-item__text mat-item__text--clamp">@(ask ?? T.Size(line.Rows, line.Columns))</span>@if (line.Supplier is not null) { <span class="mat-item__text">@FileLook.Of(line.FileName)</span> }</span>
               <span class="mat-item__end"><time>@UiDates.Short(line.At)</time>@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
             </a>
           </li>
@@ -81,7 +85,7 @@ else if (!Model.MayImport)
         <li class="mat-item">
           <a class="mat-item__main" href="/deliveries/@line.Id">
             <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--ok">@UiHtml.Icon("check")</span></span>
-            <span class="mat-item__body"><span class="mat-item__title">@line.Name</span><span class="mat-item__text mat-item__text--clamp">@(line.FileName is null ? "" : line.FileName + " · ")@(line.ByItself ? T["Deliveries.ByItself"] + " · " : "")@(line.Outputs.Count == 0 ? count : T["Home.WrittenTo", count, T.And(line.Outputs)])</span></span>
+            <span class="mat-item__body"><span class="mat-item__title">@line.Name</span><span class="mat-item__text mat-item__text--clamp">@(line.ByItself ? T["Deliveries.ByItself"] + " · " : "")@(line.Outputs.Count == 0 ? count : T["Home.WrittenTo", count, T.And(line.Outputs)])</span>@if (line.FileName is { } file) { <span class="mat-item__text">@FileLook.Of(file)</span> }</span>
             <span class="mat-item__end"><time>@UiDates.Short(line.At)</time>@UiHtml.Icon("chevron-right", "mat-item__chevron")</span>
           </a>
         </li>

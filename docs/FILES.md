@@ -43,7 +43,7 @@ old files go after that. So a program that dies on the way changes nothing: the 
 attempt has left behind goes at the next start, or as soon as the job begins anew, and nobody touches what a running one writes. A job that has lost its program twice becomes `TooLargeForServer`.
 
 Of each delivery the newest run stays, and the one whose files were written last. The name under which a file is downloaded comes from the output (`OutputNames`). Where two
-outputs of a profile would get the same one, their own names go in: `prices Webshop.csv` and `prices Marketplace.csv`.
+outputs of a profile would get the same one, their own names go in: `prices Webshop.csv` and `prices Marketplace.csv`. When there are several, one ZIP brings all that are still there (`FilePack`); it is written while it is sent and never lies on the disk.
 
 A text that a spreadsheet would run as a formula gets a `'` in front of it in CSV files, unless the output says otherwise, and always in the table of the rows that stay out. A number like `-12,50` stays one. The page says how many cells that were.
 
@@ -73,7 +73,7 @@ next field that tells variants apart. When there is none, every list waits, and 
 | | one in ten has a new number: the same name or EAN stands under another one, or its leading zeros are gone |
 | Rows | there are less than 80 % of the last time, or more than three times as many |
 | | numbers stand in the list twice that did not, or many more rows stay out |
-| | there is a kind of error or hint that the last list did not have, or one stands in far more rows |
+| | there is a kind of error or hint that the last list did not have, or one stands in far more rows; blanks around a text are never the reason |
 | Prices | they are 10 % higher or lower in the middle, or the unit or currency in the cells is another one |
 | | one in a hundred is more than three times as high or low, or three articles are more than twenty times |
 | | a single one is eight times as high or low, as long as all articles were compared, so up to about 1,000 |

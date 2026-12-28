@@ -1,3 +1,4 @@
+@using MatTransform.Core.Bench
 @using MatTransform.Core.Profiles
 @model ShowModel
 @* What was found in the rows. Whoever may change the profile gets from each line to its place in the workbench. *@
@@ -6,7 +7,7 @@
   var reasons = run.Reasons.Where(reason => reason.IsHint).ToList();
   var isOdd = Model.Delivery.State == DeliveryState.Check && Model.IsOdd; // the rows are right, and still something is wrong with the list
   var known = run.Reasons.FirstOrDefault(reason => reason.Code == CheckCode.KnownLists);
-  var findings = run.Findings.OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows).ToList();
+  var findings = CountedFinding.Sorted(run.Findings).ToList();
   var shown = Model.ShowsAll ? findings : findings.Take(ShowModel.FirstHints).ToList();
   var fields = run.Input.Fields.ToDictionary(field => field.Id, field => (field.Name, IsFilled: run.Input.Profile.Fields.FirstOrDefault(mapping => mapping.FieldId == field.Id) is { } mapping && ProfileEdit.IsFilled(mapping)));
   var hasRows = run.Held.Rows.Count > 0 || run.Held.Left is not null;
