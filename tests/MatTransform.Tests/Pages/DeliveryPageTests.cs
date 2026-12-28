@@ -60,6 +60,17 @@ public sealed class DeliveryPageTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("Wähle eine Datei.", (await browser.UploadAsync("/import")).Text, StringComparison.Ordinal);
     }
 
+    /// <summary>The web server writes a large form there before anything of ours runs.</summary>
+    [DbFact]
+    public async Task The_folder_for_half_files_is_there_before_a_form_is_read()
+    {
+        using var browser = await CheckerAsync("Emptied");
+        var folder = Path.Combine(app.DataFolder, "tmp");
+        Directory.Delete(folder, recursive: true);
+        Assert.Equal(HttpStatusCode.OK, (await browser.UploadAsync("/import")).Status); // without a file
+        Assert.True(Directory.Exists(folder));
+    }
+
     [DbFact]
     public async Task Nothing_is_read_from_the_browser_when_the_disk_is_full()
     {

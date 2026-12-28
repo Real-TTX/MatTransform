@@ -28,6 +28,17 @@ public sealed class OpenFilesTests : IDisposable
         Directory.Delete(_folder, recursive: true);
     }
 
+    /// <summary>Somebody has emptied the volume, or a cleaner has taken an empty folder for left over.</summary>
+    [Fact]
+    public async Task A_folder_for_half_files_that_is_gone_is_made_again()
+    {
+        await AddAsync(1, 3);
+        Directory.Delete(Path.Combine(_folder, "tmp"), recursive: true);
+        await AddAsync(2, 3);
+        Directory.Delete(Path.Combine(_folder, "tmp"), recursive: true);
+        Assert.Empty(_store.Owners());
+    }
+
     [Fact]
     public async Task The_same_file_is_opened_once_for_everybody()
     {

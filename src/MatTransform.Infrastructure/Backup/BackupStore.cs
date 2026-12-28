@@ -37,7 +37,6 @@ public sealed partial class BackupStore
 
     private const string Pattern = "yyyyMMdd-HHmmss";
     private readonly string _folder;
-    private readonly string _temp;
     private readonly FileStore _files;
     private readonly FixedSettings _settings;
     private readonly TimeProvider _clock;
@@ -47,7 +46,6 @@ public sealed partial class BackupStore
         ArgumentNullException.ThrowIfNull(settings);
         (_settings, _files, _clock) = (settings, files, clock);
         _folder = Path.Combine(settings.DataFolder, "backups");
-        _temp = Path.Combine(settings.DataFolder, "tmp"); // on the same disk, so that a finished file only has to be moved
     }
 
     /// <summary>All backups, the newest first.</summary>
@@ -74,7 +72,7 @@ public sealed partial class BackupStore
     internal StagedFile Stage()
     {
         Directory.CreateDirectory(_folder); // somebody may have taken it away
-        return new StagedFile(Path.Combine(_temp, Path.GetRandomFileName()), () => _files.HasRoomFor(0));
+        return new StagedFile(Path.Combine(_files.TempFolder, Path.GetRandomFileName()), () => _files.HasRoomFor(0));
     }
 
     /// <summary>Puts a finished file into the folder. From this moment on it is a backup, and never half of one.</summary>
@@ -142,7 +140,7 @@ public sealed partial class BackupStore
     /// <summary>The name comes from an address, so it is only taken when it can be one of this program.</summary>
     private string PathOf(string name) => NamePattern().IsMatch(name) ? Path.Combine(_folder, name) : throw new NotFoundException();
 
-    private string SentPath(long account, string token) => Path.Combine(_temp, string.Create(CultureInfo.InvariantCulture, $"restore-{account}-{token}"));
+    private string SentPath(long account, string token) => Path.Combine(_files.TempFolder, string.Create(CultureInfo.InvariantCulture, $"restore-{account}-{token}"));
 
     private static BackupLine? LineOf(FileInfo file) =>
         NamePattern().Match(file.Name) is { Success: true } match && DateTime.TryParseExact(match.Groups[1].Value, Pattern, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)

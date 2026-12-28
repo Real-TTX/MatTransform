@@ -34,10 +34,13 @@ public sealed class FileStore
         ArgumentNullException.ThrowIfNull(settings);
         _clock = clock;
         _files = Directory.CreateDirectory(Path.Combine(settings.DataFolder, "files")).FullName;
-        _temp = Directory.CreateDirectory(Path.Combine(settings.DataFolder, "tmp")).FullName; // on the same disk, so that a finished file only has to be moved
+        _temp = Path.Combine(settings.DataFolder, "tmp"); // on the same disk, so that a finished file only has to be moved
         _left = Directory.CreateDirectory(Path.Combine(settings.DataFolder, "left")).FullName;
         Free = () => new DriveInfo(_files).AvailableFreeSpace;
     }
+
+    /// <summary>Where files lie that are not finished. The web server puts there what somebody is sending. Whoever tidies up on the disk may take the folder away, so it is made whenever it is needed.</summary>
+    public string TempFolder => Directory.CreateDirectory(_temp).FullName;
 
     /// <summary>How much still fits on the disk.</summary>
     internal Func<long> Free { get; set; }
@@ -50,7 +53,7 @@ public sealed class FileStore
     internal async Task<ReceivedFile?> ReceiveAsync(Stream source, long most, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var path = Path.Combine(_temp, Path.GetRandomFileName());
+        var path = Path.Combine(TempFolder, Path.GetRandomFileName());
         var buffer = ArrayPool<byte>.Shared.Rent(80 * 1024);
         try
         {
@@ -115,15 +118,15 @@ public sealed class FileStore
 
     /// <summary>A file that is about to be written.</summary>
     /// <param name="owner">Letters, digits and hyphens that name who writes it. When nobody of that name works any more the file is a half one, see <see cref="ClearHalf"/>.</param>
-    internal StagedFile Stage(string owner) => new(Path.Combine(_temp, $"{owner}{OwnerEnd}{Path.GetRandomFileName()}"), () => HasRoomFor(0));
+    internal StagedFile Stage(string owner) => new(Path.Combine(TempFolder, $"{owner}{OwnerEnd}{Path.GetRandomFileName()}"), () => HasRoomFor(0));
 
     /// <summary>Whose files are lying there half written.</summary>
-    internal IReadOnlySet<string> Owners() => new DirectoryInfo(_temp).EnumerateFiles().Select(OwnerOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
+    internal IReadOnlySet<string> Owners() => new DirectoryInfo(TempFolder).EnumerateFiles().Select(OwnerOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Deletes what these have left behind.</summary>
     internal void ClearHalf(IReadOnlySet<string> gone)
     {
-        foreach (var file in new DirectoryInfo(_temp).EnumerateFiles().Where(file => OwnerOf(file) is { } owner && gone.Contains(owner)))
+        foreach (var file in new DirectoryInfo(TempFolder).EnumerateFiles().Where(file => OwnerOf(file) is { } owner && gone.Contains(owner)))
         {
             Try(file.Delete);
         }
@@ -170,7 +173,7 @@ public sealed class FileStore
     {
         ArgumentNullException.ThrowIfNull(existing);
         var now = _clock.GetUtcNow().UtcDateTime;
-        foreach (var file in new DirectoryInfo(_temp).EnumerateFiles().Where(file => file.LastWriteTimeUtc < now - Grace))
+        foreach (var file in new DirectoryInfo(TempFolder).EnumerateFiles().Where(file => file.LastWriteTimeUtc < now - Grace))
         {
             Try(file.Delete);
         }

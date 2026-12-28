@@ -1,4 +1,5 @@
 using MatTransform.Infrastructure.Deliveries;
+using MatTransform.Infrastructure.Files;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
@@ -21,7 +22,13 @@ public sealed class RoomForUploadAttribute(string back) : Attribute, IAsyncAutho
     {
         ArgumentNullException.ThrowIfNull(context);
         var (request, services) = (context.HttpContext.Request, context.HttpContext.RequestServices);
-        if (!HttpMethods.IsPost(request.Method) || services.GetRequiredService<DeliveryService>().HasRoomFor(request.ContentLength ?? Limits.UploadRequest))
+        if (!HttpMethods.IsPost(request.Method))
+        {
+            return;
+        }
+
+        _ = services.GetRequiredService<FileStore>().TempFolder; // the form is written there in a moment
+        if (services.GetRequiredService<DeliveryService>().HasRoomFor(request.ContentLength ?? Limits.UploadRequest))
         {
             return;
         }
