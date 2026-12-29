@@ -1,0 +1,33 @@
+@page "/targets/{id:long}/fields/{field}"
+@using MatTransform.Core.Documents
+@using MatTransform.Core.Targets
+@using MatTransform.Engine.Mapping
+@model FieldModel
+@{
+  var (target, row, input) = (Model.Target, Model.Row, Model.Input);
+  var count = target.Parts.Fields.Rows.Count;
+  ViewData["Title"] = row?.Field.Name ?? T["Fields.New"];
+  ViewData["Sub"] = row is null ? T["Fields.New.Sub", target.Name] : T["Fields.Place", Model.Place, count];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Targets"], "/targets"), new(target.Name, Model.Here) };
+  ViewData["Narrow"] = true;
+  var numbers = string.Join(',', Enum.GetValues<FieldType>().Where(FieldInput.HasLimits));
+  var question = row is null ? null : new DeleteQuestion(row.Field.Name, Model.OnDelete);
+}
+<form class="mat-form" method="post" action="@Model.Form?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
+  <partial name="_FormNotes" model="Model" />
+  <input type="hidden" name="Seen" value="@Model.Seen" />
+  <div class="mat-card">
+    <div class="mat-card__body mat-form__grid">
+      <mat-field name="Name" label="@T["Targets.Name"]" value="@input.Name" required maxlength="@Limits.Name" autocomplete="off" msg-required="@T["Rule.NameMissing"]" autofocus="@(Model.FocusOn(row is null ? "Name" : null) == "Name")" />
+      <mat-field name="TechnicalName" label="@T["Targets.TechnicalName"]" value="@input.TechnicalName" required maxlength="@Limits.Name" autocomplete="off" mono msg-required="@T["Rule.TechnicalNameMissing"]" />
+      <mat-field name="Type" kind="select" label="@T["Fields.Type"]" value="@input.Type" options="@Choices.Of<FieldType>()" />
+      <mat-field name="Group" kind="select" label="@T["Fields.Group"]" value="@input.Group" options="@Choices.Of<FieldGroup>()" />
+      <mat-field name="Minimum" label="@T["Fields.Minimum"]" value="@input.Minimum" placeholder="@T["Fields.NoLimit"]" inputmode="decimal" autocomplete="off" show-if="Type" show-value="@numbers" />
+      <mat-field name="Maximum" label="@T["Fields.Maximum"]" value="@input.Maximum" placeholder="@T["Fields.NoLimit"]" inputmode="decimal" autocomplete="off" show-if="Type" show-value="@numbers" />
+      <mat-field name="AlsoCalled" label="@T["Fields.AlsoCalled"]" value="@input.AlsoCalled" hint="@T["Fields.AlsoCalled.Hint"]" autocomplete="off" full />
+      <mat-field name="Description" kind="textarea" rows="2" label="@T["Targets.Description"]" value="@input.Description" maxlength="@Limits.Description" full />
+      <mat-field name="Required" kind="check" label="@T["Fields.IsRequired"]" hint="@T["Fields.IsRequired.Hint"]" value="@input.Required" full />
+    </div>
+  </div>
+  <partial name="_FormButtons" model="@(new FormButtons(Model.Form, Model.Here, Next: row is not null && Model.Place < count, question))" />
+</form>

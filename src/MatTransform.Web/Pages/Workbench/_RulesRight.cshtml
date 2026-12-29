@@ -1,0 +1,72 @@
+@using MatTransform.Core.Bench
+@using MatTransform.Core.Rules
+@model IndexModel
+@* The rules of the station in the order in which they run, each with what it does. *@
+@{
+  var view = Model.View;
+  var part = view.RowRules!;
+  var here = Model.Here;
+  var ofFile = part.Stage == RuleStage.Rows;
+  var stage = part.Stage.ForEngine();
+  var terms = RowRuleLook.Terms(view.Input);
+}
+<div class="tf-pane__head"><h2 id="rules-title">@T[ofFile ? "RowRules.ForRows" : "RowRules.ForResult"]</h2></div>
+<form class="tf-pane__body" id="bench" method="post" action="@here?handler=RuleSort" novalidate asp-antiforgery="true" data-scroll="rules">
+  <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+  <input type="hidden" name="Row" value="@view.Place.Row" />
+  <input type="hidden" name="Shape" value="@view.Place.Shape" />
+  <input type="hidden" name="Wide" value="@(part.IsWide ? "true" : null)" />
+  @if (part.Rules.Count == 0)
+  {
+    <div class="tf-norule">@UiHtml.Icon(ofFile ? "filter" : "list-checks")<strong>@T["Rules.None"]</strong><p class="mat-muted">@T[ofFile ? "RowRules.Why" : "RowRules.Why.Result"]</p></div>
+  }
+  <div class="tf-steps">
+    @if (part.Rules.Count > 0)
+    {
+      <ol class="mat-itemlist tf-chain tf-chain--rules" aria-labelledby="rules-title" data-itemlist data-reorder data-sort="@here?handler=RuleSort">
+        @foreach (var (at, item) in part.Rules.Index())
+        {
+          var (rule, title) = (item.Rule, terms.Title(PageTexts.Language, item.Rule));
+          var line = terms.Sentence(PageTexts.Language, stage, rule);
+          <li class="mat-item @(rule.Off ? "is-off" : "") @(item.Lacks.Count > 0 ? "is-bad" : "")" data-item-key="@item.Key">
+            <button type="submit" class="tf-chain__open" id="rule-@at" name="At" value="@item.Key" formnovalidate formaction="@here?handler=RuleOpen" data-fetch data-opens>
+              <span class="tf-chain__icon">@UiHtml.Icon(RowRuleLook.IconOf(item.Meant ?? rule))</span>
+              <span class="tf-chain__text mat-item__title">
+                <strong>@(title ?? T["RowRule.Gone"])</strong>
+                <span class="mat-muted">@RowRuleLook.Text(terms, stage, rule, item.Meant)</span>
+                @if (rule.Off)
+                {
+                  <span class="tf-empty">@T["Steps.IsOff"]</span>
+                }
+                else if (item.Lacks is [var lack, ..])
+                {
+                  <span class="tf-bad">@T["RowRules.Lack." + lack.Fault, lack.What]</span>
+                }
+                else if (item.Tally is { } done)
+                {
+                  <span class="tf-effect @RowRuleLook.EffectStyle(done)">@RowRuleLook.Effect(item.Meant!, done)</span>
+                  foreach (var remark in RowRuleLook.Remarks(item.Meant!, done, item.Unsure))
+                  {
+                    <span class="tf-warn">@remark</span>
+                  }
+                }
+                else
+                {
+                  <span class="tf-empty">@T["Effect.Counting"]</span>
+                }
+              </span>
+            </button>
+            <span class="tf-chain__buttons">
+              <input type="hidden" name="Order" value="@item.Key" />
+              <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="rule-edit-@at" name="At" value="@item.Key" formnovalidate formaction="@here?handler=RuleOpen" data-fetch data-opens tabindex="-1" aria-label="@T["Steps.Edit.Of", line]" data-tip="@T["Steps.Edit"]">@UiHtml.Icon("edit")</button>
+              <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="rule-switch-@at" name="At" value="@item.Key" formnovalidate formaction="@here?handler=RuleSwitch" data-fetch aria-label="@T[rule.Off ? "Steps.On.Of" : "Steps.Off.Of", line]" data-tip="@T[rule.Off ? "Steps.On" : "Steps.Off"]">@UiHtml.Icon(rule.Off ? "eye-off" : "eye")</button>
+              <button type="button" class="mat-item__handle" id="rule-move-@at">@UiHtml.Icon("menu")</button>
+            </span>
+          </li>
+        }
+      </ol>
+    }
+    <button type="submit" class="mat-btn mat-btn--secondary" id="rule-new" formnovalidate formaction="@here?handler=RuleCatalog" data-fetch data-opens>@UiHtml.Icon("plus")<span>@T["Rules.One"]</span></button>
+  </div>
+</form>
+<div class="tf-pane__foot"><a class="mat-btn mat-btn--primary" id="next" href="/workbench/@Model.Draft/@(ofFile ? "fields" : "output")" data-fetch><span>@T[ofFile ? "Bench.ToFields" : "Bench.ToOutput"]</span>@UiHtml.Icon("chevron-right")</a></div>

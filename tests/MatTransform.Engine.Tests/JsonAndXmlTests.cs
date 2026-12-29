@@ -16,10 +16,6 @@ public sealed class JsonAndXmlTests
         Assert.Equal(["A1|12.5|true||", "A2||||ja"], table.Lines());
     }
 
-    [Fact]
-    public void Nested_values_stay_as_text() =>
-        Assert.Equal(["""A1|{"net":1}|[1,2]"""], Make.Json("""[ { "Nr": "A1", "Preis": {"net":1}, "Liste": [1,2] } ]""").Lines());
-
     [Theory]
     [InlineData("""[ "a", "b" ]""", new[] { "Value" }, new[] { "a", "b" })]
     [InlineData("""{ "Nr": "A1", "Text": "x" }""", new[] { "Nr", "Text" }, new[] { "A1|x" })]
@@ -44,6 +40,17 @@ public sealed class JsonAndXmlTests
     }
 
     [Fact]
+    public void A_missing_list_names_the_ones_there_are()
+    {
+        var chosen = new ReadOptions { List = "shop/items" };
+        var json = Assert.Throws<ReadException>(() => Make.Json("""{ "articles": [ { "sku": "A1" }, { "sku": "A2" } ], "stores": [ { "id": 1 } ] }""", chosen));
+        Assert.Equal([("articles", 2), ("stores", 1)], json.Lists.Select(list => (list.Id, list.Rows)));
+        var xml = Assert.Throws<ReadException>(() => Make.Xml("<shop><article><nr>1</nr></article><article><nr>2</nr></article></shop>", chosen));
+        Assert.Equal([("shop/article", 2)], xml.Lists.Select(list => (list.Id, list.Rows)));
+        Assert.Empty(Assert.Throws<ReadException>(() => Make.Json("[")).Lists);
+    }
+
+    [Fact]
     public void Broken_json_names_the_line()
     {
         var error = Assert.Throws<ReadException>(() => Make.Json("[\n{ \"a\": 1 },\n{ \"a\": }\n]"));
@@ -64,8 +71,8 @@ public sealed class JsonAndXmlTests
             </catalog>
             """);
         Assert.Equal("catalog/items/item", table.List);
-        Assert.Equal(["@id", "name", "price", "price@currency", "image", "image_2", "size"], table.Names());
-        Assert.Equal(["1|Ordner & Co|12.50|EUR|a.jpg|b.jpg|", "2|Locher <groß>|||||<w>10</w><h>20</h>"], table.Lines());
+        Assert.Equal(["@id", "name", "price", "price@currency", "image", "image_2", "size / w", "size / h"], table.Names());
+        Assert.Equal(["1|Ordner & Co|12.50|EUR|a.jpg|b.jpg||", "2|Locher <groß>|||||10|20"], table.Lines());
         Assert.Equal(NumberStyle.English, table.Columns[2].Style.Numbers);
     }
 
@@ -248,7 +255,9 @@ public sealed class JsonAndXmlTests
         Assert.Equal(("shop/category/item", 20_001), (table.List, table.RowCount));
 
         // the categories as rows are too wide, and that is not the fault of the file
-        Assert.Equal(ReadProblem.TooWide, Assert.Throws<ReadException>(() => Make.Xml($"<shop><category>{items}</category></shop>", new ReadOptions { List = "shop/category" })).Problem);
+        var tooWide = Assert.Throws<ReadException>(() => Make.Xml($"<shop><category>{items}</category></shop>", new ReadOptions { List = "shop/category" }));
+        Assert.Equal(ReadProblem.TooWide, tooWide.Problem);
+        Assert.Contains(tooWide.Lists, list => list.Id == "shop/category/item");
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
     }
 
@@ -367,14 +376,14 @@ public sealed class JsonAndXmlTests
     public void The_blank_between_two_tags_belongs_to_the_text()
     {
         Assert.Equal("Farbe <b>rot</b> <i>matt</i>", Make.Xml("<l><a><t>Farbe <b>rot</b> <i>matt</i></t></a><a><t>x</t></a></l>").Rows().First().Cells[0].AsText());
-        Assert.Equal("<w>10</w><h>20</h>", Make.Xml("<l><a><t>\n  <w>10</w>\n  <h>20</h>\n</t></a><a><t>x</t></a></l>").Rows().First().Cells[0].AsText());
+        Assert.Equal("<p>10</p><p>20</p>", Make.Xml("<l><a><t>\n  <p>10</p>\n  <p>20</p>\n</t></a><a><t>x</t></a></l>").Rows().First().Cells[0].AsText());
     }
 
     [Fact]
     public void The_namespace_of_the_file_does_not_get_into_a_text()
     {
         using var table = Make.Xml("""<l xmlns="urn:l" xmlns:g="urn:g"><a><t>Farbe <b g:x="1 &amp; 2">rot</b></t><size><w>10</w><h/></size><g:ship><g:country>DE</g:country></g:ship></a><a><t>x</t></a></l>""");
-        Assert.Equal(["""Farbe <b x="1 &amp; 2">rot</b>|<w>10</w><h />|<country>DE</country>""", "x||"], table.Lines());
+        Assert.Equal(["""Farbe <b x="1 &amp; 2">rot</b>|10||DE""", "x|||"], table.Lines());
     }
 
     [Fact]

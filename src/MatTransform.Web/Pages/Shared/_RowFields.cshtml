@@ -1,0 +1,57 @@
+@using MatTransform.Core.Rules
+@using MatTransform.Engine.Rules
+@model RowForm
+@* What a rule for whole rows needs to know. The names of the fields are those of RowRuleInput. *@
+@{
+  var (input, ofFile) = (Model.Input, Model.Stage == RuleStage.Rows);
+  var (one, missing) = (T[ofFile ? "Bench.Column" : "Bench.Field"], T[ofFile ? "Rule.ColumnMissing" : "Rule.FieldMissing"]);
+  var names = Model.Names;
+  var kind = names.Count > MatTransform.Web.Pages.Workbench.BenchText.ManyColumns ? "picker" : "select";
+}
+@if (Model.Offer.Rule is SortTiers)
+{
+  <partial name="_Tiers" model="Model" />
+  return;
+}
+<div class="mat-form__grid">
+  @switch (Model.Offer.Rule)
+  {
+    case DropWhen or KeepWhen or ReportWhen:
+      <mat-field name="Of" kind="@kind" label="@one" value="@input.Of" options="@names" required msg-required="@missing" autofocus="@(!Model.IsPart)" />
+      <mat-field name="Comparison" kind="select" label="@T["RowRules.Condition"]" value="@input.Comparison" options="@Choices.Of<Comparison>()" />
+      <mat-field name="Value" label="@T["Steps.Value"]" value="@input.Value" required msg-required="@T["Rule.ValueMissing"]" maxlength="@Limits.Text" autocomplete="off" full show-if="Comparison" show-value="@string.Join(',', Enum.GetValues<Comparison>().Where(comparison => comparison is not (Comparison.IsEmpty or Comparison.IsNotEmpty)))" />
+      <partial name="_RowValues" model="Model" />
+      break;
+    case DropRepeated:
+      <mat-field name="Of" kind="@kind" label="@one" value="@input.Of" options="@names" required msg-required="@missing" autofocus="@(!Model.IsPart)" />
+      <mat-field name="Keep" kind="select" label="@T["RowRules.Holds"]" value="@input.Keep" options="@Choices.Of<Occurrence>().Reverse().ToList()" />
+      break;
+    case FillFromAbove:
+      <mat-field name="Of" kind="@kind" label="@one" value="@input.Of" options="@names" required msg-required="@missing" full autofocus="@(!Model.IsPart)" />
+      break;
+    case ReportHigher:
+      var error = ViewData.ModelState["From"]?.Errors.FirstOrDefault()?.ErrorMessage;
+      <fieldset class="mat-field mat-field--full mat-fieldset @(error is null ? "" : "is-invalid")">
+        <legend class="mat-legend">@T[ofFile ? "RowRules.These.Columns" : "RowRules.These"]</legend>
+        <div class="mat-checks tf-names">
+          @foreach (var (at, name) in Model.Names.Index())
+          {
+            <label class="mat-check"><input type="checkbox" id="from-@at" name="From" value="@name.Value" checked="@input.From.Contains(name.Value)" /><span class="mat-check__text">@name.Label</span></label>
+          }
+        </div>
+        <span class="mat-error">@error</span>
+      </fieldset>
+      <mat-field name="Than" kind="@kind" label="@T["RowRules.Than"]" value="@input.Than" options="@names" required msg-required="@missing" full />
+      break;
+    case SavedRowRule:
+      <mat-field name="Rule" kind="select" label="@T["Steps.Rule"]" value="@input.Rule" options="@Model.Rules" required msg-required="@T["Rule.WhichRule"]" full autofocus="@(!Model.IsPart)" />
+      <div class="mat-field--full tf-values" data-part="help">
+        @if (Model.Saved is { } saved)
+        {
+          <p class="tf-savedrule"><span>@saved.Text</span><a class="mat-btn mat-btn--ghost mat-btn--sm" href="/rules/@saved.Id">@UiHtml.Icon("wrench")<span>@T["Rows.Rule"]</span></a></p>
+        }
+      </div>
+      break;
+  }
+</div>
+

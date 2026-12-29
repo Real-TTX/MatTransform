@@ -68,6 +68,11 @@ public sealed record CsvFormat : OutputFormat
 
     public string No { get; init; } = "0";
 
+    /// <summary>
+    /// A ' in front of a text that Excel would run as a formula, =HYPERLINK(…) for example. Off here, because not every program that reads the file takes the ' away again.
+    /// </summary>
+    public bool GuardFormulas { get; init; }
+
     public override string FileEnding => ".csv";
 }
 
@@ -131,6 +136,9 @@ public enum OutputProblem
 {
     /// <summary>The template is no valid JSON or XML, has the same name twice in one JSON object or defines entities of its own.</summary>
     TemplateInvalid,
+
+    /// <summary>The template or the path has more elements inside each other than anybody needs.</summary>
+    TooDeep,
 
     /// <summary>The path does not lead anywhere in the template.</summary>
     PathMissing,

@@ -58,6 +58,16 @@ public static partial class NumberReader
             : Outcome.Bad(other == NumberStyle.English ? ProblemCode.EnglishNumber : ProblemCode.GermanNumber, trimmed);
     }
 
+    /// <summary>
+    /// A number that somebody has typed. Here 12,50 and 12.50 are both fine; only 1.234 means two things, one thousand two hundred and thirty-four in the German style.
+    /// </summary>
+    /// <param name="first">The style that wins then: the one of the person, as far as it is known.</param>
+    public static Outcome ReadTyped(string text, NumberStyle first = NumberStyle.German)
+    {
+        var read = Read(text, first);
+        return read.Problem?.Code is ProblemCode.EnglishNumber or ProblemCode.GermanNumber ? Read(text, first == NumberStyle.German ? NumberStyle.English : NumberStyle.German) : read;
+    }
+
     public static NumberEvidence Evidence(string text)
     {
         var trimmed = text.Trim();
@@ -73,7 +83,7 @@ public static partial class NumberReader
     }
 
     /// <summary>The number in "2,49 €", "EUR 12.50" or "310 g". A text with anything else around the number, like F-4410 or 160 x 80, comes back as it is.</summary>
-    internal static string WithoutUnit(string text) => NumberInText.Find(text) is { Alone: true, Unclear: false } found ? found.Number : text;
+    public static string WithoutUnit(string text) => NumberInText.Find(text) is { Alone: true, Unclear: false } found ? found.Number : text;
 
     private static bool TryRead(string text, NumberStyle style, out decimal number, out bool tooBig)
     {

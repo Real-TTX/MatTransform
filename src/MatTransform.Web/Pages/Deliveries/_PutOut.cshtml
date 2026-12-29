@@ -1,0 +1,27 @@
+@model ShowModel
+@* The result, and the button that lets it go out. *@
+@{
+  var (run, written) = (Model.Result.Run!, Model.Result.Written);
+}
+<section class="mat-card">
+  <div class="mat-card__head"><h2 class="mat-card__title">@T["Delivery.PutOut"]</h2></div>
+  <div class="mat-card__body">
+    <form class="tf-put" method="post" action="@Model.Here?handler=PutOut" asp-antiforgery="true">
+      <input type="hidden" name="Run" value="@run.Id" />
+      <p class="tf-big"><strong data-news>@UiHtml.Number(run.Good)</strong><span>@T[run.Good == 1 ? "Out.Articles.One" : "Out.Articles"]</span></p>
+      @if (Model.MayWork)
+      {
+        <partial name="_Outputs" model="Model" />
+        <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("export")<span>@T[(Model.IsOdd ? "Out.Anyway" : "Out.DoAll") + (run.Good == 1 ? ".One" : ""), UiHtml.Number(run.Good)]</span></button>
+        @if (written is not null)
+        {
+          <p class="mat-muted">@T["Out.ReplacesOf", T.From(written.EndedAt)]</p>
+        }
+      }
+      @if (run.Good > 0)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--block" href="@Model.Here/result">@UiHtml.Icon("eye")<span>@T["Out.Look"]</span></a>
+      }
+    </form>
+  </div>
+</section>

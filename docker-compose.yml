@@ -1,0 +1,72 @@
+# MatTransform
+#   docker compose up -d        ->  http://localhost:7130
+# The first account that registers is the administrator. No variable is needed, and no file .env.
+name: mattransform
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+services:
+  web:
+    image: ghcr.io/real-ttx/mattransform:${MATTRANSFORM_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${MATTRANSFORM_PORT:-7130}:7130"
+    volumes:
+      - web-data:/data
+    environment:
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=mattransform;Username=mattransform;Password=mattransform"
+      # Both from a file .env beside this one. With a password the administrator is made at the first start, and nobody can register.
+      MATTRANSFORM_ADMIN_PASSWORD: "${MATTRANSFORM_ADMIN_PASSWORD:-}"
+      MATTRANSFORM_ADMIN_EMAIL: "${MATTRANSFORM_ADMIN_EMAIL:-}"   # otherwise admin@mattransform.local
+      # Optional:
+      # TimeZone: "Europe/Berlin"            # the clock of the pages
+      # MAT_PUBLIC_URL: ""                   # how people open it, like https://prices.example.com; links in mails begin with it
+      # MATSMTP_HOST: ""                     # the mail server; without it an administrator connects one in the settings
+      # MATSMTP_PORT: ""                     # 2025 when it is not set
+      # MATSMTP_FROM: ""                     # the address mails come from, needed with MATSMTP_HOST
+      # MATSMTP_USERNAME: ""
+      # MATSMTP_PASSWORD: ""
+      # MATSMTP_TLS: ""                      # none, starttls or tls; otherwise encrypted when the server offers it
+      # MATTRANSFORM_TRUSTED_PROXIES: ""     # needed behind a reverse proxy: its address, 10.253.130.1 for one on this machine
+    depends_on:
+      db:
+        condition: service_healthy
+    # the app writes only to /data and needs no rights of the system
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    stop_grace_period: 40s
+    logging: *logging
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mattransform
+      POSTGRES_USER: mattransform
+      POSTGRES_PASSWORD: mattransform
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # over TCP: while PostgreSQL sets itself up it answers on its socket already, and then restarts
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mattransform -d mattransform"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    stop_grace_period: 1m
+    logging: *logging
+
+# A fixed network: on a machine with many stacks Docker runs out of addresses otherwise.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.253.130.0/24
+
+volumes:
+  web-data:
+  db-data:

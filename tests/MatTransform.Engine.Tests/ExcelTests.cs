@@ -270,7 +270,9 @@ public sealed class ExcelTests
     public void Another_sheet_can_be_chosen()
     {
         Assert.Equal(["B1|Locher"], Make.File(TwoSheets, "list.xlsx", new ReadOptions { List = "alt" }).Lines());
-        Assert.Equal(ReadProblem.ListMissing, Make.Fails(TwoSheets, "list.xlsx", new ReadOptions { List = "Januar" }));
+        var error = Assert.Throws<ReadException>(() => Make.File(TwoSheets, "list.xlsx", new ReadOptions { List = "Januar" }));
+        Assert.Equal(ReadProblem.ListMissing, error.Problem);
+        Assert.Equal(Make.File(TwoSheets, "list.xlsx").Lists, error.Lists);
     }
 
     [Fact]
@@ -316,7 +318,7 @@ public sealed class ExcelTests
     [Fact]
     public void Other_kinds_are_refused()
     {
-        Assert.Equal(ReadProblem.UnknownKind, Make.Fails("%PDF-1.7 ..."u8.ToArray(), "list.pdf"));
+        Assert.Equal("PDF", Assert.Throws<ReadException>(() => Make.File("%PDF-1.7 ..."u8.ToArray(), "list.pdf")).Detail);
         Assert.Equal(ReadProblem.UnknownKind, Make.Fails([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 1, 2, 3], "list.png"));
         Assert.Equal(ReadProblem.UnknownKind, Make.Fails("<html><table><tr><td>1</td></tr></table></html>"u8.ToArray(), "list.xls"));
 

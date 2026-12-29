@@ -1,0 +1,31 @@
+@page "/settings/system"
+@model SystemModel
+@{
+  Layout = "_LayoutSettings";
+  ViewData["Title"] = T["System.Title"];
+}
+<div class="mat-card">
+  <div class="mat-card__body">
+    <dl class="mat-kv">
+      <dt>@T["System.Version"]</dt><dd>@AppVersion.Current</dd>
+      <dt>@T["System.Database"]</dt><dd>@Model.Numbers.Database, @UiHtml.Bytes(Model.Numbers.DatabaseSize)</dd>
+      <dt>@T["System.Free"]</dt><dd>@UiHtml.Bytes(Model.Numbers.FreeSpace)</dd>
+      @if (Model.IsFixed)
+      {
+        <dt>@T["System.Address"]</dt><dd>@Model.Address</dd>
+      }
+    </dl>
+  </div>
+</div>
+@if (!Model.IsFixed)
+{
+  <form class="mat-form" method="post" action="/settings/system" novalidate asp-antiforgery="true">
+    <partial name="_Problem" model="ViewData.ModelState" />
+    <div class="mat-card">
+      <div class="mat-card__body mat-form">
+        <mat-field name="Address" inputmode="url" label="@T["System.Address"]" optional value="@Model.Address" autofocus="@(Model.FocusOn() == "Address")" placeholder="@T["System.Address.Example"]" maxlength="@Limits.Url" autocomplete="off" hint="@T[Model.IsProposed ? "System.Address.Proposed" : "System.Address.Hint"]" />
+      </div>
+    </div>
+    <mat-buttons save="@T["Page.Save"]" />
+  </form>
+}

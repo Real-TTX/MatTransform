@@ -1,0 +1,49 @@
+@using MatTransform.Core.Bench
+@model IndexModel
+@{
+  var view = Model.View;
+  var part = view.Field!;
+  var (field, address) = (part.Mark.Row.Field, $"/workbench/{Model.Draft}/fields/{part.Mark.Key}?handler=Advise");
+}
+@foreach (var one in part.Findings)
+{
+  var finding = one.Finding;
+  var refused = Model.Refused is { } last && (last.Finding.Code, last.Finding.Blocks) == (finding.Code, finding.Blocks) ? last : null;
+  <div class="mat-alert @(finding.Blocks ? "mat-alert--danger" : "mat-alert--warning") @(view.IsCounting ? "is-old" : "")">
+    @UiHtml.Icon(finding.Blocks ? "x-circle" : "alert")
+    <div class="mat-alert__body">
+      <strong class="mat-alert__title">@BenchText.Finding(finding, field.Name, part.Mark.IsFilled)</strong>
+      @if (refused is not null)
+      {
+        <p role="alert">@T.Count(refused.Result.Rows, "Solve.Fault." + refused.Result.Fault)</p>
+      }
+      else if (BenchText.Advice(one) is { } text)
+      {
+        <p>@text</p>
+      }
+      @if (one.Advice.Count > 0)
+      {
+        <div class="mat-alert__actions">
+          @foreach (var advice in one.Advice)
+          {
+            @switch (advice.Place)
+            {
+              case AdvicePlace.Step when advice.Id == refused?.Advice.Id:
+                <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" form="bench" name="advice" value="@advice.Id" formnovalidate formaction="@address&open=true" data-fetch data-opens>@UiHtml.Icon("edit")<span>@T["Solve.Yourself"]</span></button>
+                break;
+              case AdvicePlace.Step:
+                <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" form="bench" name="advice" value="@advice.Id" formnovalidate formaction="@address" data-fetch data-opens="@(advice.Solves ? null : "")">@UiHtml.Icon(BenchText.Icon(advice))<span>@BenchText.Button(advice, finding.Rows, view.Rules, field.Type)</span></button>
+                break;
+              case AdvicePlace.Reading:
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/workbench/@Model.Draft/reading" data-fetch>@T["Bench.OnlyReading"]</a>
+                break;
+              default:
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/targets/@view.Draft.TargetId/fields/@part.Mark.Key">@T["Bench.ToTargetField"]</a>
+                break;
+            }
+          }
+        </div>
+      }
+    </div>
+  </div>
+}

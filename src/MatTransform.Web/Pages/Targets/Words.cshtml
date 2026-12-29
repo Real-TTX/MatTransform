@@ -1,0 +1,43 @@
+@page "/targets/{id:long}/words"
+@model WordsModel
+@{
+  Layout = "_LayoutTarget";
+  var target = Model.Target;
+}
+<div data-part="notes"><partial name="_Problem" model="ViewData.ModelState" /></div>
+<p class="mat-muted">@T["Words.Sub"]</p>
+<div class="tf-groups">
+  <form method="post" action="@Model.Here/words?handler=Order" asp-antiforgery="true" data-part="words">
+    <input type="hidden" name="Seen" value="@target.Parts.SeenOrderOfWords()" />
+    <ul class="mat-itemlist mat-itemlist--inset tf-list" aria-label="@T["Targets.Words"]" data-itemlist data-reorder data-sort="@Model.Here/words?handler=Order">
+      @foreach (var row in target.Parts.Words.Rows)
+      {
+        <li class="mat-item @(row.Word is null ? "tf-fixed" : "")" data-item-key="@row.Key">
+          @if (row.Word is null)
+          {
+            <div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@T["Words.SameName"]</span><span class="mat-item__text">@T["Words.SameName.Text"]</span></span></div>
+          }
+          else if (Model.MayEdit)
+          {
+            <a class="mat-item__main" href="@Model.Here/words/@row.Key"><partial name="_WordLine" model="@((row, target.Parts.Fields))" /></a>
+          }
+          else
+          {
+            <div class="mat-item__main"><partial name="_WordLine" model="@((row, target.Parts.Fields))" /></div>
+          }
+          @if (Model.MayEdit)
+          {
+            <div class="mat-item__aside">
+              <input type="hidden" name="Keys" value="@row.Key" />
+              <button type="button" class="mat-item__handle" id="move-@row.Key">@UiHtml.Icon("menu")</button>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  </form>
+  @if (Model.MayEdit && target.Parts.Fields.Rows.Count > 0)
+  {
+    <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="@Model.Here/words/new">@UiHtml.Icon("plus")<span>@T["Words.New"]</span></a></div>
+  }
+</div>

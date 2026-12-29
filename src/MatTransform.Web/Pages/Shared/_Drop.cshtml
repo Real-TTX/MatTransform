@@ -1,0 +1,22 @@
+@model bool
+@* The place where price lists come in. True: the page is about nothing else, so it is large. ViewData["Profile"] says whose files they are, when that is known. *@
+<form method="post" action="/import" enctype="multipart/form-data" asp-antiforgery="true" class="tf-drop @(Model ? "tf-drop--large" : "")" data-drop
+    data-files="@Limits.Uploads" data-size="@(Limits.Upload / 1024 / 1024)" data-too-many="@T["Drop.TooMany", "{0}", Limits.Uploads]" data-too-large="@T["Drop.TooLarge", "{0}", Limits.Upload / 1024 / 1024]"
+    data-over="@T["Drop.Title"]" data-busy="@T["Drop.Busy"]">
+  @if (ViewData["Profile"] is long profile)
+  {
+    <input type="hidden" name="Profile" value="@profile" />
+  }
+  <div class="mat-alert mat-alert--danger" role="alert" data-drop-problem hidden>@UiHtml.Icon("x-circle")<div class="mat-alert__body"></div></div>
+  <label class="mat-dropzone">
+    <span class="tf-drop__icon">@UiHtml.Icon("upload")</span>
+    <span class="tf-drop__text">
+      <strong><span class="tf-wide">@T["Drop.Title"]</span><span class="tf-narrow">@T["Drop.Title.Phone"]</span></strong>
+      <span>@T["Drop.Text", Limits.PriceList / 1024 / 1024]</span>
+    </span>
+    <span class="mat-btn @(Model ? "mat-btn--primary" : "mat-btn--secondary")">@UiHtml.Icon("file")<span>@T["Drop.Choose"]</span></span>
+    <input type="file" name="files" multiple accept=".csv,.txt,.tsv,.xls,.xlsx,.xlsm,.xlsb,.json,.xml" aria-label="@T["Drop.Choose"]" />
+  </label>
+  <div class="tf-veil"><div class="tf-veil__card"><span class="tf-drop__icon">@UiHtml.Icon("upload")</span><span class="mat-spinner mat-spinner--lg" aria-hidden="true"></span><strong role="status" data-drop-news></strong></div></div>
+  <noscript><button type="submit" class="mat-btn mat-btn--primary">@T["Nav.Import"]</button></noscript>
+</form>

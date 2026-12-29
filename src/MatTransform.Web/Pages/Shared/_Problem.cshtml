@@ -1,0 +1,27 @@
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+@model ModelStateDictionary
+@* What the server refused. One thing is one sentence; only several are a list with a heading. That somebody else was faster is no mistake, so it is yellow. *@
+@{
+  var errors = Model.SelectMany(field => field.Value!.Errors.Select(error => (field.Key, error.ErrorMessage))).ToList();
+  var isOvertaken = ViewData[PortalPage.OvertakenKey] is true;
+}
+@if (errors is [var (key, message)])
+{
+  <div class="mat-alert @(isOvertaken ? "mat-alert--warning" : "mat-alert--danger")" role="alert" data-validation-summary>
+    @UiHtml.Icon(isOvertaken ? "alert" : "x-circle")
+    <div class="mat-alert__body">
+      @if (key.Length > 0)
+      {
+        <a href="#@key.Replace('.', '_')">@message</a>
+      }
+      else
+      {
+        @message
+      }
+    </div>
+  </div>
+}
+else
+{
+  <partial name="_MatFormSummary" model="Model" />
+}

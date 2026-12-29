@@ -1,0 +1,158 @@
+@using MatTransform.Core.Bench
+@model IndexModel
+@{
+  var view = Model.View;
+  var (reading, output) = (view.Place.Station == BenchStation.Reading, view.Place.Station == BenchStation.Output);
+}
+@* What js/parts.js exchanges. "place" says where that is, and whether somebody has to ask again for the numbers. *@
+<div class="mat-sr-only" data-part="place">
+  <span data-bench="@Model.AddressOf(view.Place)" data-title="@view.Draft.Name" data-counting="@(view.IsCounting ? view.Count.Key : null)" data-open="@(view.IsOpen ? "true" : "false")" data-field="@view.Place.Field" data-refused="@Model.IsRefused" data-failed="@T["Bench.Failed"]"
+        data-news="@(view.IsOpen && !view.IsCounting ? T["Bench.News", view.Filled, view.Marks.Count, view.Wrong] : null)"></span>
+</div>
+@* What js/bench.js says when the server does not answer: it has to be here before that happens. *@
+@foreach (var (id, text) in new[] { ("bench-signed-out", "Bench.SignedOut"), ("bench-signed-out-unsaved", "Bench.SignedOut.Unsaved") })
+{
+  <template id="@id"><div class="mat-alert mat-alert--warning">@UiHtml.Icon("lock")<div class="mat-alert__body">@T[text]<div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/login">@T["Bench.SignIn"]</a></div></div></div></template>
+}
+@foreach (var (id, text) in new[] { ("bench-no-network", "Bench.NoNetwork"), ("bench-no-network-unsaved", "Bench.NoNetwork.Unsaved") })
+{
+  <template id="@id"><div class="mat-alert mat-alert--warning">@UiHtml.Icon("alert")<div class="mat-alert__body">@T[text]<div class="mat-alert__actions"><button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-again-now>@T["Bench.Again"]</button></div></div></div></template>
+}
+<div class="tf-notes" data-part="message">
+  @if (Model.WasLost)
+  {
+    <div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Bench.WasLost"]</div></div>
+  }
+  else if (!Model.HasDialog) @* else the message stands in the dialog *@
+  {
+    <partial name="_FormNotes" model="Model" />
+  }
+</div>
+@* What was just done, for js/bench.js: it goes by itself and moves nothing. The form belongs to the button in it. *@
+<div data-part="said" hidden>
+  @if (Model.Said is { } said)
+  {
+    <span data-said="@said.Text" data-tone="@(said.IsWarning ? "warning" : "success")" data-undo="@(said.CanUndo ? view.Draft.Revision : null)" data-undo-text="@T["Bench.Undo"]"></span>
+  }
+</div>
+<div class="tf-notes" data-part="saving">
+  @if (view.Draft.Saved is not null)
+  {
+    <partial name="_SaveBar" model="Model" />
+  }
+</div>
+<div class="tf-notes" data-part="notes">
+  @if (!output && view.Others is { IsKnown: false } others)
+  {
+    <form method="post" action="@Model.Here?handler=List" asp-antiforgery="true" class="mat-alert mat-alert--warning">
+      <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+      @UiHtml.Icon("alert")
+      <div class="mat-alert__body">
+        @CheckReason.Of(others).Text(PageTexts.Language)
+        <div class="mat-alert__actions">
+          <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="list-right" data-fetch>@T["Bench.List.Right"]</button>
+          @if (!reading)
+          {
+            <a class="mat-btn mat-btn--ghost mat-btn--sm" id="list-other" href="/workbench/@Model.Draft/reading" data-fetch>@T["Bench.List.Other"]</a>
+          }
+        </div>
+      </div>
+    </form>
+  }
+  @if (view.IsReadWrong && !reading)
+  {
+    <div class="mat-alert mat-alert--danger">@UiHtml.Icon("x-circle")<div class="mat-alert__body"><strong class="mat-alert__title">@T["Bench.ReadWrong", view.Marks.Count(mark => mark.IsColumnGone)]</strong><div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" id="read-wrong" href="/workbench/@Model.Draft/reading" data-fetch>@T["Bench.OnlyReading"]</a></div></div></div>
+  }
+  @foreach (var gone in view.Gone)
+  {
+    <form method="post" action="@Model.Here?handler=Forget" asp-antiforgery="true" class="mat-alert mat-alert--warning">
+      <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+      @UiHtml.Icon("alert")
+      <div class="mat-alert__body">@BenchText.Gone(gone)<div class="mat-alert__actions"><button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="gone-@gone.Id" name="gone" value="@gone.Id" data-fetch>@T["Bench.FieldGone.Ok"]</button></div></div>
+    </form>
+  }
+</div>
+<nav class="tf-stations" data-part="stations" aria-label="@T["Bench.Stations"]"><partial name="_Stations" model="view" /></nav>
+<div class="tf-panes @(view.Place.Station == BenchStation.Fields ? "" : "tf-panes--two")" data-part="panes">
+  @if (view.Draft.Delivery is null)
+  {
+    <section class="tf-pane tf-pane--alone">
+      <div class="mat-empty">
+        <span class="mat-empty__icon">@UiHtml.Icon("file")</span>
+        <div class="mat-empty__title">@T["Bench.NoFile"]</div>
+        <a class="mat-btn mat-btn--primary" href="/deliveries">@T["Nav.Deliveries"]</a>
+      </div>
+    </section>
+  }
+  else if (view.Failure is not null && !reading)
+  {
+    <section class="tf-pane tf-pane--alone"><partial name="_Failure" model="Model" /></section>
+  }
+  else if (!view.IsOpen && view.Failure is null)
+  {
+    <section class="tf-pane tf-pane--alone tf-state"><span class="mat-spinner mat-spinner--lg" aria-hidden="true"></span><strong>@T["Bench.Opening"]</strong></section>
+  }
+  else if (view.Reading is not null)
+  {
+    <section class="tf-pane" data-part="raw" aria-label="@T["Bench.FirstRows"]"><partial name="_ReadingLeft" model="Model" /></section>
+    <section class="tf-pane" data-part="options" aria-labelledby="options-title"><partial name="_ReadingRight" model="Model" /></section>
+  }
+  else if (view.Output is not null)
+  {
+    <section class="tf-pane" data-part="hints" aria-labelledby="hints-title"><partial name="_OutputLeft" model="Model" /></section>
+    <section class="tf-pane" data-part="output" aria-labelledby="output-title"><partial name="_OutputRight" model="Model" /></section>
+  }
+  else if (view.RowRules is not null)
+  {
+    <section class="tf-pane" data-part="rows" aria-labelledby="rows-title"><partial name="_RulesLeft" model="Model" /></section>
+    <section class="tf-pane" data-part="rules" aria-labelledby="rules-title"><partial name="_RulesRight" model="Model" /></section>
+  }
+  else
+  {
+    if (view.Marks.Count == 0)
+    {
+      <section class="tf-pane tf-pane--alone">
+        <div class="mat-empty">
+          <span class="mat-empty__icon">@UiHtml.Icon("table")</span>
+          <div class="mat-empty__title">@T["Bench.NoFields"]</div>
+          <a class="mat-btn mat-btn--primary" href="/targets/@view.Draft.TargetId">@T["Bench.ToTarget"]</a>
+        </div>
+      </section>
+      return;
+    }
+    <section class="tf-pane tf-pane--list" data-part="fields" aria-label="@T["Bench.Fields"]"><partial name="_FieldList" model="Model" /></section>
+    @if (view.Field is not null)
+    {
+      <section class="tf-pane" data-part="values" aria-labelledby="values-title"><partial name="_FieldMiddle" model="Model" /></section>
+      <section class="tf-pane" data-part="value" aria-labelledby="value-title"><partial name="_FieldRight" model="Model" /></section>
+    }
+    else
+    {
+      <section class="tf-pane" data-part="values" aria-labelledby="values-title"><partial name="_AllMiddle" model="Model" /></section>
+      <section class="tf-pane" data-part="value" aria-labelledby="value-title"><partial name="_AllRight" model="Model" /></section>
+    }
+  }
+</div>
+<div data-part="dialog" data-back="@Model.Cursor">
+  @if (Model.Catalog is { } catalog)
+  {
+    <partial name="_StepCatalog" model="catalog" />
+  }
+  else if (Model.Dialog is { } dialog)
+  {
+    <partial name="_StepForm" model="dialog" />
+  }
+  else if (Model.RowCatalog is { } rules)
+  {
+    <partial name="_RowCatalog" model="rules" />
+  }
+  else if (Model.RowDialog is { } rule)
+  {
+    <partial name="_RowForm" model="rule" />
+  }
+  else if (Model.Keeping is { } keeping)
+  {
+    <partial name="_KeepForm" model="keeping" />
+  }
+</div>
+<div data-part="undo"><form id="undo" method="post" action="@Model.Here?handler=Undo" asp-antiforgery="true"></form></div>

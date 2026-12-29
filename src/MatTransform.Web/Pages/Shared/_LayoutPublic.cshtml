@@ -1,0 +1,27 @@
+@{
+  // A page without a menu: one card in the middle. The page sets Title and, if it helps, Heading (another h1 than the title) and Sub, and draws what stands below them.
+  Layout = "_Document";
+}
+<main class="mat-auth" id="main" tabindex="-1">
+  <div class="mat-auth__card">
+    <div class="mat-auth__brand">
+      <span class="mat-logo"><svg viewBox="0 0 256 256" aria-hidden="true"><use href="#tf-logo" /></svg></span>
+      <h1>@(ViewData["Heading"] ?? ViewData["Title"])</h1>
+      @if (ViewData["Sub"] is string sub)
+      {
+        <p>@sub</p>
+      }
+    </div>
+    @RenderBody()
+  </div>
+  <footer class="mat-footer mat-footer--plain mat-footer--center">
+    <form method="post" action="/language" class="tf-auth-foot" aria-label="@T["Shell.Language"]" asp-antiforgery="true">
+      <input type="hidden" name="returnUrl" value="@(ViewData["LanguageBack"] ?? Context.Request.Path + Context.Request.QueryString.ToString())" />
+      @foreach (var language in Languages.All)
+      {
+        <button type="submit" class="tf-link-btn" name="language" value="@language" lang="@language" aria-current="@(language == PageTexts.Language ? "true" : null)">@Languages.Name(language)</button>
+      }
+      <span>@T["Shell.Version", AppVersion.Current]</span>
+    </form>
+  </footer>
+</main>

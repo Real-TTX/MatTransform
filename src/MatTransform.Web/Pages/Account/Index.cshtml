@@ -1,0 +1,31 @@
+@page "/account"
+@model IndexModel
+@{
+  ViewData["Title"] = T["Nav.Account"];
+  ViewData["Narrow"] = true;
+}
+<partial name="_AccountTabs" />
+<form class="mat-form" method="post" action="/account" novalidate asp-antiforgery="true">
+  <partial name="_Problem" model="ViewData.ModelState" />
+  <div class="mat-card">
+    <div class="mat-card__body mat-form">
+      <div class="tf-line">
+        <div><span class="mat-label">@T["Email.Label"]</span><span>@Model.Person.Email</span></div>
+        <a class="mat-btn mat-btn--secondary" href="/account/email" aria-label="@T["Email.Title"]">@T["Email.Change"]</a>
+      </div>
+      <div class="tf-line"><div><span class="mat-label">@T["Account.Role"]</span><span>@T["Role." + Model.Person.Role]</span><small class="tf-sub">@T["RoleText." + Model.Person.Role]</small></div></div>
+      <mat-field name="Name" label="@T["Account.Name"]" required value="@Model.Name" autofocus="@(Model.FocusOn() == "Name")" maxlength="@Limits.PersonName" autocomplete="name" msg-required="@T["Rule.Name"]" />
+      <mat-field name="Language" kind="select" label="@T["Shell.Language"]" options="@Model.LanguageChoices" value="@Model.Language" />
+      <div class="mat-field">
+        <span class="mat-label" id="theme-label">@T["Theme.Label"]</span>
+        <div class="mat-seg tf-seg" role="group" aria-labelledby="theme-label">
+          @foreach (var (theme, icon) in Model.Themes)
+          {
+            <button type="button" class="mat-seg__btn" data-theme-set="@theme" data-theme-save-url="/account/theme" aria-pressed="@(theme == (Model.Person.Theme ?? "system") ? "true" : "false")">@UiHtml.Icon(icon)<span>@T["Theme." + theme]</span></button>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+  <mat-buttons save="@T["Page.Save"]" />
+</form>

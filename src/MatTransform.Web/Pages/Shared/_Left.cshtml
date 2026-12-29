@@ -1,0 +1,11 @@
+@using MatTransform.Web.Infrastructure
+@{
+  // a page that looks again draws itself anew, and the note must still be there then
+  var isAgain = ViewData["Again"] is not null;
+  var text = isAgain ? TempData.Peek(PersonPage.LeftKey) : TempData[PersonPage.LeftKey];
+  var url = isAgain ? TempData.Peek(PersonPage.LeftKey + "Url") : TempData[PersonPage.LeftKey + "Url"];
+}
+@if (text is string)
+{
+  <div class="mat-alert mat-alert--warning" role="status" id="left">@UiHtml.Icon("alert")<div class="mat-alert__body">@text <a href="@url">@T["Lesson.ToProfile"]</a></div></div>
+}

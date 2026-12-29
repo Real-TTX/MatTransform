@@ -1,0 +1,4 @@
+@model PersonFields
+<mat-field name="Name" label="@T["Account.Name"]" required value="@Model.Name" autofocus="@(Model.Focus == "Name")" maxlength="@Limits.PersonName" autocomplete="off" msg-required="@T["Rule.Name"]" />
+<partial name="_Email" model="@(new EmailField(Model.Email, Model.Focus == "Email", "off", Required: T["People.Email.Required"]))" />
+<div class="tf-roles"><mat-field name="Role" kind="radios" label="@T["Account.Role"]" required options="@PersonFields.Roles" value="@Model.Role" /></div>

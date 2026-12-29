@@ -48,6 +48,39 @@ public sealed class OutputTests
         Assert.Equal("\"a\"\n\"1\"\n", Make.Write(new CsvFormat { Quotes = CsvQuotes.Always }, Make.Csv("a\n1", new ReadOptions { HeaderRow = 1 })));
     }
 
+    [Theory]
+    [InlineData("=HYPERLINK(1)", "'=HYPERLINK(1)")]
+    [InlineData("@SUM(1)", "'@SUM(1)")]
+    [InlineData("-1+cmd", "'-1+cmd")]
+    [InlineData("+A1", "'+A1")]
+    [InlineData("\"\t=1\"", "'\t=1")]
+    [InlineData("\"\n=1\"", "\"'\n=1\"")]
+    [InlineData("-12,50", "-12,50")]
+    [InlineData("+49 30 1234", "+49 30 1234")]
+    [InlineData("a=1", "a=1")]
+    [InlineData("-", "-")]
+    public void A_text_that_Excel_would_run_gets_a_mark_in_front(string cell, string expected)
+    {
+        var options = new ReadOptions { HeaderRow = 1, Delimiter = ';' };
+        Assert.Equal($"a;b\n{expected};x\n", Make.Write(new CsvFormat { GuardFormulas = true }, Make.Csv($"a;b\n{cell};x", options)));
+        Assert.Equal($"a;b\n{expected.Replace("'", "", StringComparison.Ordinal)};x\n", Make.Write(new CsvFormat(), Make.Csv($"a;b\n{cell};x", options)));
+    }
+
+    [Fact]
+    public void Marks_in_front_of_formulas_are_counted_and_never_change_a_number()
+    {
+        TargetField[] fields = [Make.Field("=a"), Make.Field("b", FieldType.Money), Make.Field("c", FieldType.YesNo)];
+        using var table = Make.Csv("=a;b;c\n=1;-1;ja\n\uFF1D2;-2;nein", new ReadOptions { HeaderRow = 1, Delimiter = ';' });
+        var run = Make.Run(table, fields: fields);
+        using var stream = new MemoryStream();
+        var format = new CsvFormat { GuardFormulas = true, Encoding = OutputEncoding.Windows1252, WindowsLineEnds = false, Yes = "-ja", No = "=nein" };
+        var result = OutputWriter.Write(stream, new Output("x", format) { AllOtherFields = true }, run.Fields, run.Rows());
+
+        // the wide equals sign is a real one in the old encoding
+        Assert.Equal("=a;b;c\n'=1;-1,00;-ja\n'=2;-2,00;=nein\n", Make.Windows1252.GetString(stream.ToArray()));
+        Assert.Equal(2, result.GuardedCells);
+    }
+
     [Fact]
     public void Characters_the_old_encoding_does_not_know_are_named()
     {
@@ -58,6 +91,12 @@ public sealed class OutputTests
         Assert.Equal(["Ł", "ź"], result.ChangedCharacters.Select(rune => rune.ToString()));
         Assert.Equal("a;b\r\nPreis €;Lódz\r\n", Make.Windows1252.GetString(stream.ToArray()));
     }
+
+    [Theory]
+    [InlineData(OutputEncoding.Windows1252, "Łź")]
+    [InlineData(OutputEncoding.Utf8, "")]
+    public void They_are_known_before_anything_is_written(OutputEncoding encoding, string expected) =>
+        Assert.Equal(expected, string.Concat(OutputWriter.Unknown(new CsvFormat { Encoding = encoding }, "€öŁź".EnumerateRunes())));
 
     [Fact]
     public void What_was_written_can_be_read_again()
@@ -246,6 +285,17 @@ public sealed class OutputTests
     [Fact]
     public void A_part_of_a_long_delimiter_needs_quotes_too() =>
         Assert.Equal("a||b\n\"Rohr|\"||12,50\n", Make.Write(new CsvFormat { Delimiter = "||" }, Make.Csv("a;b\nRohr|;12,50")));
+
+    /// <summary>Excel and JSON hold them as numbers, and nobody writes 10.001 for an order number.</summary>
+    [Fact]
+    public void An_order_number_and_an_EAN_go_out_as_their_digits()
+    {
+        using var table = Make.Sheet([["nr", "ean", "price"], [10001, 4001234500010m, 1234.5]]);
+        TargetField[] fields = [Make.Field("nr"), Make.Field("ean", FieldType.Gtin), Make.Field("price", FieldType.Money)];
+        Assert.Equal("10001;4001234500010;1234,50\n", Make.Write(new CsvFormat { Header = false }, table, fields));
+        Assert.Equal("""[{"nr":"10001","ean":"4001234500010","price":1234.50}]""", Make.Write(new JsonFormat { Indented = false }, table, fields));
+        Assert.Contains("<nr>10001</nr><ean>4001234500010</ean><price>1234.50</price>", Make.Write(new XmlFormat { Indented = false }, table, fields), StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Text_fields_write_numbers_dates_and_yes_like_the_others()

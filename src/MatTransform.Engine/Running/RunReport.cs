@@ -26,13 +26,34 @@ public sealed record RulePlace(Stage Stage, int Rule);
 /// <param name="FirstRows">The numbers of the first few rows.</param>
 public sealed record Finding(Stage Stage, string? FieldId, int? Rule, ProblemCode Code, decimal? Limit, bool Blocks, int Rows, string? Example, IReadOnlyList<int> FirstRows);
 
+/// <summary>What one rule for whole rows has done in a run.</summary>
+public sealed class RuleCount
+{
+    internal static readonly RuleCount None = new();
+
+    /// <summary>The rows that came to it: none that a rule before it has left out.</summary>
+    public int Reached { get; internal set; }
+
+    /// <summary>The rows it has left out, changed or reported.</summary>
+    public int Hits { get; internal set; }
+
+    /// <summary>The rows with an error that a rule against duplicates has not compared.</summary>
+    public int Ignored { get; internal set; }
+
+    /// <summary>
+    /// The articles that are gone altogether with the rows it has left out: a rule against duplicates had kept just this row of several. Whoever moves the rule in front of that one gets
+    /// another row of the article.
+    /// </summary>
+    public int Lost { get; internal set; }
+}
+
 /// <summary>What happened in a run. Complete once all rows were taken.</summary>
 public sealed class RunReport
 {
     private const int RowsToName = 10;
 
     private readonly Dictionary<(Stage, string?, int?, ProblemCode, decimal?), Group> _groups = [];
-    private readonly Dictionary<(Stage, int), int> _hits = [];
+    private readonly Dictionary<(Stage, int), RuleCount> _rules = [];
 
     /// <summary>Rows in the file.</summary>
     public int Read { get; private set; }
@@ -50,14 +71,27 @@ public sealed class RunReport
     public IReadOnlyList<Finding> Findings =>
         [.. _groups.Select(group => group.Value.ToFinding(group.Key)).OrderByDescending(finding => finding.Blocks).ThenByDescending(finding => finding.Rows)];
 
+    /// <summary>Hears of every hit while the rows run: the number of the row, and the place of the rule. For whoever wants to show what a rule does and to which rows.</summary>
+    public Action<int, Stage, int>? RuleHit { get; set; }
+
+    /// <summary>Hears of every row that a rule leaves out, as it was at that moment, and of the rule. In the rows of the file the fields are not filled yet, so it has no values there.</summary>
+    public Action<ResultRow, RulePlace>? LeftOut { get; set; }
+
+    /// <summary>While <see cref="LeftOut"/> hears of a row that a rule against duplicates has left out: the number of the one that stays in its place.</summary>
+    public int? StaysInstead { get; private set; }
+
     /// <summary>How many rows a rule has left out, changed or reported.</summary>
     /// <param name="rule">The place of the rule in its list.</param>
-    public int HitsOf(Stage stage, int rule) => _hits.GetValueOrDefault((stage, rule));
+    public int HitsOf(Stage stage, int rule) => Of(stage, rule).Hits;
+
+    /// <summary>What a rule has done. All of it is 0 when no row has come to it.</summary>
+    /// <param name="rule">The place of the rule in its list.</param>
+    public RuleCount Of(Stage stage, int rule) => _rules.GetValueOrDefault((stage, rule), RuleCount.None);
 
     internal void Reset()
     {
         _groups.Clear();
-        _hits.Clear();
+        _rules.Clear();
         Read = Dropped = HeldBack = 0;
     }
 
@@ -65,7 +99,35 @@ public sealed class RunReport
 
     internal void CountDropped() => Dropped++;
 
-    internal void CountHit(Stage stage, int rule) => _hits[(stage, rule)] = HitsOf(stage, rule) + 1;
+    internal bool HearsOfLeftOut => LeftOut is not null;
+
+    internal void Leave(ResultRow row, RulePlace rule, int? staysInstead)
+    {
+        StaysInstead = staysInstead;
+        LeftOut?.Invoke(row, rule);
+    }
+
+    internal void CountReached(RulePlan rule) => Counted(rule).Reached++;
+
+    internal void CountIgnored(RulePlan rule) => Counted(rule).Ignored++;
+
+    internal void CountLost(RulePlan rule) => Counted(rule).Lost++;
+
+    internal void CountHit(int row, RulePlan rule)
+    {
+        Counted(rule).Hits++;
+        RuleHit?.Invoke(row, rule.Stage, rule.Index);
+    }
+
+    private RuleCount Counted(RulePlan rule)
+    {
+        if (!_rules.TryGetValue((rule.Stage, rule.Index), out var count))
+        {
+            _rules.Add((rule.Stage, rule.Index), count = new RuleCount());
+        }
+
+        return count;
+    }
 
     internal void Take(ResultRow row)
     {

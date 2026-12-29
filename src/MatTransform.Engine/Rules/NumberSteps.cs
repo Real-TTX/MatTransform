@@ -5,7 +5,7 @@ namespace MatTransform.Engine.Rules;
 /// <summary>Reads a number that is written in one certain way, whatever the rest of the column looks like.</summary>
 public sealed record ReadNumber(NumberStyle Style) : Step
 {
-    internal override Outcome Apply(Value value, StepContext context) =>
+    private protected override Outcome Apply(Value value, StepContext context) =>
         value.NumberBehind is { } number ? Value.Of(number) : value.Kind == ValueKind.Text ? NumberReader.Read(value.AsText(), Style) : value;
 }
 
@@ -15,7 +15,7 @@ public sealed record ReadNumber(NumberStyle Style) : Step
 /// </summary>
 public sealed record FirstNumber : Step
 {
-    internal override Outcome Apply(Value value, StepContext context)
+    private protected override Outcome Apply(Value value, StepContext context)
     {
         if (value.Kind != ValueKind.Text || value.IsBlank)
         {
@@ -94,8 +94,8 @@ public sealed record RoundTo(int Places) : NumberStep
     }
 }
 
-/// <summary>A smaller number becomes the minimum, a bigger one the maximum.</summary>
-public sealed record KeepBetween(decimal? Minimum, decimal? Maximum) : NumberStep
+/// <summary>A smaller number becomes the minimum, a bigger one the maximum. Null for no limit on that side.</summary>
+public sealed record KeepBetween(decimal? Minimum = null, decimal? Maximum = null) : NumberStep
 {
     private protected override Outcome Change(decimal number, StepContext context) => Value.Of(number < Minimum ? Minimum.Value : number > Maximum ? Maximum.Value : number);
 }
@@ -103,13 +103,13 @@ public sealed record KeepBetween(decimal? Minimum, decimal? Maximum) : NumberSte
 /// <summary>Reads a date that is written in one certain way. 2026-04-05 and the numbers of Excel are always understood.</summary>
 public sealed record ReadDate(DateStyle Style) : Step
 {
-    internal override Outcome Apply(Value value, StepContext context) => value.IsBlank || value.Kind == ValueKind.Error ? value : context.ReadDate(value, Style);
+    private protected override Outcome Apply(Value value, StepContext context) => value.IsBlank || value.Kind == ValueKind.Error ? value : context.ReadDate(value, Style);
 }
 
 /// <summary>Ja, wahr, x and numbers above zero are a yes.</summary>
 public sealed record ReadYesNo : Step
 {
-    internal override Outcome Apply(Value value, StepContext context)
+    private protected override Outcome Apply(Value value, StepContext context)
     {
         if (value.Kind == ValueKind.Error)
         {

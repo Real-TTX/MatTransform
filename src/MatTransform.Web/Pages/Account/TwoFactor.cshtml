@@ -1,0 +1,88 @@
+@page "/account/two-factor"
+@model TwoFactorModel
+@{
+  ViewData["Title"] = T["Nav.Account"];
+  ViewData["Narrow"] = true;
+  var focus = Model.FocusOn(Model.Setup is null ? null : "Code");
+}
+@if (Model.Codes is { } codes)
+{
+  // nothing else stands here: whoever leaves the page does not see them again
+  ViewData["Title"] = T["TwoFactor.Codes.Title"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Account"], "/account/two-factor") };
+  <section class="mat-card">
+    <div class="mat-card__body mat-stack">
+      <p>@T["TwoFactor.Codes.Text"]</p>
+      <ol class="tf-codes" id="codes">
+        @foreach (var code in codes)
+        {
+          <li><code>@code</code></li>
+        }
+      </ol>
+    </div>
+  </section>
+  <div class="mat-btn-row mat-btn-row--plain">
+    <a class="mat-btn mat-btn--primary" href="@Model.CodesFile" download="@T["TwoFactor.Codes.FileName"]">@UiHtml.Icon("download")<span>@T["TwoFactor.Codes.File"]</span></a>
+    <button type="button" class="mat-btn mat-btn--secondary" data-copy="@string.Join("\n", codes)">@UiHtml.Icon("copy")<span>@T["Page.Copy"]</span></button>
+    <a class="mat-btn mat-btn--secondary" href="/account/two-factor">@UiHtml.Icon("check")<span>@T["Page.Done"]</span></a>
+  </div>
+}
+else if (Model.Setup is { } setup)
+{
+  <partial name="_AccountTabs" />
+  <form class="mat-form" method="post" action="/account/two-factor?handler=Finish" novalidate asp-antiforgery="true">
+    <partial name="_Problem" model="ViewData.ModelState" />
+    <div class="mat-card">
+      <div class="mat-card__body tf-setup">
+        <div class="tf-setup__picture">
+          <p class="tf-touch">@T["TwoFactor.ScanElsewhere"]</p>
+          <img class="tf-qr" src="@Model.Picture" alt="@T["TwoFactor.Picture"]" />
+        </div>
+        <div class="tf-setup__key">
+          <p class="tf-mouse">@T["TwoFactor.Scan"]</p>
+          <a class="mat-btn mat-btn--secondary mat-btn--block tf-touch" href="@setup.Address">@UiHtml.Icon("smartphone")<span>@T["TwoFactor.Open"]</span></a>
+          <span class="mat-label">@T["TwoFactor.Key"]</span>
+          <div class="tf-key"><code id="key">@Model.SpacedKey</code><button type="button" class="mat-btn mat-btn--secondary" data-copy="@setup.Key">@UiHtml.Icon("copy")<span>@T["TwoFactor.CopyKey"]</span></button></div>
+        </div>
+        <div class="tf-setup__code"><mat-field name="Code" kind="otp" label="@T["Code.Label"]" required autofocus="@(focus == "Code")" msg-required="@T["Code.Required"]" /></div>
+      </div>
+    </div>
+    <mat-buttons save="@T["TwoFactor.Finish"]" save-icon="shield" back="/account/two-factor" />
+  </form>
+}
+else
+{
+  <partial name="_AccountTabs" />
+  <form class="mat-form" method="post" action="/account/two-factor?handler=@(Model.State.On ? "NewCodes" : "Begin")" novalidate asp-antiforgery="true">
+    <partial name="_Problem" model="ViewData.ModelState" />
+    <div class="mat-card">
+      <div class="mat-card__body mat-form">
+        <div class="tf-line">
+          <div>
+            <span class="tf-name"><strong>@T["TwoFactor.Title"]</strong><span class="mat-pill @(Model.State.On ? "mat-pill--ok" : "")">@T[Model.State.On ? "TwoFactor.On" : "TwoFactor.Off"]</span></span>
+            <span>@T[Model.State.On ? "TwoFactor.On.Text" : "TwoFactor.Off.Text"]</span>
+            @if (Model.State.On)
+            {
+              <span class="@(Model.FewCodes ? "tf-warn" : "tf-sub")">@T.Count(Model.State.CodesLeft, "TwoFactor.Codes.Left")@(Model.FewCodes ? ". " + T["TwoFactor.Codes.Few"] : "")</span>
+            }
+          </div>
+        </div>
+        @if (Model.State.NeedsPassword)
+        {
+          <partial name="_Password" model="@(new PasswordField(New: false, focus == "Password"))" />
+        }
+      </div>
+    </div>
+    <div class="mat-btn-row">
+      @if (Model.State.On)
+      {
+        <button type="submit" class="mat-btn mat-btn--secondary" data-confirm-title="@T["TwoFactor.Codes.Ask"]" data-confirm="@T["TwoFactor.Codes.Then"]" data-confirm-ok="@T["TwoFactor.Codes.New"]">@UiHtml.Icon("refresh")<span>@T["TwoFactor.Codes.New"]</span></button>
+        <button type="submit" class="mat-btn mat-btn--danger" formaction="/account/two-factor?handler=TurnOff" data-confirm-title="@T["TwoFactor.TurnOff.Ask"]" data-confirm="@T["TwoFactor.TurnOff.Then"]" data-confirm-ok="@T["TwoFactor.TurnOff"]">@UiHtml.Icon("power")<span>@T["TwoFactor.TurnOff"]</span></button>
+      }
+      else
+      {
+        <button type="submit" class="mat-btn mat-btn--primary">@UiHtml.Icon("shield")<span>@T["TwoFactor.Begin"]</span></button>
+      }
+    </div>
+  </form>
+}

@@ -1,0 +1,31 @@
+@using MatTransform.Core.Bench
+@using MatTransform.Core.Profiles
+@using MatTransform.Core.Rules
+@using MatTransform.Engine.Mapping
+@model IndexModel
+@{
+  var view = Model.View;
+  var (profile, here) = (view.Content.Profile, Model.Here);
+  var steps = ProfileEdit.StepsOf(view.Content, ProfileEdit.All);
+}
+<div class="tf-pane__head"><h2 id="value-title">@T["Bench.ForAll"]</h2></div>
+<form class="tf-pane__body" id="bench" method="post" action="@here?handler=Reach" novalidate asp-antiforgery="true" data-scroll="value-all">
+  <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+  <div data-choose="@here?handler=Reach"><mat-field name="All" kind="select" label="@T["Bench.Reach"]" value="@profile.SharedForAllFields" options="@Choices.Either(T["Bench.Reach.Text"], T["Bench.Reach.All"])" hint="@T["Bench.Reach.Hint"]" /></div>
+  <div class="tf-steps">
+    @if (profile.SharedSteps.Count > 0)
+    {
+      <ol class="mat-itemlist tf-chain" aria-label="@T["Steps.Title"]" data-itemlist data-reorder data-sort="@here?handler=Sort">
+        @foreach (var (at, (step, key)) in steps.Zip(StepKeys.Of(steps)).Index())
+        {
+          <partial name="_Step" model="(at, new PathStep(step, key, false, null), here, BenchText.Line(step, view.Rules, null), (FieldType?)null)" />
+        }
+      </ol>
+    }
+    <button type="submit" class="mat-btn mat-btn--secondary" id="step-new" formnovalidate formaction="@here?handler=Catalog" data-fetch data-opens>@UiHtml.Icon("plus")<span>@T["Steps.New"]</span></button>
+  </div>
+</form>
+@if (view.Shared!.Next is { } next)
+{
+  <div class="tf-pane__foot"><a class="mat-btn mat-btn--primary" id="next" href="/workbench/@view.Draft.Id/fields/@next.Field.Id" data-fetch><span>@T["Bench.NextField", next.Field.Name]</span>@UiHtml.Icon("chevron-right")</a></div>
+}

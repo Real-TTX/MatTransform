@@ -16,68 +16,7 @@ internal static class CellScan
     private static readonly Dictionary<(int Row, int Column), string> None = [];
 
     /// <returns>What the cells hold instead, by row and column, both counted from zero: the formula with its equals sign, or the text of the error.</returns>
-    public static IReadOnlyDictionary<(int Row, int Column), string> Find(Stream stream, string sheet)
-    {
-        stream.Position = 0;
-        Span<byte> start = stackalloc byte[2];
-        if (stream.ReadAtLeast(start, 2, throwOnEndOfStream: false) < 2 || !start.SequenceEqual("PK"u8))
-        {
-            return None;
-        }
-
-        try
-        {
-            stream.Position = 0;
-            using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
-            return Part(zip, sheet) is { } part && IsWorthReading(part) ? Read(part) : None;
-        }
-        catch (Exception e) when (e is InvalidDataException or XmlException)
-        {
-            // the sheet itself was read without trouble, so this is no reason to refuse it
-            return None;
-        }
-    }
-
-    private static ZipArchiveEntry? Part(ZipArchive zip, string sheet)
-    {
-        string? id = null, target = null;
-        foreach (var element in Elements(zip.GetEntry("xl/workbook.xml"), "sheet"))
-        {
-            if (element.GetAttribute("name") == sheet)
-            {
-                id = element.GetAttribute("id", "http://schemas.openxmlformats.org/officeDocument/2006/relationships") ?? element.GetAttribute("id", "http://purl.oclc.org/ooxml/officeDocument/relationships");
-                break;
-            }
-        }
-
-        foreach (var element in Elements(id is null ? null : zip.GetEntry("xl/_rels/workbook.xml.rels"), "Relationship"))
-        {
-            if (element.GetAttribute("Id") == id)
-            {
-                target = element.GetAttribute("Target");
-                break;
-            }
-        }
-
-        return target is null ? null : zip.GetEntry(target.StartsWith('/') ? target[1..] : "xl/" + target);
-    }
-
-    private static IEnumerable<XmlReader> Elements(ZipArchiveEntry? entry, string name)
-    {
-        if (entry is null)
-        {
-            yield break;
-        }
-
-        using var reader = Open(entry);
-        while (reader.Read())
-        {
-            if (reader.NodeType == XmlNodeType.Element && reader.LocalName == name)
-            {
-                yield return reader;
-            }
-        }
-    }
+    public static IReadOnlyDictionary<(int Row, int Column), string> Find(Stream stream, string sheet) => SheetXml.Read(stream, sheet, part => IsWorthReading(part) ? Read(part) : None) ?? None;
 
     /// <summary>Most price lists have no such cell, and looking for a few letters is much faster than reading the sheet.</summary>
     private static bool IsWorthReading(ZipArchiveEntry part)
@@ -124,7 +63,7 @@ internal static class CellScan
     private static Dictionary<(int Row, int Column), string> Read(ZipArchiveEntry part)
     {
         var found = new Dictionary<(int, int), string>();
-        using var reader = Open(part);
+        using var reader = SheetXml.Open(part);
         int row = -1, column = -1;
         string? kind = null, formula = null, value = null;
         while (reader.Read())
@@ -146,7 +85,7 @@ internal static class CellScan
                     column = -1;
                     break;
                 case "c":
-                    column = reader.GetAttribute("r") is { } at ? Column(at) : column + 1;
+                    column = reader.GetAttribute("r") is { } at ? SheetXml.Column(at) : column + 1;
                     (kind, formula, value) = (reader.GetAttribute("t"), null, null);
                     break;
                 case "f":
@@ -182,18 +121,4 @@ internal static class CellScan
 
         return reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace ? reader.Value : string.Empty;
     }
-
-    /// <summary>AB12 is column 27, counted from zero.</summary>
-    private static int Column(string at)
-    {
-        var column = 0;
-        foreach (var c in at.TakeWhile(char.IsAsciiLetter))
-        {
-            column = (column * 26) + char.ToUpperInvariant(c) - 'A' + 1;
-        }
-
-        return column - 1;
-    }
-
-    private static XmlReader Open(ZipArchiveEntry entry) => XmlReader.Create(entry.Open(), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = true });
 }

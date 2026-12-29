@@ -1,0 +1,20 @@
+@model StepChoice
+<dialog class="mat-dialog mat-dialog--lg" id="step-dialog" aria-labelledby="step-title">
+  <form class="mat-dialog__form" method="post" action="@Model.Here?handler=Choose" asp-antiforgery="true" data-with="@Model.Form">
+    <div class="mat-dialog__head">@UiHtml.Icon("plus")<h2 class="mat-dialog__title" id="step-title">@T["Steps.Add"]</h2><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="@T["Dialog.Close"]">@UiHtml.Icon("x")</button></div>
+    <div class="mat-dialog__body tf-catalog">
+      @foreach (var group in Model.Offers.GroupBy(offer => offer.Group))
+      {
+        <section>
+          <h3 class="tf-catalog__title">@EngineText.Of(PageTexts.Language, group.Key)</h3>
+          <div class="tf-catalog__tiles">
+            @foreach (var offer in group)
+            {
+              <button type="submit" class="tf-offer" name="Offer" value="@offer.Key" data-fetch>@UiHtml.Icon(StepLook.IconOf(offer.Step))<span><strong>@offer.Name(PageTexts.Language)</strong><small>@offer.Text(PageTexts.Language)</small></span></button>
+            }
+          </div>
+        </section>
+      }
+    </div>
+  </form>
+</dialog>

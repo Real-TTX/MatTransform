@@ -1,0 +1,4 @@
+@model CheckReason
+@* What concerns the whole list. *@
+<span class="mat-item__lead"><span class="mat-item__tile @(Model.Blocks ? "mat-item__tile--error" : "mat-item__tile--warn")">@UiHtml.Icon(Model.Blocks ? "x-circle" : "alert")</span></span>
+<span class="mat-item__body"><span class="mat-item__title">@Model.Text(PageTexts.Language)</span></span>

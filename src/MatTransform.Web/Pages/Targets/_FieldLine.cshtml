@@ -1,0 +1,10 @@
+@model MatTransform.Engine.Mapping.TargetField
+<span class="mat-item__body"><span class="mat-item__title">@Model.Name</span></span>
+<span class="mat-item__end tf-field">
+  @if (Model.Required)
+  {
+    <span class="mat-tag">@T["Fields.Required"]</span>
+  }
+  <code class="tf-field__name">@Model.TechnicalName</code>
+  <span class="tf-field__type">@EngineText.Of(PageTexts.Language, Model.Type)</span>
+</span>

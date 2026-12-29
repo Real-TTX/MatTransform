@@ -1,0 +1,21 @@
+@page "/login"
+@model LoginModel
+@{
+  Layout = "_LayoutPublic";
+  ViewData["Title"] = T["Login.Title"];
+  ViewData["Heading"] = "MatTransform";
+  ViewData["Sub"] = T["Login.Sub"];
+  var focus = Model.FocusOn(string.IsNullOrEmpty(Model.Email) ? "Email" : "Password");
+}
+<form class="mat-form" method="post" action="/login" novalidate asp-antiforgery="true">
+  @if (Model.Failed)
+  {
+    <div class="mat-alert mat-alert--danger" role="alert">@UiHtml.Icon("x-circle")<div class="mat-alert__body">@T["Login.Failed"]</div></div>
+  }
+  <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+  <partial name="_Email" model="@(new EmailField(Model.Email, focus == "Email", "username"))" />
+  <partial name="_Password" model="@(new PasswordField(New: false, focus == "Password"))" />
+  <mat-field name="Persistent" kind="check" label="@T["Login.Persistent"]" value="@Model.Persistent" />
+  <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("login")<span>@T["Login.Submit"]</span></button>
+</form>
+<p class="tf-auth-more"><a href="/forgot">@T["Forgot.Title"]</a></p>

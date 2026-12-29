@@ -1,0 +1,34 @@
+{
+ "supplier": "Pellin",
+ "catalog": {
+  "items": [
+   {
+    "sku": "P-1",
+    "title": "Deckenleuchte",
+    "price": {
+     "net": 39.5,
+     "currency": "EUR"
+    },
+    "stock": 0
+   },
+   {
+    "sku": "P-2",
+    "title": "Stehleuchte",
+    "price": {
+     "net": 59.5,
+     "currency": "EUR"
+    },
+    "stock": 4
+   },
+   {
+    "sku": "P-3",
+    "title": "Tischleuchte",
+    "price": {
+     "net": 79.5,
+     "currency": "EUR"
+    },
+    "stock": 8
+   }
+  ]
+ }
+}

@@ -1,0 +1,37 @@
+@using MatTransform.Core.Documents
+@model ShowModel
+@* What was found in the file. *@
+@{
+  var (one, columns) = (Model.Delivery, Model.Columns);
+  var found = one.Found!;
+  string?[] about = [EngineText.Of(PageTexts.Language, one.Kind!.Value), found.IsOnly ? null : T["Delivery.List", found.List!], T.Size(one.Rows, one.ColumnCount)];
+}
+<section class="mat-card">
+  <div class="mat-card__head">
+    <h2 class="mat-card__title">@T["Delivery.Columns"]</h2>
+    <p class="mat-card__sub" data-news>@string.Join(", ", about.OfType<string>())</p>
+  </div>
+  <mat-table caption="@T["Delivery.Columns"]" class="tf-found @(Model.ShowsAll ? "mat-table-wrap--sticky" : "")" role="@(Model.ShowsAll ? "region" : null)" aria-label="@(Model.ShowsAll ? T["Delivery.Columns"] : null)" tabindex="@(Model.ShowsAll ? 0 : null)">
+    <thead><tr><th scope="col">@T["Delivery.Column"]</th><th scope="col" class="mat-num">@T["Delivery.Filled"]</th><th scope="col">@T["Delivery.Samples"]</th></tr></thead>
+    <tbody>
+      @foreach (var column in columns)
+      {
+        var name = T.Column(column.Name);
+        var shown = CleanText.Cut(name, 120);
+        <tr>
+          <td data-label="@T["Delivery.Column"]" title="@(shown == name ? null : name)">@shown</td>
+          <td data-label="@T["Delivery.Filled"]" class="mat-num">@UiHtml.Number(column.Filled)</td>
+          <td data-label="@T["Delivery.Samples"]"><span class="tf-samples">@foreach (var sample in column.Samples) { <span>@EngineText.Of(PageTexts.Language, sample)</span> }</span></td>
+        </tr>
+      }
+    </tbody>
+  </mat-table>
+  @if (columns.Count < found.Columns.Count)
+  {
+    <div class="mat-card__foot"><a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here?all=true">@T["Delivery.AllColumns", UiHtml.Number(found.Columns.Count)]</a></div>
+  }
+  else if (found.Columns.Count < one.ColumnCount)
+  {
+    <div class="mat-card__foot"><p class="mat-muted">@T["Delivery.FirstColumns", UiHtml.Number(found.Columns.Count)]</p></div>
+  }
+</section>

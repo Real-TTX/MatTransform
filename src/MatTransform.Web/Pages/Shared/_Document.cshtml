@@ -1,0 +1,67 @@
+@inject Assets Assets
+@inject Visitor Visitor
+@* The frame of every page (Again: a word for the state of something that is still going on, then the page looks by itself how it goes on): head, icons, messages, scripts. _Layout (with the menu) and _LayoutPublic (a card) stand in it. *@
+@{
+  // a page that answers a form has the address of the button, and nothing can be read there
+  var again = Context.Request.Path.ToUriComponent() + QueryString.Create(Context.Request.Query.Where(part => !string.Equals(part.Key, "handler", StringComparison.OrdinalIgnoreCase)));
+  // without an account the browser keeps the choice itself, and then even an empty attribute would be in its way
+  var theme = Visitor.Person is { } person ? $"data-theme=\"{person.Theme ?? "system"}\"" : "";
+}
+<!DOCTYPE html>
+<html lang="@PageTexts.Language" data-app="mattransform" data-look="airy" data-nav="@(ViewData["Bench"] is true ? "rail" : null)" @Html.Raw(theme)
+    data-dlg-ok="@T["Dialog.Ok"]" data-dlg-cancel="@T["Dialog.Cancel"]" data-dlg-close="@T["Dialog.Close"]" data-dlg-confirm="@T["Dialog.Confirm"]" data-dlg-notice="@T["Dialog.Notice"]"
+    data-msg-required="@T["Form.Required"]" data-msg-type="@T["Form.Type"]" data-copied="@T["Page.Copied"]" data-failed="@T["Page.Failed"]" data-too-large="@T["Rule.TooLarge"]"
+    data-leave-title="@T["Page.Leave"]" data-leave-text="@T["Page.Leave.Text"]" data-leave-ok="@T["Page.Leave.Go"]"
+    data-theme-label="@T["Shell.Theme", "{0}", "{1}"]" data-theme-name-system="@T["Theme.system"]" data-theme-name-light="@T["Theme.light"]" data-theme-name-dark="@T["Theme.dark"]">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>@ViewData["Title"] · MatTransform</title>
+  <link rel="icon" href="~/favicon.ico" sizes="32x32" />
+  <link rel="icon" type="image/svg+xml" href="~/img/favicon.svg" asp-append-version="true" />
+  <link rel="apple-touch-icon" href="~/img/apple-touch-icon.png" asp-append-version="true" />
+  <link rel="manifest" href="~/manifest.webmanifest" />
+  <meta name="theme-color" content="#e4e7e6" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121414" media="(prefers-color-scheme: dark)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="MatTransform" />
+  <script src="@UiAssets.BootScript" asp-append-version="true"></script>
+  @foreach (var stylesheet in UiAssets.Stylesheets)
+  {
+    <link rel="stylesheet" href="@stylesheet" asp-append-version="true" />
+  }
+  <link rel="stylesheet" href="~/css/mattransform.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/deliveries.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/settings.css" asp-append-version="true" />
+  @if (ViewData["Bench"] is true)
+  {
+    <link rel="stylesheet" href="~/css/bench.css" asp-append-version="true" />
+  }
+  @if (ViewData["Again"] is string)
+  {
+    <noscript><meta http-equiv="refresh" content="3;url=@again" /></noscript>
+  }
+</head>
+<body>
+  <a class="mat-skip" href="#main">@T["Shell.Skip"]</a>
+  @Html.Raw(Assets.Sprite)
+
+  @RenderBody()
+
+  @foreach (var (key, tone) in new[] { (UiPageModel.FlashKey, "success"), (UiPageModel.FlashErrorKey, "danger") })
+  {
+    if (TempData[key] is string message)
+    {
+      <div data-toast="@message" data-tone="@tone" hidden></div>
+    }
+  }
+  <script src="@UiAssets.Script" asp-append-version="true"></script>
+  <script src="~/js/app.js" asp-append-version="true"></script>
+  @if (ViewData["Again"] is string state)
+  {
+    <script src="~/js/again.js" asp-append-version="true" data-again="@state" data-again-url="@again"></script>
+  }
+  @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

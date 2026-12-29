@@ -88,13 +88,13 @@ public sealed record ChangeCase(LetterCase Case) : TextStep
 /// <summary>Puts a text in front of the value. An empty value stays empty.</summary>
 public sealed record PutInFront(string Text) : Step
 {
-    internal override Outcome Apply(Value value, StepContext context) => value.IsBlank || value.Kind == ValueKind.Error ? value : Value.Of(Text + context.Write(value));
+    private protected override Outcome Apply(Value value, StepContext context) => value.IsBlank || value.Kind == ValueKind.Error ? value : Value.Of(Text + context.Write(value));
 }
 
 /// <summary>Puts another column behind the value. When one of the two is empty the other one stands alone, without the separator.</summary>
 public sealed record AppendColumn(string Column, string Separator) : Step
 {
-    internal override Outcome Apply(Value value, StepContext context)
+    private protected override Outcome Apply(Value value, StepContext context)
     {
         if (value.Kind == ValueKind.Error || context.Column(Column) is not { Value.IsBlank: false } other)
         {
@@ -114,7 +114,7 @@ public sealed record WordPair(string From, string To);
 /// </summary>
 public sealed record Translate(IReadOnlyList<WordPair> Words) : Step
 {
-    internal override Outcome Apply(Value value, StepContext context)
+    private protected override Outcome Apply(Value value, StepContext context)
     {
         if (value.IsBlank)
         {

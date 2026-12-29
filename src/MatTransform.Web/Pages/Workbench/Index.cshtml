@@ -1,0 +1,11 @@
+@page "/workbench/{draft:long}/{station=fields}/{field?}"
+@model IndexModel
+@{
+  Layout = Model.IsPart ? null : "_Layout";
+  Response.Headers.Vary = "X-Parts";
+  ViewData["Title"] = Model.View.Draft.Name;
+  ViewData["Parents"] = new[] { new Crumb(T["Nav.Deliveries"], "/deliveries"), Model.View.Draft is { Delivery: { } delivery, FileName: { } file } ? new Crumb(file, $"/deliveries/{delivery}") : null }.OfType<Crumb>().ToList();
+  ViewData["Bench"] = true;
+}
+<noscript><div class="mat-alert mat-alert--warning">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Bench.Script"]</div></div></noscript>
+<partial name="_Bench" model="Model" />

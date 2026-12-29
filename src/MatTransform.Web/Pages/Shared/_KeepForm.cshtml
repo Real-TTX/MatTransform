@@ -1,0 +1,18 @@
+@model KeepForm
+<dialog class="mat-dialog" id="keep-dialog" aria-labelledby="keep-title" data-static>
+  <form class="mat-dialog__form" method="post" action="@Model.Here?handler=@Model.Handler" novalidate asp-antiforgery="true" data-with="@Model.Form">
+    <div class="mat-dialog__head">@UiHtml.Icon("wrench")<h2 class="mat-dialog__title" id="keep-title">@T["Bench.Keep"]</h2><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="@T["Dialog.Close"]">@UiHtml.Icon("x")</button></div>
+    <div class="mat-dialog__body tf-step">
+      @if (Model.Note is { Length: > 0 } note)
+      {
+        <div class="mat-alert mat-alert--warning" role="alert">@UiHtml.Icon("alert")<div class="mat-alert__body">@note</div></div>
+      }
+      @if (Model.At is { } at)
+      {
+        <input type="hidden" name="At" value="@at" />
+      }
+      <mat-field name="Name" label="@T["Targets.Name"]" value="@Model.Name" hint="@T["Bench.Keep.Hint"]" required msg-required="@T["Rule.RuleName"]" maxlength="@Limits.Name" autocomplete="off" autofocus />
+    </div>
+    <div class="mat-dialog__foot"><div class="mat-btn-row mat-btn-row--plain"><button type="submit" class="mat-btn mat-btn--primary" data-fetch>@T["Page.Save"]</button><button type="button" class="mat-btn mat-btn--secondary" data-dialog-close>@T["Dialog.Cancel"]</button></div></div>
+  </form>
+</dialog>

@@ -1,0 +1,18 @@
+@model RowForm
+@{
+  var input = Model.Input;
+  var problem = ViewData.ModelState["From"]?.Errors.FirstOrDefault()?.ErrorMessage;
+  var tiers = input.From.Select((from, place) => (From: from, To: input.To.ElementAtOrDefault(place))).DefaultIfEmpty((From: null, To: null));
+}
+<div class="mat-field tf-tiers @(problem is null ? "" : "is-invalid")">
+  <div class="tf-pairs__head" aria-hidden="true"><span>@T["RowRules.Quantity"]</span><span>@T["RowRules.Price"]</span></div>
+  <div class="tf-pairs" id="tiers">
+    @foreach (var tier in tiers)
+    {
+      <partial name="_Tier" model="(tier.From, tier.To, Model.Names)" />
+    }
+  </div>
+  <template id="tiers-new"><partial name="_Tier" model="@(((string?)null, (string?)null, Model.Names))" /></template>
+  <span class="mat-error">@problem</span>
+  <div><button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-add-line="tiers">@UiHtml.Icon("plus")<span>@T["RowRules.Tier"]</span></button></div>
+</div>

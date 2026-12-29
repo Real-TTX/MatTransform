@@ -7,8 +7,8 @@ namespace MatTransform.Engine.Reading;
 
 /// <summary>
 /// Turns the element of a row into names and values. Attributes become columns with an @ in front: <c>@id</c> for the row itself, <c>price@currency</c> for a value in it.
-/// When elements of the same name occur in one row, the attribute that tells them apart is part of the name: <c>price (net)</c> and <c>price (gross)</c>. An element with further
-/// elements inside keeps them as text.
+/// When elements of the same name occur in one row, the attribute that tells them apart is part of the name: <c>price (net)</c> and <c>price (gross)</c>. The elements inside of
+/// another one are named the same way, <c>size / width</c>, unless they only format a text.
 /// </summary>
 /// <param name="prefixes">The prefix of every namespace in the file.</param>
 internal sealed partial class XmlColumns(IReadOnlyDictionary<string, string> prefixes)
@@ -18,7 +18,13 @@ internal sealed partial class XmlColumns(IReadOnlyDictionary<string, string> pre
 
     private static readonly List<(string Name, string Value)> None = [];
 
+    /// <summary>Tags that belong to a text and hold no value.</summary>
+    private static readonly HashSet<string> OfTexts = new(["p", "br", "div", "span", "ul", "ol", "li", "strong", "em", "h1", "h2", "h3", "h4", "h5", "h6", "table", "sub", "sup", "font"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> OfWords = new(["b", "i", "u"], StringComparer.OrdinalIgnoreCase);
+
     private readonly Dictionary<XName, Kinds> _kinds = [];
+
+    private int Width => _kinds.Values.Aggregate(0, (sum, kinds) => Math.Min(sum + kinds.Width, ValuesInside.TooMany));
 
     /// <summary>Every row has to be seen once before the first one gets its names.</summary>
     public void Learn(XElement row)
@@ -27,7 +33,7 @@ internal sealed partial class XmlColumns(IReadOnlyDictionary<string, string> pre
         {
             if (!_kinds.TryGetValue(elements.Key, out var kinds))
             {
-                _kinds.Add(elements.Key, kinds = new Kinds(elements.Key.LocalName));
+                _kinds.Add(elements.Key, kinds = new Kinds(elements.Key.LocalName, prefixes));
             }
 
             kinds.Learn([.. elements]);
@@ -51,36 +57,51 @@ internal sealed partial class XmlColumns(IReadOnlyDictionary<string, string> pre
         }
     }
 
-    public IEnumerable<KeyValuePair<string, Value>> Values(XElement row)
+    public List<KeyValuePair<string, Value>> Values(XElement row)
     {
-        foreach (var (name, text) in Attributes(row))
+        var values = Attributes(row).ConvertAll(attribute => KeyValuePair.Create($"@{attribute.Name}", Value.Of(attribute.Value)));
+        AddInside(values, row, string.Empty);
+        var own = OwnTextOf(row);
+        if (!string.IsNullOrWhiteSpace(own))
         {
-            yield return KeyValuePair.Create($"@{name}", Value.Of(text));
+            values.Add(KeyValuePair.Create(OwnText, Value.Of(own)));
         }
 
+        return values;
+    }
+
+    /// <param name="outer">The name of the column around them, empty for the row itself.</param>
+    private void AddInside(List<KeyValuePair<string, Value>> values, XElement row, string outer)
+    {
         var count = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var element in row.Elements())
         {
             var kinds = _kinds[element.Name];
             var (kind, others) = kinds.Of(element);
             var name = kind.Length == 0 ? kinds.Name : $"{kinds.Name} ({kind})";
+            name = outer.Length == 0 ? name : ValuesInside.Name(outer, name);
 
             // the second picture is image_2, and its attribute image_2@size
             var number = count[name] = count.GetValueOrDefault(name) + 1;
-            name = number == 1 ? name : $"{name}_{number}";
-            yield return KeyValuePair.Create(name, Value.Of(kinds.IsAll ? kind : element.HasElements ? Markup(element) : element.Value));
-            foreach (var (attribute, text) in others)
+            name = ValuesInside.Name(name, number);
+            if (kinds.Inside is { } inside && element.HasElements)
             {
-                yield return KeyValuePair.Create($"{name}@{attribute}", Value.Of(text));
+                inside.AddInside(values, element, name);
             }
-        }
+            else if (kinds.Inside is null || !string.IsNullOrWhiteSpace(element.Value))
+            {
+                values.Add(KeyValuePair.Create(name, kinds.IsAll ? Value.Of(kind) : !element.HasElements ? Value.Of(element.Value) : kinds.IsText ? Value.Of(Markup(element)) : Value.OfError(Markup(element))));
+            }
 
-        var own = string.Concat(row.Nodes().OfType<XText>().Select(text => text.Value));
-        if (!string.IsNullOrWhiteSpace(own))
-        {
-            yield return KeyValuePair.Create(OwnText, Value.Of(own));
+            values.AddRange(others.Select(attribute => KeyValuePair.Create($"{name}@{attribute.Name}", Value.Of(attribute.Value))));
         }
     }
+
+    private static string OwnTextOf(XElement element) => string.Concat(element.Nodes().OfType<XText>().Select(text => text.Value));
+
+    /// <summary>"Rohr &lt;b>blank&lt;/b>" and a description with paragraphs are one text.</summary>
+    private static bool IsFormatted(XElement element) => element.Elements().Any(inner => OfTexts.Contains(inner.Name.LocalName))
+        || element.Elements().All(inner => OfWords.Contains(inner.Name.LocalName)) || !string.IsNullOrWhiteSpace(OwnTextOf(element));
 
     /// <summary>Without what only belongs to the file: namespaces and xsi:type.</summary>
     public static bool IsAttribute(string name, string space) => name != "xmlns" && space is not ("http://www.w3.org/2000/xmlns/" or InstanceNamespace);
@@ -112,7 +133,7 @@ internal sealed partial class XmlColumns(IReadOnlyDictionary<string, string> pre
     }
 
     /// <summary>All elements of one name in the rows, and the attributes that tell them apart.</summary>
-    private sealed class Kinds(string name)
+    private sealed class Kinds(string name, IReadOnlyDictionary<string, string> prefixes)
     {
         /// <summary>So many different ones are enough to see what the attributes are about.</summary>
         private const int MostSets = 2000;
@@ -126,6 +147,8 @@ internal sealed partial class XmlColumns(IReadOnlyDictionary<string, string> pre
         private readonly Dictionary<string, List<(string Name, string Value)>> _sets = new(StringComparer.Ordinal);
         private readonly HashSet<string> _telling = new(StringComparer.Ordinal);
         private Attribute? _together;
+        private XmlColumns? _inside;
+        private int _longest;
         private bool _hasContent;
         private int _count;
 
@@ -134,11 +157,31 @@ internal sealed partial class XmlColumns(IReadOnlyDictionary<string, string> pre
 
         public string Name { get; set; } = name;
 
+        /// <summary>The elements inside only format it.</summary>
+        public bool IsText { get; private set; }
+
+        /// <summary>The columns of what is inside. Null when there is nothing, or too much of it.</summary>
+        public XmlColumns? Inside { get; private set; }
+
+        /// <summary>How many columns come out of it, without the ones of the attributes.</summary>
+        public int Width { get; private set; }
+
         /// <summary>The kind is all the element says: &lt;flag type="new"/>.</summary>
         public bool IsAll { get; private set; }
 
         public void Learn(List<XElement> elements)
         {
+            _longest = Math.Max(_longest, elements.Count);
+            foreach (var element in elements.Where(element => element.HasElements))
+            {
+                IsText = IsText || IsFormatted(element);
+                if (!IsText)
+                {
+                    _inside ??= new XmlColumns(prefixes);
+                    _inside.Learn(element);
+                }
+            }
+
             _hasContent = _hasContent || elements.Exists(element => element.HasElements || !string.IsNullOrWhiteSpace(element.Value));
             var sets = elements.ConvertAll(Attributes);
             foreach (var set in sets)
@@ -166,6 +209,16 @@ internal sealed partial class XmlColumns(IReadOnlyDictionary<string, string> pre
         }
 
         public void Decide()
+        {
+            TellApart();
+            _inside?.Decide();
+            var entries = Math.Max(_longest, _telling.Count == 0 ? 1 : _sets.Values.Select(Kind).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            var each = IsText ? 1 : _inside?.Width ?? 1;
+            Inside = !IsText && ValuesInside.Fit(entries, each) ? _inside : null;
+            Width = Inside is not null ? entries * each : ValuesInside.Fit(entries, 1) ? entries : ValuesInside.TooMany;
+        }
+
+        private void TellApart()
         {
             if (_more == 0 || Choose() is not { } best)
             {

@@ -1,0 +1,6 @@
+@model (string Name, string Label, Chosen Chosen, string? Warning)
+@if (Model.Warning is { } warning)
+{
+  <div class="mat-alert mat-alert--warning">@UiHtml.Icon("alert")<div class="mat-alert__body">@T[warning]</div></div>
+}
+<mat-field name="@Model.Name" kind="select" label="@T[Model.Label]" value="@Model.Chosen.Value" options="@Model.Chosen.Choices" />

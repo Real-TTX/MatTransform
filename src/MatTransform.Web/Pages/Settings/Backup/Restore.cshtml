@@ -1,0 +1,9 @@
+@page "/settings/backup/restore"
+@model RestoreModel
+@{
+  ViewData["Title"] = T["Backup.Restore"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Settings"], "/settings"), new(T["Backup.Title"], "/settings/backup") };
+  ViewData["Narrow"] = true;
+  ViewData["Sub"] = Model.View is { } view ? T["Restore.Of", T.From(view.Created)] : null;
+}
+<partial name="_Restore" model="Model" />

@@ -1,0 +1,74 @@
+@model ShowModel
+@* The files that lie there to be downloaded. One that was not written with the others says when it was. *@
+@{
+  var written = Model.Result.Written!;
+  var isMany = Model.Result.Files.Count(file => !Model.Result.Gone.Contains(file.Id)) > 1;
+  var isDone = Model.Delivery.State == DeliveryState.Done;
+  var mayKeep = Model.MayWork && Model.Delivery.CanKeep;
+  var mayRepeat = Model.MayWork && isDone && Model.Result.Run is { IsBlocked: false } && Model.Delivery.ProfileId is not null;
+}
+<section class="mat-card tf-lines">
+  <div class="mat-card__head">
+    <h2 class="mat-card__title" data-news>@T.Count(written.Good, "Out.Done")</h2>
+    <p class="mat-card__sub">@T.At(written.EndedAt)@if (written.ByItself) { <span id="alone" data-news> · @T["Out.ByItself"]</span> }</p>
+  </div>
+  <ul class="mat-itemlist tf-files">
+    @foreach (var file in Model.Result.Files)
+    {
+      var stays = file.Kind == OutputFileKind.HeldBack;
+      var name = stays ? T["Rows.Show.Wrong"] : file.Name;
+      var isOlder = file.WrittenAt < written.EndedAt;
+      var isThere = !Model.Result.Gone.Contains(file.Id);
+      <li class="mat-item"><a class="mat-item__main" href="@(isThere ? $"{Model.Here}/files/{file.Id}" : null)" download="@(isThere ? file.FileName : null)" aria-label="@(isThere ? T["Out.Download", name] : null)">
+        <span class="mat-item__lead"><span class="mat-item__tile @(stays ? "mat-item__tile--warn" : "mat-item__tile--ok")">@UiHtml.Icon(stays ? "alert" : "check")</span></span>
+        <span class="mat-item__body">
+          <span class="mat-item__title">@name</span>
+          <span class="mat-item__text">@file.FileName</span>
+          <span class="mat-item__text">@UiHtml.Bytes(file.Size)@(stays ? ", " + T.Count(file.Rows, "Deliveries.Rows") : isOlder ? ", " + T.Count(file.Rows, "Out.Count") : "")</span>
+          @if (isOlder)
+          {
+            <span class="mat-item__text tf-older">@T["Out.Older", T.When(file.WrittenAt)]</span>
+          }
+          @if (file.Guarded > 0)
+          {
+            <span class="mat-item__text">@T.Count(file.Guarded, "Out.Guarded")</span>
+          }
+          @if (file.ChangedCharacters is { } signs)
+          {
+            <span class="mat-item__text">@T["Out.Changed", string.Join(' ', signs.EnumerateRunes())]</span>
+          }
+        </span>
+        <span class="mat-item__end">@if (isThere) { @UiHtml.Icon("download") } else { <span class="mat-pill mat-pill--warn">@T["Out.Gone"]</span> }</span>
+      </a></li>
+    }
+  </ul>
+  @if (isMany || isDone || mayKeep)
+  {
+    <div class="mat-card__foot tf-after">
+      @if (isMany)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--sm" id="all" href="@Model.Here/files" download>@UiHtml.Icon("download")<span>@T["Out.DownloadAll"]</span></a>
+      }
+      @if (isDone)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here/result">@UiHtml.Icon("eye")<span>@T["Out.Look"]</span></a>
+      }
+      @if (mayRepeat)
+      {
+        <details class="tf-again" id="again" open="@(Model.OutputError is not null)">
+          <summary class="mat-btn mat-btn--ghost mat-btn--sm">@UiHtml.Icon("refresh")<span>@T["Out.Again"]</span></summary>
+          <form class="tf-put" method="post" action="@Model.Here?handler=PutOut" asp-antiforgery="true">
+            <input type="hidden" name="Run" value="@Model.Result.Run!.Id" />
+            <partial name="_Outputs" model="Model" />
+            <p class="mat-muted">@T["Out.Replaces"]</p>
+            <button type="submit" class="mat-btn mat-btn--secondary">@UiHtml.Icon("export")<span>@T["Out.Chosen"]</span></button>
+          </form>
+        </details>
+      }
+      @if (mayKeep)
+      {
+        <form method="post" action="@Model.Here?handler=Keep" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" id="keep">@UiHtml.Icon("undo")<span>@T["Delivery.Keep"]</span></button></form>
+      }
+    </div>
+  }
+</section>

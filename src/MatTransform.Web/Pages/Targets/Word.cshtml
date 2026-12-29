@@ -1,0 +1,22 @@
+@page "/targets/{id:long}/words/{word}"
+@model WordModel
+@{
+  var (target, row) = (Model.Target, Model.Row);
+  var list = Model.Here + "/words";
+  ViewData["Title"] = row?.Word!.Word ?? T["Words.New"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Targets"], "/targets"), new(target.Name, Model.Here), new(T["Targets.Words"], list) };
+  ViewData["Narrow"] = true;
+  var fields = target.Parts.Fields.Rows.Select(field => new Choice(field.Field.Id, field.Field.Name));
+  var question = row is null ? null : new DeleteQuestion(row.Word!.Word, T["Words.Delete.Then"]);
+}
+<form class="mat-form" method="post" action="@Model.Form?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved">
+  <partial name="_FormNotes" model="Model" />
+  <input type="hidden" name="Seen" value="@Model.Seen" />
+  <div class="mat-card">
+    <div class="mat-card__body mat-form__grid">
+      <mat-field name="Column" label="@T["Words.Column"]" value="@Model.Input.Column" required maxlength="@Limits.Word" hint="@T["Words.Column.Hint"]" autocomplete="off" msg-required="@T["Rule.WordMissing"]" autofocus="@(Model.FocusOn(row is null ? "Column" : null) == "Column")" />
+      <mat-field name="Field" kind="picker" label="@T["Words.Field"]" value="@Model.Input.Field" options="fields" required placeholder="@T["Words.Field.Choose"]" msg-required="@T["Rule.FieldMissing"]" />
+    </div>
+  </div>
+  <partial name="_FormButtons" model="@(new FormButtons(Model.Form, list, Model.HasNext, question))" />
+</form>

@@ -1,0 +1,366 @@
+/* What MatTransform adds to MatUi. Own classes start with tf-; colours come from the tokens of the toolkit. */
+
+/* The colour of the app. White text on it has 7:1; for links in the dark theme MatUi lightens it. */
+:root { --mat-app-accent: #4f5f2a; }
+
+/* the logo brings its own tile */
+.mat-logo svg { display: block; width: 100%; height: 100%; }
+.mat-nav .mat-logo, .mat-auth .mat-logo { background: none; box-shadow: none; }
+
+/* ---- pages without a menu ---- */
+.mat-auth { background-image: var(--mat-canvas); }
+.mat-auth__card { box-shadow: var(--mat-shadow-2); border-color: transparent; }
+.mat-auth__brand h1 { margin: 0; font-size: var(--mat-fs-xl); }
+.mat-auth__brand p { margin: 0; color: var(--mat-text-muted); }
+.mat-auth .mat-otp__box { flex: 1 1 0; } /* the six boxes are as wide as the button below them */
+.tf-auth-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--mat-space-2) var(--mat-space-4); }
+.tf-link-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tf-link-btn:hover { color: var(--mat-accent-text); text-decoration: underline; }
+.tf-link-btn[aria-current] { font-weight: 600; color: var(--mat-text); }
+@media (pointer: coarse) { .tf-link-btn, .mat-alert__body a:not(.mat-btn) { padding: 12px 8px; margin: -12px -8px; } } /* 44 px for the finger, the look stays */
+
+.tf-auth-more { display: flex; flex-direction: column; align-items: center; gap: var(--mat-space-2); margin: 0; }
+@media (pointer: coarse) { .tf-auth-more { gap: 0; margin-block: -12px; } .tf-auth-more a { padding: 12px 8px; } }
+
+/* ---- the menu ---- */
+/* somebody's own name: up to two lines in the foot, all of it in the menu */
+.mat-user { gap: var(--mat-space-2); padding-inline: var(--mat-space-2); }
+.mat-user__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.mat-user__chev { flex: none; font-size: .875rem; }
+.mat-menu__head > div { min-width: 0; }
+.mat-menu__head :is(strong, small) { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---- logo and name on top of the own account ---- */
+.tf-apphead { display: flex; align-items: center; gap: var(--mat-space-4); }
+.tf-apphead__logo { margin-left: -3px; } /* the tile has a clear edge of its own */
+.tf-apphead__logo svg { display: block; width: 52px; height: 52px; }
+.tf-apphead strong { display: block; font-size: var(--mat-fs-lg); }
+.tf-apphead small { color: var(--mat-text-muted); }
+
+/* ---- small parts of the pages ---- */
+.tf-sub { display: block; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); font-weight: 400; }
+.tf-kind { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--mat-radius); background: var(--mat-accent-soft); color: var(--mat-accent-text); }
+.tf-seg { align-self: flex-start; } /* as wide as its choices, not as the form */
+.tf-seg [aria-pressed="true"] { background: var(--mat-accent-soft-strong); }
+.tf-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--mat-space-2); min-width: 0; }
+.tf-file-name { display: flex; min-width: 0; white-space: pre; }
+.tf-file-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.tf-file-name > span:last-child { flex: none; }
+
+.tf-warn { color: var(--mat-warning-text); font-size: var(--mat-fs-sm); }
+.tf-section { margin: var(--mat-space-3) 0 0; font-size: var(--mat-fs-lg); font-weight: 650; }
+
+/* a choice at the left and a button at the right */
+.tf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-3); }
+
+/* a link that is shown once: all of it, and the button below */
+.tf-once { border-color: var(--mat-accent); }
+.tf-once .mat-stack { justify-items: start; align-items: flex-start; }
+.tf-link { align-self: stretch; padding: var(--mat-space-3); border-radius: var(--mat-radius); background: var(--mat-surface-2); font-size: var(--mat-fs-sm); overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 600px) { .tf-once .mat-btn { align-self: stretch; } }
+
+/* ---- the second factor ---- */
+.tf-setup { display: grid; gap: var(--mat-space-5) var(--mat-space-6); }
+.tf-setup__key { display: grid; gap: var(--mat-space-2); align-content: start; }
+.tf-setup__key > .mat-label { margin-top: var(--mat-space-3); }
+.tf-qr { display: block; width: 200px; height: 200px; border-radius: var(--mat-radius); image-rendering: pixelated; } /* black on white in the dark look too, otherwise some apps cannot read it */
+.tf-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-4); }
+.tf-key code { overflow-wrap: anywhere; text-wrap: balance; }
+@media (pointer: fine) {
+  .tf-touch { display: none; }
+}
+@media (pointer: fine) and (min-width: 601px) {
+  .tf-setup { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .tf-setup__picture { grid-row: 1 / span 2; }
+}
+@media (pointer: coarse) { /* the app is most likely on this very device, and it cannot take a picture of its own screen */
+  .tf-mouse { display: none; }
+  .tf-setup__picture { order: 1; display: grid; gap: var(--mat-space-3); }
+  .tf-setup__code { order: 2; }
+  .tf-qr { width: 160px; height: 160px; }
+}
+.tf-codes { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--mat-space-2) var(--mat-space-10); margin: 0; padding-left: 2.2em; font-size: var(--mat-fs-md); }
+.tf-codes li::marker { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
+@media (max-width: 600px) {
+  .tf-codes { column-gap: var(--mat-space-6); padding-left: 1.6em; }
+}
+
+/* on a phone all tabs of a row fit side by side */
+@media (max-width: 600px) {
+  .mat-tabs { --mat-tabs-pad-x: var(--mat-space-2); --mat-tabs-gap: 0px; }
+  .mat-tabs .mat-tab { flex: 1 0 auto; justify-content: center; }
+  .mat-tab :is(.mat-icon, .tf-count) { display: none; }
+}
+
+/* The bar of the tabs scrolls sideways and would cut a ring around them, so it lies inside. */
+.mat-tab:focus-visible { box-shadow: inset 0 0 0 2px var(--mat-accent); }
+
+/* ---- forms ---- */
+.mat-error:empty { display: none; } /* no gap for a message that is not there */
+.mat-field.is-invalid .mat-hint { display: none; } /* the message says it */
+
+.mat-field:has(> .mat-check) { gap: 0; }
+.mat-field > .mat-check ~ .mat-hint { padding-left: 30px; } /* below the words, not below the box */
+.mat-input[inputmode="decimal"] { text-align: right; }
+
+/* a value among the fields of a form that is changed on a page of its own */
+.tf-line { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-4); }
+.tf-line > div { display: grid; gap: var(--mat-space-1); min-width: 0; overflow-wrap: anywhere; }
+
+.tf-roles .mat-checks { flex-direction: column; gap: var(--mat-space-1); } /* whole sentences: one below the other */
+
+/* ---- lists that lead to a page, and the tabs above them ---- */
+.tf-list { background: var(--mat-surface); }
+.tf-list code, .tf-order code { padding: 0; background: none; font-size: .95em; }
+[data-part="notes"]:not(:has(*)) { display: none; } /* no gap while there is nothing to say */
+.tf-groups { display: flex; flex-direction: column; gap: var(--mat-space-5); }
+.tf-count { margin-left: 2px; padding: 1px 7px; border-radius: 99px; background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); font-size: var(--mat-fs-xs); font-variant-numeric: tabular-nums; }
+.tf-fixed { background: var(--mat-surface-2); } /* the entry that can only be moved */
+.tf-medium { max-width: 760px; }
+/* what is known about a field stands in columns, one below the other in all rows */
+.tf-field { display: grid; grid-template-columns: 1fr 10rem 7.5rem; align-items: center; }
+.tf-field .mat-tag { justify-self: end; }
+.tf-field__name { grid-column: 2; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-field__type { grid-column: 3; }
+/* a column and the field it leads to: long ones break, and on a phone one stands below the other, so that neither pushes the other out */
+.tf-word { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .tf-field { display: flex; }
+  .tf-field__name { display: none; }
+  .tf-word { display: grid; gap: 2px; }
+  .tf-word > span { font-weight: 400; }
+}
+
+/* ---- a form with what it makes beside it ---- */
+.tf-split { display: grid; gap: var(--mat-space-5); }
+.tf-split > * { min-width: 0; }
+.tf-split .mat-card__sub { margin-left: auto; white-space: nowrap; }
+@media (min-width: 1100px) {
+  .tf-split { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .tf-output { grid-template-areas: "settings preview" "fields preview"; grid-template-rows: auto 1fr; }
+  .tf-output__settings { grid-area: settings; }
+  .tf-output__fields { grid-area: fields; }
+  .tf-output__preview { grid-area: preview; position: sticky; top: calc(var(--mat-topbar-h, 60px) + var(--mat-space-4)); }
+}
+.tf-only:not([hidden]) { display: contents; } /* its fields stand in the grid of the form */
+.tf-only > .mat-field--full { grid-column: 1 / -1; }
+.tf-with { display: grid; gap: var(--mat-space-2); min-width: 0; } /* a choice and what it asks for: one cell, so nothing beside it moves */
+.tf-choice { align-self: flex-start; }
+.tf-choice .mat-seg__btn { cursor: pointer; }
+.tf-choice .mat-seg__btn:has(:checked) { background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); }
+.tf-choice .mat-seg__btn:has(:focus-visible) { box-shadow: 0 0 0 2px var(--mat-accent); }
+
+/* ---- the file as it will look ---- */
+.tf-preview { overflow: hidden; }
+.tf-preview__head .mat-card__title { min-width: 0; overflow-wrap: anywhere; font-size: var(--mat-fs-md); }
+.tf-preview__text { max-height: 260px; margin: 0; padding: var(--mat-space-4) var(--mat-card-pad, var(--mat-space-6)); overflow: auto; font-family: var(--mat-mono); font-size: var(--mat-fs-sm); line-height: 1.6; tab-size: 4; }
+.tf-preview__sub { margin: 0; padding: var(--mat-space-3) var(--mat-card-pad, var(--mat-space-6)); border-top: 1px solid var(--mat-border); font-size: var(--mat-fs-sm); font-weight: 650; }
+.tf-preview__table { overflow-x: auto; }
+.tf-preview__problem { display: flex; gap: var(--mat-space-3); margin: 0; padding: var(--mat-space-5) var(--mat-card-pad, var(--mat-space-6)); color: var(--mat-danger-text); }
+.tf-preview__problem .mat-icon { flex: none; margin-top: 2px; font-size: 1.2rem; }
+@media (min-width: 1100px) { .tf-preview__text { max-height: calc(100vh - 380px); } }
+.tf-code-name { color: var(--mat-warning-text); }
+.tf-code-text { color: var(--mat-success-text); }
+.tf-code-word { color: var(--mat-info-text); }
+.tf-code-note { color: var(--mat-text-muted); }
+.tf-sheet { width: 100%; border-collapse: collapse; font-size: var(--mat-fs-sm); }
+.tf-sheet :is(th, td) { padding: var(--mat-space-2) var(--mat-space-4); border-top: 1px solid var(--mat-border); text-align: left; white-space: nowrap; }
+.tf-sheet :is(th, td):first-child { padding-left: var(--mat-card-pad, var(--mat-space-6)); }
+.tf-sheet th { background: var(--mat-surface-2); font-weight: 600; }
+:is(.tf-sheet, .tf-grid, .tf-probe) .tf-right { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* the fields of a file with their numbers */
+.tf-order { max-height: 460px; counter-reset: field; overflow-y: auto; }
+.tf-order .mat-item { counter-increment: field; }
+.tf-order .mat-item__main::before { content: counter(field); flex: none; width: 1.6em; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); text-align: right; font-variant-numeric: tabular-nums; }
+.tf-order .tf-field { display: block; flex: 0 1 auto; max-width: 40%; min-width: 0; }
+.tf-order .tf-field__name { display: block; }
+.tf-output__fields > :last-child { border-radius: 0 0 var(--mat-radius-lg) var(--mat-radius-lg); }
+@media (max-width: 700px) { .tf-order .tf-field { display: none; } }
+.tf-none { margin: 0; padding: var(--mat-space-5) var(--mat-card-pad, var(--mat-space-6)); color: var(--mat-text-muted); }
+
+/* ---- a chain of steps ---- */
+.tf-steps { display: grid; justify-items: start; gap: var(--mat-space-3); }
+.tf-rowrule { justify-self: stretch; }
+.tf-chain { width: 100%; border: 0; overflow: visible; }
+.tf-chain > li { --tf-gap: 20px; position: relative; display: flex; align-items: center; gap: var(--mat-space-1); min-height: 58px; background: none; list-style: none; }
+.tf-chain > .tf-chain__start { gap: var(--mat-space-3); padding-block: var(--mat-space-2); }
+/* the line between two steps: from the middle of each row to its edge, whatever its height, with a gap around the icon */
+.tf-chain > li::before, .tf-chain > li::after { content: ""; position: absolute; left: 17px; right: auto; width: 2px; height: auto; background: var(--mat-border-strong); pointer-events: none; }
+.tf-chain > li::before { top: 0; bottom: calc(50% + var(--tf-gap)); }
+.tf-chain > li::after { top: calc(50% + var(--tf-gap)); bottom: 0; }
+.tf-chain > li:first-child::before, .tf-chain > li:last-child::after, .tf-chain.is-reordering > li::before, .tf-chain.is-reordering > li::after { content: none; }
+.tf-chain__open { display: flex; flex: 1 1 auto; align-items: center; gap: var(--mat-space-3); align-self: stretch; min-width: 0; margin: 0; padding: var(--mat-space-2) 0; border: 0; border-radius: var(--mat-radius); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tf-chain__open:hover strong { color: var(--mat-accent-text); text-decoration: underline; }
+.tf-chain__open:focus-visible { box-shadow: 0 0 0 2px var(--mat-accent); outline: none; }
+.tf-chain > .is-dragging, .tf-chain > .is-picked { background: var(--mat-surface); }
+.tf-chain__icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--mat-radius); background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); font-size: 1.1rem; }
+.tf-chain__start .tf-chain__icon { background: var(--mat-surface-3); color: var(--mat-text-muted); }
+.tf-chain__text { display: grid; flex: 1 1 auto; gap: 1px; min-width: 0; overflow-wrap: anywhere; white-space: normal; font-weight: 400; }
+.tf-chain__text strong { font-weight: 600; }
+.tf-chain__text > span { font-size: var(--mat-fs-sm); }
+.tf-chain__text > span:not(.tf-empty) { color: var(--mat-text); }
+.tf-chain .is-off :is(.tf-chain__icon, strong) { opacity: .5; }
+.tf-chain__buttons { display: flex; flex: none; align-items: center; }
+
+/* a value on its way */
+.tf-value { white-space: pre-wrap; }
+.tf-bad { color: var(--mat-danger-text); }
+.tf-good { color: var(--mat-success-text); }
+.tf-empty { color: var(--mat-text-muted); font-style: italic; }
+.tf-blank { color: var(--mat-warning-text); background: var(--mat-warning-bg); }
+.tf-probe { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--mat-fs-sm); }
+.tf-probe :is(th, td) { padding: var(--mat-space-2) var(--mat-space-3); border-bottom: 1px solid var(--mat-border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.tf-probe th { background: var(--mat-surface-2); font-weight: 600; }
+.tf-probe tr:last-child td { border-bottom: 0; }
+.tf-probe td:last-child, .tf-probe td:last-child .tf-value { font-weight: 600; }
+.tf-probe .is-bad { background: var(--mat-danger-bg); }
+.tf-probe .tf-warn { display: block; font-weight: 400; }
+.tf-probe--choose tbody tr { position: relative; }
+.tf-probe--choose tbody tr:hover { background: var(--mat-surface-2); }
+.tf-probe--choose label::after { content: ""; position: absolute; inset: 0; cursor: pointer; } /* the whole row chooses the value */
+.tf-probe--choose tr:has(:checked) td { background: var(--mat-accent-soft); }
+.tf-probe--choose tr:has(:checked) .is-bad { background: var(--mat-danger-bg); }
+.tf-probe--choose tr:has(:focus-visible) { outline: 2px solid var(--mat-accent); outline-offset: -2px; }
+
+/* ---- the dialogs for steps ---- */
+.tf-catalog { display: grid; align-content: start; gap: var(--mat-space-4); }
+.tf-catalog__title { margin: 0 0 var(--mat-space-2); font-size: var(--mat-fs-sm); font-weight: 600; color: var(--mat-text-muted); }
+.tf-catalog__tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--mat-space-2); }
+.tf-offer { display: flex; align-items: center; gap: var(--mat-space-3); padding: var(--mat-space-2) var(--mat-space-3); border: 1px solid transparent; border-radius: var(--mat-radius); background: var(--mat-surface-2); color: var(--mat-text); font: inherit; text-align: left; cursor: pointer; }
+.tf-offer:hover { border-color: var(--mat-border-strong); background: var(--mat-accent-soft); }
+.tf-offer .mat-icon { flex: none; color: var(--mat-accent-text); font-size: 1.2rem; }
+.tf-offer span { display: grid; min-width: 0; }
+.tf-offer strong { font-weight: 600; }
+.tf-offer small { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
+@media (max-width: 600px) { .tf-catalog__tiles { grid-template-columns: 1fr; } }
+.tf-step { display: grid; align-content: start; gap: var(--mat-space-5); }
+.tf-step .mat-label { margin: 0 0 var(--mat-space-2); font-size: var(--mat-fs-sm); }
+.tf-step p { margin: 0; }
+.tf-pairs { display: grid; gap: var(--mat-space-2); }
+.tf-pair, .tf-pairs__head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--mat-control-h); align-items: center; gap: var(--mat-space-2); }
+.tf-pairs__head { font-size: var(--mat-fs-sm); font-weight: 600; }
+.tf-tiers .tf-pair label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 600px) { /* the names of these fields are too long for two side by side */
+  .tf-tiers .tf-pairs__head { display: none; }
+  .tf-tiers .tf-pairs { gap: var(--mat-space-4); }
+  .tf-tiers .tf-pair { grid-template-columns: minmax(0, 1fr) var(--mat-control-h); }
+  .tf-tiers .tf-pair label { display: grid; gap: var(--mat-space-1); grid-column: 1; }
+  .tf-tiers .tf-pair label > span { position: static; width: auto; height: auto; clip-path: none; font-size: var(--mat-fs-sm); font-weight: 600; }
+  .tf-tiers .tf-pair > .mat-btn { grid-area: 1 / 2; align-self: end; }
+}
+
+form #taken { justify-self: start; margin-top: var(--mat-space-2); }
+
+/* small buttons: 44 px for the finger, the look stays */
+@media (pointer: coarse) {
+  :is(.mat-table__actions, .mat-card__head, .mat-card__foot) .mat-btn--sm { position: relative; }
+  :is(.mat-alert__actions, .tf-source, [data-choose], .mat-form__grid) > .mat-btn--sm { position: relative; }
+  :is(.mat-input-icon__btn, :is(.mat-table__actions, .mat-card__head, .mat-card__foot) .mat-btn--sm, :is(.mat-alert__actions, .tf-source, [data-choose], .mat-form__grid) > .mat-btn--sm)::before { content: ""; position: absolute; inset: -4px; }
+  :is(.tf-order, .tf-chain) .mat-btn--sm { width: 44px; height: 44px; min-height: 0; }
+  .tf-order .mat-item { padding-block: 0; }
+}
+
+@media (pointer: coarse) and (min-width: 721px) { :is(.tf-name, .tf-deliveries) a { position: relative; padding-block: 14px; margin-block: -14px; } } /* on a phone the whole card is the link */
+
+/* a message on the tinted page stands on a surface, otherwise its tint looks dirty */
+.mat-alert--info { --tf-tint: var(--mat-info-bg); }
+.mat-alert--success { --tf-tint: var(--mat-success-bg); }
+.mat-alert--warning { --tf-tint: var(--mat-warning-bg); }
+.mat-alert--danger { --tf-tint: var(--mat-danger-bg); }
+.mat-alert:is(.mat-alert--info, .mat-alert--success, .mat-alert--warning, .mat-alert--danger) { background: linear-gradient(var(--tf-tint), var(--tf-tint)), var(--mat-surface); }
+
+/* the button that deletes stands at the right, also where it has a line of its own */
+.mat-btn-row__spacer ~ .mat-btn--danger { margin-left: auto; }
+@media (max-width: 600px) {
+  .mat-btn-row--form { flex-wrap: wrap; } /* what does not fit beside the others goes below them: how wide the letters are is up to the device */
+  .mat-btn-row--form > .mat-btn-row__spacer { flex-basis: 0; min-width: 0; } /* the gaps around it are enough before a button goes below */
+}
+
+/* ---- a toast covers neither the heading of a phone nor the last button of a form ---- */
+@media (max-width: 600px) { .mat-toasts { top: calc(var(--mat-space-2) + var(--mat-safe-top)); } }
+@media (min-width: 1200px) { .mat-toasts { right: auto; left: 50%; } }
+
+/* long names: rather break a word than cut it off */
+.mat-page__title, .mat-check__text, .mat-alert, .mat-dialog, .mat-toast, .tf-people td, .tf-once { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .mat-table td { overflow-wrap: anywhere; } } /* in other tables only where they stand as cards */
+
+/* ---- price lists come in ---- */
+.tf-drop { display: grid; gap: var(--mat-space-4); }
+.tf-drop .mat-dropzone { flex-direction: row; gap: var(--mat-space-4); padding: var(--mat-space-4) var(--mat-space-5); border-color: color-mix(in srgb, var(--mat-accent) 45%, transparent); background: color-mix(in srgb, var(--mat-surface) 72%, transparent); text-align: left; }
+.tf-drop .mat-dropzone:hover { border-color: var(--mat-accent); background: var(--mat-surface); }
+.tf-drop .mat-dropzone:focus-within { outline: 2px solid var(--mat-accent); outline-offset: 2px; }
+.tf-drop__icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); font-size: 1.3rem; }
+.tf-drop__text { flex: 1 1 auto; display: grid; min-width: 0; font-size: var(--mat-fs-sm); }
+.tf-drop__text strong { color: var(--mat-text); font-size: var(--mat-fs-md); }
+.tf-drop .mat-btn { flex: none; pointer-events: none; } /* the field lies over all of it */
+/* over the whole page while files hang above it or travel */
+.tf-veil { display: none; position: fixed; inset: 0; z-index: var(--mat-z-dialog); place-items: center; padding: var(--mat-space-4); background: color-mix(in srgb, var(--mat-bg) 88%, transparent); backdrop-filter: blur(4px); }
+.tf-drop:is([data-veil="over"], [data-veil="busy"]) .tf-veil { display: grid; }
+.tf-drop[data-veil="over"] .tf-veil::before { content: ""; position: absolute; inset: var(--mat-space-4); border: 2px dashed var(--mat-accent); border-radius: var(--mat-radius-lg); }
+.tf-veil__card { display: flex; align-items: center; gap: var(--mat-space-4); padding: var(--mat-space-5) var(--mat-space-6); border-radius: var(--mat-radius-lg); background: var(--mat-surface); box-shadow: var(--mat-shadow-2); font-size: var(--mat-fs-lg); }
+.tf-drop:not([data-veil="busy"]) .tf-veil .mat-spinner, .tf-drop[data-veil="busy"] .tf-veil .tf-drop__icon { display: none; }
+.tf-drop--large .mat-dropzone { flex-direction: column; padding: clamp(var(--mat-space-8), 9vh, 96px) var(--mat-space-5); text-align: center; }
+.tf-drop--large .tf-drop__icon { width: 68px; height: 68px; border-radius: 20px; font-size: 2rem; }
+.tf-drop--large .tf-drop__text { flex: none; gap: var(--mat-space-1); margin-bottom: var(--mat-space-3); font-size: var(--mat-fs-md); }
+.tf-drop--large .tf-drop__text strong { font-size: var(--mat-fs-xl); }
+.tf-about { margin: 0; color: var(--mat-text-muted); text-align: center; }
+@media (max-width: 700px) { /* nobody drops a file on a phone: the button is enough */
+  .tf-drop:not(.tf-drop--large) .mat-dropzone { padding: 0; border: 0; background: none; }
+  .tf-drop:not(.tf-drop--large) .mat-dropzone :is(.tf-drop__icon, .tf-drop__text) { display: none; }
+  .tf-drop .mat-btn { width: 100%; }
+}
+.tf-refused { display: grid; gap: var(--mat-space-2); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.tf-refused span { display: block; }
+
+/* ---- what somebody has clicked shows it at once, and when it takes longer it says so ---- */
+.tf-bench .is-sent, .tf-steps .is-sent { opacity: .6; }
+.tf-bench :is(.tf-station, .tf-fieldline, .tf-chip).is-sent { background: var(--mat-accent-soft-strong); opacity: 1; }
+.is-sent.mat-field .mat-picker__trigger > .mat-icon { opacity: 0; }
+.is-sent:is(.mat-btn, .mat-field, .tf-offer, .tf-chain__open) { position: relative; }
+.is-sent:is(.mat-btn, .mat-field, .tf-offer, .tf-chain__open)::after { content: ""; position: absolute; right: 8px; top: calc(50% - 8px); width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: 0; animation: tf-turn .8s linear .4s infinite, tf-appear .1s linear .4s forwards; }
+.is-sent.mat-btn--icon::after { right: calc(50% - 8px); }
+.is-sent.mat-btn--icon > .mat-icon { opacity: .35; }
+.is-waiting .mat-dialog__body { opacity: .7; }
+@keyframes tf-turn { to { rotate: 1turn; } }
+@keyframes tf-appear { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .is-sent::after { animation: tf-appear .1s linear .4s forwards !important; } }
+
+/* ---- a value with its number of rows ---- */
+.tf-chip { display: inline-flex; align-items: center; gap: var(--mat-space-2); max-width: 100%; min-height: 30px; padding: 3px 5px 3px 12px; border: 1px solid var(--mat-border-strong); border-radius: 99px; background: var(--mat-surface); color: var(--mat-text); font-size: var(--mat-fs-sm); text-decoration: none; }
+.tf-chip:hover { background: var(--mat-surface-2); }
+.tf-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-chip b { padding: 1px 8px; border-radius: 99px; background: var(--mat-surface-3); font-size: var(--mat-fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tf-chip.is-bad { border-color: color-mix(in srgb, var(--mat-danger) 45%, transparent); background: var(--mat-danger-bg); color: var(--mat-danger-text); }
+.tf-chip.is-bad b { background: color-mix(in srgb, var(--mat-danger) 16%, transparent); }
+.tf-chip.is-here { border-color: var(--mat-accent); box-shadow: 0 0 0 1px var(--mat-accent); }
+.tf-chip.is-here:not(.is-bad) { background: var(--mat-accent-soft-strong); }
+
+@media (pointer: coarse) { .tf-chip { min-height: 44px; } }
+
+/* ---- what a rule does with rows ---- */
+.tf-step .tf-effect--big, .tf-effect--big { margin: 0 0 var(--mat-space-2); font-weight: 400; }
+.tf-effect--big strong { margin-right: var(--mat-space-2); }
+.tf-effect--big.is-none strong { color: var(--mat-text-muted); font-weight: 400; }
+.tf-effect--big.is-all strong { color: var(--mat-danger-text); }
+.tf-rowproof { margin-top: var(--mat-space-2); overflow-x: auto; border: 1px solid var(--mat-border); border-radius: var(--mat-radius); }
+.tf-rowproof:focus-visible { outline: 2px solid var(--mat-accent); outline-offset: -2px; }
+.tf-rowproof .tf-probe { table-layout: auto; }
+.tf-rowproof td { max-width: 280px; overflow-wrap: break-word; } /* a price stays in one piece, a long title of a column may break */
+.tf-rowproof th { hyphens: auto; }
+.tf-rowproof :is(th, td):first-child { width: 1%; white-space: nowrap; }
+.tf-rowproof .is-left td { color: var(--mat-text-muted); text-decoration: line-through; }
+.tf-rowproof .is-instead small { display: block; }
+.tf-rowproof tr:has(+ .is-instead) td { border-bottom: 0; }
+.tf-tiers > * { display: block; font-variant-numeric: tabular-nums; }
+.tf-values { display: grid; gap: var(--mat-space-2); margin-top: calc(-1 * var(--mat-space-2)); }
+.tf-values:empty { display: none; }
+.tf-readas { margin: 0; font-size: var(--mat-fs-sm); }
+.tf-often { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2); font-size: var(--mat-fs-sm); }
+/* a long name is cut and never covers the one below it */
+.mat-picker__option { flex: none; }
+.mat-picker__option :is(.mat-picker__name, .mat-picker__desc) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-names { max-height: 220px; overflow-y: auto; padding: var(--mat-space-2) var(--mat-space-3); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); }
+.tf-left h3 { margin: var(--mat-space-4) var(--mat-card-pad, var(--mat-space-5)) var(--mat-space-2); font-size: var(--mat-fs-sm); font-weight: 600; color: var(--mat-text-muted); }
+.tf-left { border-top: 1px solid var(--mat-border); }
+.tf-savedrule { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-2) var(--mat-space-3); margin: 0; }

@@ -31,21 +31,15 @@ internal sealed partial class XmlFileReader : RawReader
         _encoding = options.Encoding is { } chosen ? TextDecoding.Get(chosen) : FindEncoding(stream);
         var prefixes = new Dictionary<string, string>(StringComparer.Ordinal);
         var all = Look(prefixes).All().ToList();
-        if (options.List is null)
+
+        // without articles a list of words, else the only entry there is
+        List = options.List?.Trim('/') ?? (ListChoice.Best(all[0]) ?? all.Find(node => node.Repeats) ?? all.Find(node => node.IsRecord && node != all[0]) ?? all[0]).Path;
+        Lists = [.. all.Where(node => node.IsList || node.IsArticle || node.Path == List).Select(node => new SourceList(node.Path, node.Path, node.Rows))];
+        if (!all.Exists(node => node.Path == List))
         {
-            // without articles a list of words, else the only entry there is
-            List = (ListChoice.Best(all[0]) ?? all.Find(node => node.Repeats) ?? all.Find(node => node.IsRecord && node != all[0]) ?? all[0]).Path;
-        }
-        else
-        {
-            List = options.List.Trim('/');
-            if (!all.Exists(node => node.Path == List))
-            {
-                throw new ReadException(ReadProblem.ListMissing, options.List);
-            }
+            throw new ReadException(ReadProblem.ListMissing, options.List) { Lists = Lists };
         }
 
-        Lists = [.. all.Where(node => node.IsList || node.IsArticle || node.Path == List).Select(node => new SourceList(node.Path, node.Path, node.Rows))];
         _columns = new XmlColumns(prefixes);
         foreach (var row in Elements())
         {
@@ -220,7 +214,7 @@ internal sealed partial class XmlFileReader : RawReader
         }
         catch (XmlException e)
         {
-            throw new ReadException(ReadProblem.Damaged, e.LineNumber > 0 ? $"line {e.LineNumber + _linesInFront}" : e.Message, e);
+            throw new ReadException(ReadProblem.Damaged, e.LineNumber > 0 ? $"line {e.LineNumber + _linesInFront}" : e.Message, e) { Line = e.LineNumber > 0 ? e.LineNumber + _linesInFront : null };
         }
     }
 

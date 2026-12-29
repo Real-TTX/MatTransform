@@ -1,0 +1,45 @@
+# MatTransform, built from this folder. Runs beside the released one.
+#   docker compose -f docker-compose.dev.yml up -d --build        ->  http://localhost:7131
+name: mattransform-dev
+
+services:
+  web:
+    build: .
+    ports:
+      - "7131:7130"
+    volumes:
+      - web-data:/data
+    environment:
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=mattransform;Username=mattransform;Password=mattransform"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: mattransform
+      POSTGRES_USER: mattransform
+      POSTGRES_PASSWORD: mattransform
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mattransform -d mattransform"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.253.131.0/24
+
+volumes:
+  web-data:
+  db-data:

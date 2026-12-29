@@ -1,0 +1,62 @@
+@using MatTransform.Core.Bench
+@using MatTransform.Core.Profiles
+@using MatTransform.Engine.Rules
+@model IndexModel
+@{
+  var view = Model.View;
+  var part = view.Field!;
+  var (mark, field, here) = (part.Mark, part.Mark.Row.Field, Model.Here);
+  var columns = new List<Choice> { new("", T["Bench.Column.None"]) };
+  if (mark.IsColumnGone)
+  {
+    columns.Add(new Choice(mark.Column!, T["Bench.ColumnGone", T.Column(mark.Column!)]));
+  }
+  columns.AddRange(view.Columns.Select(BenchText.Choice));
+  var isFixed = part.Mapping.Steps.Any(step => step is FixedValue);
+  var isMany = columns.Count >= BenchText.ManyColumns;
+  var hint = part.Reason is { } reason ? EngineText.Of(PageTexts.Language, reason.Reason, reason.Word) : !mark.IsFilled ? T[field.Required ? "Bench.Column.First" : "Bench.Column.Empty"] : null;
+}
+<div class="tf-pane__head"><h2 id="value-title">@T["Bench.How"]</h2>@if (mark.IsFilled && part.Picked is { } picked) { <span class="mat-muted">@T["Bench.RowNumber", picked.Number]</span> }</div>
+<form class="tf-pane__body" id="bench" method="post" action="@here?handler=Column" novalidate asp-antiforgery="true" data-scroll="value-@mark.Key">
+  <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+  <input type="hidden" name="Row" value="@view.Place.Row" />
+  <input type="hidden" name="Shape" value="@view.Place.Shape" />
+  <h3 class="tf-fieldname">@field.Name@if (field.Required) { <span class="mat-badge mat-badge--soft">@T["Bench.Required"]</span> }</h3>
+  @if (mark.Row.Description is { Length: > 0 } description)
+  {
+    <p class="mat-muted">@description</p>
+  }
+  @if (part.Findings.Count > 0 && mark.IsFilled && !mark.IsColumnGone)
+  {
+    <div class="tf-beside"><partial name="_Findings" model="Model" /></div>
+  }
+  <div class="tf-source">
+    <div data-choose="@here?handler=Column"><mat-field name="Source" kind="@(isMany ? "picker" : "select")" label="@T["Bench.Column"]" value="@mark.Column" options="@columns" hint="@hint" /></div>
+    @if (!isFixed)
+    {
+      <div class="tf-source__fixed">
+        @if (part.Currency is { } currency)
+        {
+          <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="currency" formnovalidate formaction="@here?handler=Currency" data-fetch>@UiHtml.Icon("check")<span>@EngineText.Line(PageTexts.Language, new FixedValue(currency))</span></button>
+        }
+        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="fixed" name="Offer" value="@nameof(FixedValue)" formnovalidate formaction="@here?handler=Choose&By=fixed" data-fetch data-opens>@UiHtml.Icon("pin")<span>@T["Step.FixedValue"]</span></button>
+      </div>
+    }
+  </div>
+  <partial name="_FieldChain" model="Model" />
+</form>
+<div class="tf-pane__foot">
+  @if (part.Next is { } next)
+  {
+    <a class="mat-btn @(mark.Status == FieldStatus.Error ? "mat-btn--secondary" : "mat-btn--primary")" id="next" href="/workbench/@view.Draft.Id/fields/@next.Field.Id" data-fetch><span>@T["Bench.NextField", next.Field.Name]</span>@UiHtml.Icon("chevron-right")</a>
+  }
+  else
+  {
+    <p class="tf-end @(view.Wrong == 0 ? "is-good" : "is-error")">@UiHtml.Icon(view.Wrong == 0 ? "check-circle" : "x-circle")<span>@T[view.Wrong == 0 ? "Bench.End.Good" : "Bench.End.Wrong"]</span></p>
+    @if (BenchText.FreeNames(view) is { } names)
+    {
+      <p class="tf-end">@UiHtml.Icon("columns")<span>@names</span></p>
+    }
+    <a class="mat-btn @(mark.Status == FieldStatus.Error ? "mat-btn--secondary" : "mat-btn--primary")" id="next" href="/workbench/@view.Draft.Id/result" data-fetch><span>@T["Bench.ToResult"]</span>@UiHtml.Icon("chevron-right")</a>
+  }
+</div>

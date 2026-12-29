@@ -8,18 +8,20 @@ What it recognises, what it reports and what it leaves to the user. Every rule h
 
 | | |
 | --- | --- |
-| Kind | By the content first: an `.xls` that is really a CSV is read as one, and so is JSON in a `.txt` or an `.xml`. PDF, pictures, web pages, ZIP files without a workbook and the XML format of Excel 2003 are refused. |
+| Kind | By the content first: an `.xls` that is really a CSV is read as one, and so is JSON in a `.txt` or an `.xml`. PDF, pictures, web pages, ZIP files without a workbook and the XML format of Excel 2003 are refused; `ReadException.Detail` says which of them it is, and `Line` where a damaged JSON or XML breaks off. |
 | Delimiter | `;` tab `\|` `,`: the one that cuts most of the first 50 lines, the header among them, without going through a text in quotes. Next to another delimiter a comma between two digits or in a sentence does not count, and neither does the `;` of `&uuml;`. A line `sep=;` decides. |
 | Encoding | Byte order mark, else UTF-8, else Windows-1252. A UTF-8 file with fewer damaged characters than whole ones stays UTF-8. `DamagedCharacters` counts what is no character in the encoding, in Windows-1252 too: many of them are a file from DOS, whose code pages are not known. UTF-16 also without a mark. |
 | Quotes | Doubled quotes and line breaks inside quotes. A quote without a partner (`Rohr 1/2" lang`, `"Rohr 1/2""`) is just a character and does not take the rows below it along. The best witness for a row is its first cell: next to `A1` and `A2` a line with `A3` is an article, and one with `ab 10` belongs to the text. When the first column holds names, the numbers and the count of the cells decide. `="00042"` is 00042. A line that Excel has put into quotes as a whole is a row, also when all lines are like that and hold the same number of cells. |
 | Header | A row with words that everybody writes above columns, Nr, Bezeichnung, Preis, price, or with words above numbers and article numbers. As soon as a table stands below it, it is the header: another one further down belongs to the next page or the next table and is a row like any other. Only below a single row and a header without a price, `Lieferant;Datum` above `Falkner;01.01.2027`, a better one still wins. Sizes, years and quantities may be names when they rise from left to right and the numbers below them do not. `1+`, `€`, `%` and `Tagespreis` are names beside other names, and so is `OE-Nr. 1` above `1K0 615 301`, because the two do not look alike. A row with an EAN, or one that begins like the articles below it, is never a header. When a list starts with articles, a header further down does not count. When nothing decides, the first row is the header. |
 | Names | `Column 1` without a header, `Empty1` for a column without a name, `Preis_2` for the second one of the same name. Capital and small letters are the same. |
-| Left out | Empty rows, and columns with neither a name nor a value. |
+| Left out | Empty rows, and columns with neither a name nor a value. `Start` still has them, and `SourceColumn.Place` says where a column stands there. |
 | Too many cells | A line of a CSV with more cells than the header is `TooManyCells` and held back when its values have moved: from some column on all of them fit better one place further to the left, or a number stands behind the last column. No rule looks at it. A note behind the last column, empty cells and a price without cents do no harm, unless no column holds numbers that would show the difference. When most lines are longer, the header lacks a name and the usual length counts. In a comma list they may also be longer because the comma has cut prices: `12` and `50` side by side. That is so when the values fit the names better with the two put together again, and then these lines are held back until the user confirms the delimiter. |
 | Too few cells | A line that ends before the last price of the others, or that lacks a cell and has no price, has the hint `TooFewCells`, unless many are that short. When the lines below begin like a text and hold the rest of the row, with a number where the others have one, all of them are one row, with the same hint. |
 | JSON, XML | The list with the articles. Tiers, variants and pictures belong to their article; a category gives way to the articles in it. A single article is one row. Paths skip the lists on the way: `shops/items` is all items of all shops. |
 
 Row numbers are the ones a person sees in the file or at the edge of the sheet.
+
+No file can hold the reader up with what stands in front: blank lines before the first element and blanks in a cell are passed once and never tried again.
 
 **Excel.** The first visible sheet with content. Numbers, dates and yes or no keep their kind. Two formats make another value: zeros (`00000`, `"F-"0000`) give the code the sheet shows,
 and percent gives `19%` instead of 0.19. Colours, languages and conditions in a format change nothing about that. A percent cell is a text only for text fields; behind a number field it is 19,
@@ -45,9 +47,16 @@ counts, then one with numbers of its own, then the one with the most values.
 An object that occurs only once is an article like any other and is in `Lists` as well.
 
 The choice depends on what is in the file, and the next one may hold less. So a profile for JSON and XML should keep the list it was made with in `Reading.List`: when that one is missing,
-the file is refused with `ListMissing` and nothing else goes out in its place.
+the file is refused with `ListMissing` and nothing else goes out in its place. The lists the file has instead stand in `ReadException.Lists`, also when the chosen one is `TooWide`.
 
-**JSON.** Nested values stay as text. A name that occurs twice in one object gives two columns, `price` and `price_2`.
+Whoever opens a file can say how many cells it may have (`mostCells`, else `TooManyCells`) and break the reading off with a token. `SourceTable.Stop` takes another one later. It is asked with every row, also
+with the empty ones.
+
+**Values inside.** What stands in an object, a list or an element has columns of its own: `title / de`, `pricing / net`, `tiers / price` and `tiers_2 / price`. A list with more than 50 columns, or an
+object with more than 250, stays whole. No field takes a whole object or list: it is `ValuesInside`, and an empty one is an empty cell. In XML an element with `<b>`, `<p>` or words between its tags
+is one text.
+
+**JSON.** A name that occurs twice in one object gives two columns, `price` and `price_2`.
 
 **XML.** `@id` is an attribute of the row, `price@currency` one of a value, `image_2` the second image. When elements of the same name occur in one row, the attribute that tells them apart is
 part of the name: `price (net)` and `price (gross)`. That is the one that says what the element is (name, type, language, currency), else one with a few values that come again and again,
@@ -97,6 +106,7 @@ The dictionary first, in its order, then similar names, also the technical ones.
 anywhere. Whole words come before parts of words, then the name with fewer words, then `Bezeichnung 1` before `Bezeichnung 2`. Similar means: the same words in another order, one more word
 that changes nothing (netto, Artikel, cm), or one typo in a word of at least eight letters, for a wrong letter eleven. A unit behind a price does change it (Preis/kg), and so does the order
 around unit, pro and je: a price unit is no unit price. Names with different signs, % and €, never belong together. When two columns are equally close, neither is suggested.
+Beside a discount a price without the word `netto` is not suggested for the net one. A value of the first of several variants (`variants / ean`) is not suggested for the article.
 
 ## From the cell to the field
 
@@ -106,7 +116,7 @@ around unit, pro and je: a price unit is no unit price. Names with different sig
 4. Rules for the finished rows, in their order, on the fields.
 
 After a problem no further step runs. A blocking problem holds the row back; hints let it go out: a wrong EAN check digit, a line that ends too early, the merged cells, the doubts,
-roundings and units above, and what a rule reports. A row has all of its hints, not only the first one.
+roundings and units above, a text that goes out with blanks at its start or its end (`SpacesAround`), and what a rule reports. A row has all of its hints, not only the first one.
 
 A rule cannot make a row vanish because a value could not be read. Unreadable is not empty, and what cannot be compared (`auf Anfrage` greater than 0, `500 g` less than `1 kg`, `#N/A`)
 leaves the row where it is, with the hint `NotComparable`. So does a value in doubt, when its two meanings give two answers: `1.450` less than 5. In a finished row any doubt about the
@@ -114,7 +124,11 @@ number or the day is enough. Only a time whose zone is ignored counts as it stan
 a text in the cell, "contains" and "starts with", have no such hint.
 
 One row per number: among the finished rows a row with an error does not count, so it cannot push out the good one with the same number. Among the rows of the file nobody knows yet which
-row is good, so there every row counts that has a number. `#N/A` is none.
+row is good, so there every row counts that has a number. `#N/A` is none. A number is taken as it is written: `AB1` and `ab1` are two articles, because some suppliers tell two of them
+apart by nothing else. A condition does not look at capital letters.
+
+The order counts. A rule that leaves rows out takes them away from every rule behind it, so when it stands behind `dropRepeated` it can take the one row of a number that has won, and
+the article is gone although another row of it was there. In front of it the next row of that number moves up. `RuleCount.Lost` says how many articles a rule has taken like that.
 
 Nothing is filled from a line with too many cells, because nobody knows what stands in the column there. A field that needs one of the empty cells below it is `UnknownAbove`, and the row
 is held back, up to the next filled cell.
@@ -126,12 +140,21 @@ What a profile speaks of and the file or the library does not have is named in `
 a value to compare with, are in `IdleRules`, and shared steps that speak of another column in `IdleSteps`. A rule for rows without its column does nothing, a field with a missing saved rule
 is an error in every row.
 
+`Transformation.Rows(rows)` takes some rows of the table as if they were the whole file, for a look at a part of it, and `Rows()` takes the file. With the same rows both give the same, and they
+may run in turns. `RunReport.RuleHit` hears of every hit of a rule with the number of the row, and `RunReport.LeftOut` of every row that is left out, with its cells and fields as they were.
+
+Profiles, targets and outputs are stored as JSON through `Profile.Json`. The names in it may come back in any order. A part that has to be there and is missing is a `JsonException`, so
+half a step never runs.
+
 ## Writing
 
 Settings that cannot work are an `OutputException` before the first byte: a field that is listed and gone, the same technical name twice in JSON or XML, a date pattern with letters that mean
 nothing (`YYYY`, `MMMM`), a template without a place for the rows. Other words in a pattern stay: `gültig ab TT.MM.JJJJ`. What a template holds stays, in XML comments and document type
 included. In XML the rows follow what is already there; in JSON the list for them has to be empty or null. JSON knows no comments, so those of a template are left out. A CSV may have the
 same field in two columns.
+
+With `CsvFormat.GuardFormulas` a text that Excel would run gets a `'` in front: one that begins with `=`, `@`, a tab or a line break, or with `+` or `-` when a letter follows. Numbers and dates never
+get one, and neither do `-12,50` and `+49 30 1234` in a text. `GuardedCells` counts them.
 
 `ChangedCharacters` names what the file cannot hold: letters unknown to Windows-1252, and control characters in XML, where a blank takes their place.
 

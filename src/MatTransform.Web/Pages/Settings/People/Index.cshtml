@@ -1,0 +1,85 @@
+@page "/settings/people"
+@using MatTransform.Infrastructure.People
+@model IndexModel
+@{
+  Layout = "_LayoutSettings";
+  ViewData["Title"] = T["People.Title"];
+}
+@if (Model.Link is { } link)
+{
+  <partial name="_OnceLink" model="link" />
+}
+<div class="mat-list">
+  <partial name="_MatToolbar" model="Model.Toolbar" />
+  @if (Model.People.Rows.Count > 0)
+  {
+    <mat-table caption="@T["People.Title"]" class="tf-people">
+      <thead><tr><th scope="col">@T["Account.Name"]</th><th scope="col">@T["Account.Role"]</th><th scope="col">@T["People.LastSeen"]</th><th scope="col"><span class="mat-sr-only">@T["Page.Actions"]</span></th></tr></thead>
+      <tbody>
+        @foreach (var line in Model.People.Rows)
+        {
+          <tr>
+            <td data-label="@T["Account.Name"]" class="mat-table__primary">
+              <div class="mat-table__name">
+                <span class="mat-avatar" aria-hidden="true">@UiHtml.Initials(PersonName.Plain(line.Name))</span>
+                <div>
+                  <span class="tf-name"><a href="@(line.Own ? "/account" : $"/settings/people/{line.Id}")">@line.Name</a>@if (line.Own) { <span class="mat-pill">@T["People.You"]</span> }@if (line.Disabled) { <span class="mat-pill mat-pill--warn">@T["People.Blocked"]</span> }</span>
+                  <small class="tf-sub">@line.Email</small>
+                </div>
+              </div>
+            </td>
+            <td data-label="@T["Account.Role"]">@T["Role." + line.Role]</td>
+            <td data-label="@T["People.LastSeen"]">@(line.LastSeenAt is { } seen ? T.Ago(seen) : T["People.Never"])</td>
+            <td data-label="@T["Page.Actions"]" class="mat-table__cell-actions mat-hide-sm">
+              @if (!line.Own)
+              {
+                <div class="mat-table__actions"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/settings/people/@line.Id" aria-label="@T["People.Edit", line.Name]" data-tip="@T["Page.Edit"]">@UiHtml.Icon("edit")</a></div>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </mat-table>
+  }
+  else if (Model.Invitations.Count == 0)
+  {
+    <div class="mat-empty">
+      <span class="mat-empty__icon">@UiHtml.Icon("search")</span>
+      <div class="mat-empty__title">@T["People.Nobody"]</div>
+      <p>@T["People.Nobody.Text"]</p>
+      <a class="mat-btn mat-btn--secondary" href="/settings/people">@UiHtml.Icon("refresh")<span>@T["People.Nobody.Reset"]</span></a>
+    </div>
+  }
+  <partial name="_MatPager" model="Model.Pager" />
+  <div class="mat-actions"><a class="mat-btn @(Model.Link is null ? "mat-btn--primary" : "mat-btn--secondary")" href="/settings/people/invite">@UiHtml.Icon("plus")<span>@T["People.Invite"]</span></a></div>
+</div>
+@if (Model.Invitations.Count > 0)
+{
+  <section class="mat-section">
+    <h2 class="tf-section">@T["People.Invited"]</h2>
+    <mat-table caption="@T["People.Invited"]" class="tf-people">
+      <thead><tr><th scope="col">@T["Account.Name"]</th><th scope="col">@T["Account.Role"]</th><th scope="col">@T["People.Until"]</th><th scope="col"><span class="mat-sr-only">@T["Page.Actions"]</span></th></tr></thead>
+      <tbody>
+        @foreach (var line in Model.Invitations)
+        {
+          var (pill, state) = IndexModel.Look(line);
+          <tr>
+            <td data-label="@T["Account.Name"]" class="mat-table__primary"><div class="mat-table__name"><span class="tf-kind" aria-hidden="true">@UiHtml.Icon("mail")</span><div><span class="tf-name">@line.Name</span><small class="tf-sub">@line.Email</small></div></div></td>
+            <td data-label="@T["Account.Role"]">@T["Role." + line.Role]</td>
+            <td data-label="@T["People.Until"]" class="@(state is null ? "mat-table__keep-label" : "")">@if (state is null) { @T.Date(line.ExpiresAt) } else { <span class="mat-pill @pill">@state</span> }</td>
+            <td data-label="@T["Page.Actions"]" class="mat-table__cell-actions">
+              <div class="mat-table__actions">
+                @if (line.Mail != InvitationMail.Fine)
+                {
+                  <form method="post" action="/settings/people?handler=Link" asp-antiforgery="true"><input type="hidden" name="id" value="@line.Id" /><button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" aria-label="@T["People.MakeLink.Of", line.Name]" data-tip="@T["People.MakeLink"]">@UiHtml.Icon("link")</button></form>
+                }
+                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/settings/people/invite?again=@line.Id" aria-label="@T["People.Again.Of", line.Name]" data-tip="@T["People.Again"]">@UiHtml.Icon("refresh")</a>
+                <form method="post" action="/settings/people?handler=Withdraw" asp-antiforgery="true"><input type="hidden" name="id" value="@line.Id" /><button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" aria-label="@T["People.Withdraw.Of", line.Name]" data-tip="@T["People.Withdraw"]" data-confirm-title="@T["People.Withdraw.Ask"]" data-confirm="@T["People.Withdraw.Then", line.Name]" data-confirm-ok="@T["People.Withdraw"]" data-confirm-danger>@UiHtml.Icon("trash")</button></form>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </mat-table>
+  </section>
+}

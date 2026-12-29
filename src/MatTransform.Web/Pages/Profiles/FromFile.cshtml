@@ -1,0 +1,9 @@
+@page "/profiles/file"
+@model FromFileModel
+@{
+  ViewData["Title"] = Model.View is { Supplier: { } supplier } ? (Model.HasNews ? T["Take.Ask", supplier] : supplier) : T["Take.Title"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Profiles"], "/profiles") };
+  ViewData["Narrow"] = true;
+  ViewData["Sub"] = Model.View is { } view ? T["Take.Of", T.From(view.Created)] : null;
+}
+<partial name="_Restore" model="Model" />

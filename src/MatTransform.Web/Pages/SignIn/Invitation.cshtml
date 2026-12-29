@@ -1,0 +1,26 @@
+@page "/invitation/{token}"
+@model InvitationModel
+@{
+  Layout = "_LayoutPublic";
+  ViewData["Title"] = T["Invitation.Title"];
+  ViewData["Sub"] = Model.Invitation is null ? null : T["Invitation.Sub"];
+  var focus = Model.FocusOn(string.IsNullOrEmpty(Model.Name) ? "Name" : "Password");
+}
+@if (Model.Invitation is { } invitation)
+{
+  <form class="mat-form" method="post" action="@HttpContext.Request.Path" novalidate asp-antiforgery="true">
+    <partial name="_Problem" model="ViewData.ModelState" />
+    <div class="mat-field">
+      <label class="mat-label" for="Email">@T["Email.Label"]</label>
+      <input class="mat-input" type="email" id="Email" value="@invitation.Email" autocomplete="username" readonly />
+    </div>
+    <mat-field name="Name" label="@T["Register.Name"]" required value="@Model.Name" autocomplete="name" autofocus="@(focus == "Name")" maxlength="@Limits.PersonName" msg-required="@T["Rule.Name"]" />
+    <partial name="_Password" model="@(new PasswordField(New: true, focus == "Password"))" />
+    <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@UiHtml.Icon("user")<span>@T["Register.Submit"]</span></button>
+  </form>
+}
+else
+{
+  <div class="mat-alert mat-alert--warning" role="status">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Invitation.Old"]</div></div>
+  <a class="mat-btn mat-btn--secondary mat-btn--block" href="/login">@T["Forgot.Back"]</a>
+}

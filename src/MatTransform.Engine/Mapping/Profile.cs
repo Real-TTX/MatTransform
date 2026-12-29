@@ -22,13 +22,18 @@ public sealed record SharedStep(string Id, Step Step);
 /// <summary>Everything that turns the lists of one supplier into the fields of the user.</summary>
 public sealed record Profile
 {
-    /// <summary>For storing a profile: small names, words instead of numbers, nothing that is empty.</summary>
+    /// <summary>
+    /// For storing a profile: small names, words instead of numbers, nothing that is empty. The parts may come back in any order, as a database gives them. When one is missing that has
+    /// to be there, reading throws a <see cref="JsonException"/> instead of going on without it.
+    /// </summary>
     public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        AllowOutOfOrderMetadataProperties = true,
+        RespectRequiredConstructorParameters = true,
         WriteIndented = true,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters = { new ChoiceConverter() },
     };
 
     /// <summary>For JSON and XML the list the profile was made with belongs in here. Else a file with fewer articles may give another list.</summary>

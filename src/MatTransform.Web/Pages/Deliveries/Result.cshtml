@@ -1,0 +1,21 @@
+@page "/deliveries/{id:long}/result"
+@model ResultModel
+@{
+  ViewData["Title"] = T["Result.Title"];
+  ViewData["Sub"] = Model.Rows.Count == Model.Good ? T.Count(Model.Good, "Out.Count") + "." : T["Result.First", Model.Rows.Count, UiHtml.Number(Model.Good)];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries"), new(Model.FileName, $"/deliveries/{Model.Id}") };
+}
+<section class="mat-card tf-lines">
+  <div class="tf-result" tabindex="0" role="region" aria-label="@T["Result.Title"]">
+    <table class="tf-sheet">
+      <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th>@foreach (var (field, _) in Model.Fields) { <th scope="col" class="@StepLook.Side(field.Type)">@field.Name<small>@field.TechnicalName</small></th> }</tr></thead>
+      <tbody>
+        @foreach (var row in Model.Rows)
+        {
+          <tr><th scope="row" class="tf-right">@row.Number</th>@foreach (var (field, place) in Model.Fields) { <td data-label="@field.Name" class="@StepLook.Side(field.Type)">@ResultModel.TextOf(row.Values[place], field)</td> }</tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+<div class="mat-btn-row"><a class="mat-btn mat-btn--secondary" href="/deliveries/@Model.Id">@UiHtml.Icon("chevron-left")<span>@T["Bench.ToDelivery"]</span></a></div>

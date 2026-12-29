@@ -1,0 +1,72 @@
+@page "/targets/{id:long}/outputs/{output}"
+@model OutputModel
+@{
+  ViewData["Title"] = Model.Stored ?? T["Outputs.New"];
+  ViewData["Sub"] = T["Outputs.Sub"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Targets"], "/targets"), new(Model.View.Target, Model.Target), new(T["Targets.Outputs"], Model.Target + "/outputs") };
+  var missing = Model.Others.Where(row => row.Field.Required).Select(row => row.Field.Name).ToList();
+  var others = Model.Others.Select(row => new Choice(row.Field.Id, row.Field.Name, row.Field.TechnicalName)).Prepend(new Choice(OutputModel.AllOthers, T["Outputs.AllOthers"]));
+}
+<form class="mat-form" id="output" method="post" action="@Model.Here?handler=Save" novalidate asp-antiforgery="true" data-leave data-changed="@Model.Unsaved" data-live="@Model.Here?handler=Preview" data-live-parts="preview">
+  <partial name="_EnterSaves" />
+  <partial name="_FormNotes" model="Model" />
+  @if (Model.IsStuck)
+  {
+    var names = Model.View.UsedBy;
+    <div class="mat-alert mat-alert--warning" role="alert" id="used">
+      @UiHtml.Icon("alert")
+      <div class="mat-alert__body">
+        @T[names.Count == 1 ? "Rule.OutputInUse.One" : "Rule.OutputInUse", T.And(names.Select(one => one.Name).ToList())]
+        <div class="mat-alert__actions">
+          @foreach (var one in names)
+          {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="@(one.Profile is { } profile ? $"/profiles/{profile}" : $"/workbench/{one.Draft}/output")">@one.Name</a>
+          }
+        </div>
+      </div>
+    </div>
+  }
+  <input type="hidden" name="Seen" value="@Model.Seen" />
+  <input type="hidden" name="Draft" value="@Model.Draft" />
+  <div class="tf-split tf-output">
+    <div class="mat-card tf-output__settings"><div class="mat-card__body"><partial name="_OutputFields" model="@((Model.Input, Model.FocusOn(Model.Stored is null ? "Name" : null)))" /></div></div>
+    <section class="mat-card tf-output__preview tf-preview" aria-label="@T["Preview.Title"]" data-part="preview" data-keep="@Model.Preview.Waiting"><partial name="_FormPreview" model="Model.Preview" /></section>
+    <section class="mat-card tf-output__fields" id="Fields" aria-labelledby="fields-title" data-part="fields">
+      <div class="mat-card__head"><h2 class="mat-card__title" id="fields-title">@T["Outputs.Fields"]</h2><span class="mat-card__sub">@T["Outputs.Fields.Count", Model.Chosen.Count, Model.View.Fields.Rows.Count]</span></div>
+      @if (Model.Chosen.Count > 0)
+      {
+        <ol class="mat-itemlist mat-itemlist--compact tf-order" aria-labelledby="fields-title" data-itemlist data-reorder>
+          @foreach (var row in Model.Chosen)
+          {
+            <li class="mat-item" data-item-key="@row.Field.Id">
+              <div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title" title="@row.Field.Name">@row.Field.Name</span></span><span class="mat-item__end tf-field"><code class="tf-field__name" title="@row.Field.TechnicalName">@row.Field.TechnicalName</code></span></div>
+              <div class="mat-item__aside">
+                <input type="hidden" name="Fields" value="@row.Field.Id" />
+                <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" id="remove-@row.Field.Id" name="Remove" value="@row.Field.Id" formnovalidate formaction="@Model.Here?handler=Remove" data-fetch aria-label="@T["Outputs.Remove", row.Field.Name]" data-tip="@T["Page.Remove"]">@UiHtml.Icon("x")</button>
+                <button type="button" class="mat-item__handle" id="move-@row.Field.Id">@UiHtml.Icon("menu")</button>
+              </div>
+            </li>
+          }
+        </ol>
+      }
+      else
+      {
+        <p class="tf-none">@T["Outputs.Fields.None"]</p>
+      }
+      @if (missing.Count > 0 || Model.Others.Count > 0)
+      {
+        <div class="mat-card__foot mat-stack">
+          @if (missing.Count > 0)
+          {
+            <p class="tf-warn">@T["Outputs.Missing", string.Join(", ", missing)]</p>
+          }
+          @if (Model.Others.Count > 0)
+          {
+            <div data-choose="@Model.Here?handler=Add" data-focus><mat-field name="Add" kind="picker" label="@T["Outputs.Add"]" placeholder="@T["Words.Field.Choose"]" options="others" /></div>
+          }
+        </div>
+      }
+    </section>
+  </div>
+  <partial name="_FormButtons" model="@(new FormButtons(Model.Here, Model.Back(Model.View.TargetId), Delete: Model.Stored is { } name ? new DeleteQuestion(name, Model.View.UsedBy.Count > 0 ? null : T["Outputs.Delete.Then"]) : null))" />
+</form>

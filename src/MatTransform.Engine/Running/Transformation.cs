@@ -22,7 +22,9 @@ public sealed class Transformation
     private readonly List<RulePlace> _idleRules = [];
     private readonly SortedSet<string> _idleSteps = new(StringComparer.Ordinal);
     private readonly TimeZoneInfo? _zone;
-    private bool _prepared;
+
+    /// <summary>What <see cref="LastRows"/> has found out about the file, so that it is asked only once.</summary>
+    private IReadOnlyDictionary<int, Dictionary<string, int>>? _lastRows;
 
     /// <exception cref="TimeZoneNotFoundException">The time zone of the profile does not exist.</exception>
     public Transformation(SourceTable table, IReadOnlyList<TargetField> fields, Profile profile, RuleLibrary? library = null)
@@ -65,22 +67,60 @@ public sealed class Transformation
 
     /// <summary>All rows that no rule has left out, those with an error among them: see <see cref="ResultRow.HeldBack"/>.</summary>
     /// <param name="report">Starts anew and is complete after the last row.</param>
-    public IEnumerable<ResultRow> Rows(RunReport? report = null)
+    public IEnumerable<ResultRow> Rows(RunReport? report = null) => Run(_table.Rows(), isWholeFile: true, report);
+
+    /// <summary>
+    /// The same with these rows as the file, for a look at a part of it. Several of these may run at the same time and in turns: they share nothing. Rules that compare rows know of
+    /// no others, so of three rows with one number the first or the last one of these stays.
+    /// </summary>
+    /// <param name="rows">Rows of the table this was made with. They are gone through once, and once more for every rule that keeps the last one of several.</param>
+    /// <param name="report">Starts anew and is complete after the last row.</param>
+    /// <param name="areAll">These are all rows of the file, only that somebody looks at them on the way. What is learned about them is kept for the next time.</param>
+    public IEnumerable<ResultRow> Rows(IEnumerable<SourceRow> rows, RunReport? report = null, bool areAll = false)
     {
-        Prepare();
+        ArgumentNullException.ThrowIfNull(rows);
+        return Run(rows, areAll, report);
+    }
+
+    /// <summary>For whoever goes over the rows of the file himself: so two profiles run side by side, and the file is read once.</summary>
+    /// <param name="rows">All rows of the file. They are gone through here once for every rule that keeps the last one of several, and otherwise not at all.</param>
+    /// <returns>Takes the rows, one after the other in the order of the file. Null for a row that a rule leaves out.</returns>
+    public Func<SourceRow, ResultRow?> Start(IEnumerable<SourceRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return Start(rows, isWholeFile: true, report: null);
+    }
+
+    private Func<SourceRow, ResultRow?> Start(IEnumerable<SourceRow> rows, bool isWholeFile, RunReport? report)
+    {
         report?.Reset();
-        var memory = NewMemory();
-        foreach (var row in _table.Rows())
+        var memory = NewMemory(isWholeFile ? _lastRows ??= LastRows(rows) : LastRows(rows));
+        return row =>
         {
             report?.CountRow();
-            if (Run(row, memory, report, stopAt: null) is not { } result)
+            var result = Run(row, memory, report, stopAt: null);
+            if (result is null)
             {
                 report?.CountDropped();
-                continue;
+            }
+            else
+            {
+                report?.Take(result);
             }
 
-            report?.Take(result);
-            yield return result;
+            return result;
+        };
+    }
+
+    private IEnumerable<ResultRow> Run(IEnumerable<SourceRow> rows, bool isWholeFile, RunReport? report)
+    {
+        var next = Start(rows, isWholeFile, report);
+        foreach (var row in rows)
+        {
+            if (next(row) is { } result)
+            {
+                yield return result;
+            }
         }
     }
 
@@ -282,32 +322,30 @@ public sealed class Transformation
     }
 
     /// <summary>Which of several rows with the same number is the last one is only known after all rows were seen.</summary>
-    private void Prepare()
+    private Dictionary<int, Dictionary<string, int>> LastRows(IEnumerable<SourceRow> rows)
     {
-        if (_prepared)
-        {
-            return;
-        }
-
+        var found = new Dictionary<int, Dictionary<string, int>>();
         foreach (var plan in _rowRules.Concat(_resultRules).Where(plan => plan.Rule is DropRepeated { Keep: Occurrence.Last }))
         {
-            var memory = NewMemory();
-            foreach (var row in _table.Rows())
+            found.Add(plan.Slot, new Dictionary<string, int>(StringComparer.Ordinal));
+            var memory = NewMemory(found);
+            foreach (var row in rows)
             {
                 Run(row, memory, report: null, stopAt: plan);
             }
         }
 
-        _prepared = true;
+        return found;
     }
 
-    private RuleMemory NewMemory() => new(_rowRules.Count + _resultRules.Count);
+    private RuleMemory NewMemory(IReadOnlyDictionary<int, Dictionary<string, int>> lastRows) => new(_rowRules.Count + _resultRules.Count, lastRows);
 
     /// <summary>One row from the cells to the fields, null when a rule leaves it out.</summary>
     /// <param name="stopAt">Only to find out which row is the last one for this rule: the row ends there.</param>
     private ResultRow? Run(SourceRow row, RuleMemory memory, RunReport? report, RulePlan? stopAt)
     {
         var problems = new List<RowProblem>();
+        memory.Next();
         if (row.TooManyCells)
         {
             // behind the surplus cell everything stands in the wrong column: no rule may look at it, and no row below may take it over
@@ -320,9 +358,9 @@ public sealed class Transformation
         Hint(row.MergedAcross, ProblemCode.MergedAcross);
 
         var cells = row.Cells.ToArray();
-        if (!Pass(_rowRules, cells, _styles, []))
+        if (Pass(_rowRules, cells, _styles, []) is { } early)
         {
-            return null;
+            return LeaveOut(early, []);
         }
 
         var values = new Value[_fields.Length];
@@ -337,7 +375,22 @@ public sealed class Transformation
             }
         }
 
-        return Pass(_resultRules, values, styles, Fields) ? new ResultRow(row with { Cells = cells }, values, problems) : null;
+        return Pass(_resultRules, values, styles, Fields) is { } late ? LeaveOut(late, values) : new ResultRow(row with { Cells = cells }, values, problems);
+
+        ResultRow? LeaveOut(RulePlan by, Value[] filled)
+        {
+            if (report is not null && by.Rule is not DropRepeated)
+            {
+                memory.Lose(by, report);
+            }
+
+            if (report is { HearsOfLeftOut: true })
+            {
+                report.Leave(new ResultRow(row with { Cells = cells }, filled, problems), new RulePlace(by.Stage, by.Index), memory.StaysInstead);
+            }
+
+            return null;
+        }
 
         void Hint(bool applies, ProblemCode code)
         {
@@ -347,11 +400,12 @@ public sealed class Transformation
             }
         }
 
-        bool Pass(List<RulePlan> rules, Value[] from, ColumnStyle[] written, IReadOnlyList<TargetField> behind)
+        // the rule that leaves the row out
+        RulePlan? Pass(List<RulePlan> rules, Value[] from, ColumnStyle[] written, IReadOnlyList<TargetField> behind)
         {
             if (row.TooManyCells)
             {
-                return true;
+                return null;
             }
 
             var run = new RuleRun(row.Number, from, written, behind, problems, memory, report, _zone);
@@ -360,16 +414,17 @@ public sealed class Transformation
                 if (ReferenceEquals(rule, stopAt))
                 {
                     run.Remember(rule);
-                    return false;
+                    return rule;
                 }
 
+                report?.CountReached(rule);
                 if (!run.Apply(rule))
                 {
-                    return false;
+                    return rule;
                 }
             }
 
-            return true;
+            return null;
         }
     }
 
@@ -390,7 +445,7 @@ public sealed class Transformation
         {
             foreach (var inner in step.Steps)
             {
-                value = value.Problem is null && !value.Value.IsBlank ? inner.Apply(value.Value, context) : value;
+                value = value.Problem is null && !value.Value.IsBlank ? inner.Run(value.Value, context) : value;
             }
 
             steps?.Add(new TracedStep(step.Shown, Shared: true, value));
@@ -401,7 +456,7 @@ public sealed class Transformation
         {
             foreach (var inner in step.Steps)
             {
-                value = value.Problem is null ? inner.Apply(value.Value, context) : value;
+                value = value.Problem is null ? inner.Run(value.Value, context) : value;
             }
 
             steps?.Add(new TracedStep(step.Shown, Shared: false, value));

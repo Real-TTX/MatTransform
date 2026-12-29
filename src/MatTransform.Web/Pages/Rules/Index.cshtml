@@ -1,0 +1,43 @@
+@page "/rules"
+@model IndexModel
+@{
+  ViewData["Title"] = T["Nav.Rules"];
+  ViewData["Sub"] = T["Rules.Sub"];
+  var any = Model.Toolbar.Total > 0;
+}
+<div class="mat-list">
+  @if (any)
+  {
+    <partial name="_MatToolbar" model="Model.Toolbar" />
+  }
+  @if (Model.Rules.Count > 0)
+  {
+    <ul class="mat-itemlist mat-itemlist--inset tf-list tf-rulelist">
+      @foreach (var line in Model.Rules)
+      {
+        <li class="mat-item">
+          @if (Model.MayEdit)
+          {
+            <a class="mat-item__main" href="/rules/@line.Id"><partial name="_RuleLine" model="line" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></a>
+          }
+          else
+          {
+            <div class="mat-item__main"><partial name="_RuleLine" model="line" /></div>
+          }
+        </li>
+      }
+    </ul>
+  }
+  else if (any)
+  {
+    <partial name="_MatEmpty" model="@(new EmptyStateModel("wrench", T["Rules.Nothing"], T["Rules.Nothing.Text"], First: false, ResetUrl: "/rules"))" />
+  }
+  else
+  {
+    <partial name="_MatEmpty" model="@(new EmptyStateModel("wrench", T["Rules.None"], T["Rules.None.Text"], First: true, Model.MayEdit ? "/rules/new" : null, T["Rules.New"]))" />
+  }
+  @if (any && Model.MayEdit)
+  {
+    <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="/rules/new">@UiHtml.Icon("plus")<span>@T["Rules.New"]</span></a></div>
+  }
+</div>

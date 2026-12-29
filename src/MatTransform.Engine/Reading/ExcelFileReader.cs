@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using ExcelDataReader;
 using ExcelDataReader.Exceptions;
 using MatTransform.Engine.Values;
@@ -7,26 +8,31 @@ namespace MatTransform.Engine.Reading;
 
 internal sealed class ExcelFileReader : RawReader
 {
+    private static readonly Dictionary<(int Row, int Column), string> None = [];
+
     private readonly Stream _stream;
     private readonly int _sheet;
     private readonly IReadOnlyDictionary<(int Row, int Column), string> _misread;
+    private readonly IReadOnlyList<int>? _widths;
 
-    public ExcelFileReader(Stream stream, ReadOptions options)
+    public ExcelFileReader(Stream stream, ReadOptions options, CancellationToken stop)
     {
         _stream = stream;
         TextDecoding.Prepare();
-        var sheets = new List<(string Name, bool Hidden, int Rows, bool Filled)>();
+        var sheets = new List<(string Name, bool Hidden, int Rows, bool Filled, IReadOnlyList<int>? Widths)>();
         using (var reader = Open())
         {
             do
             {
                 var filled = false;
+                var widths = reader.FieldCount > RowWidths.Wide ? RowWidths.Find(stream, reader.Name) : null;
                 while (!filled && Guard(reader.Read))
                 {
-                    filled = !new RawRow(0, Cells(reader, null)).IsBlank;
+                    stop.ThrowIfCancellationRequested();
+                    filled = !new RawRow(0, Cells(reader, widths, None)).IsBlank;
                 }
 
-                sheets.Add((reader.Name, !string.Equals(reader.VisibleState, "visible", StringComparison.OrdinalIgnoreCase), reader.RowCount, filled));
+                sheets.Add((reader.Name, !string.Equals(reader.VisibleState, "visible", StringComparison.OrdinalIgnoreCase), reader.RowCount, filled, widths));
             }
             while (Guard(reader.NextResult));
         }
@@ -47,10 +53,10 @@ internal sealed class ExcelFileReader : RawReader
 
         if (_sheet < 0)
         {
-            throw new ReadException(ReadProblem.ListMissing, options.List);
+            throw new ReadException(ReadProblem.ListMissing, options.List) { Lists = Lists };
         }
 
-        List = sheets[_sheet].Name;
+        (List, _widths) = (sheets[_sheet].Name, sheets[_sheet].Widths);
         _misread = CellScan.Find(stream, List);
     }
 
@@ -66,7 +72,7 @@ internal sealed class ExcelFileReader : RawReader
         var open = new List<(CellRange Range, Value Value)>();
         while (Guard(reader.Read))
         {
-            var (row, cells) = (reader.Depth, Cells(reader, _misread));
+            var (row, cells) = (reader.Depth, Cells(reader, _widths, _misread));
             open.RemoveAll(cell => cell.Range.ToRow < row);
             foreach (var range in merged.GetValueOrDefault(row, []))
             {
@@ -111,10 +117,10 @@ internal sealed class ExcelFileReader : RawReader
         return Guard(() => ExcelReaderFactory.CreateReader(_stream, new ExcelReaderConfiguration { FallbackEncoding = TextDecoding.Get(TextEncoding.Windows1252), LeaveOpen = true }));
     }
 
-    private static Value[] Cells(IExcelDataReader reader, IReadOnlyDictionary<(int Row, int Column), string>? misread)
+    private static Value[] Cells(IExcelDataReader reader, IReadOnlyList<int>? widths, IReadOnlyDictionary<(int Row, int Column), string> misread)
     {
         // a sheet with a coloured column can be 16,384 cells wide and still have only five of them filled
-        var width = reader.FieldCount;
+        var width = widths is null ? reader.FieldCount : reader.Depth < widths.Count ? Math.Min(widths[reader.Depth], reader.FieldCount) : 0;
         while (width > 0 && Cell(reader, width - 1, misread).Kind == ValueKind.Empty)
         {
             width--;
@@ -129,9 +135,9 @@ internal sealed class ExcelFileReader : RawReader
         return cells;
     }
 
-    private static Value Cell(IExcelDataReader reader, int index, IReadOnlyDictionary<(int Row, int Column), string>? misread) => reader.GetValue(index) switch
+    private static Value Cell(IExcelDataReader reader, int index, IReadOnlyDictionary<(int Row, int Column), string> misread) => reader.GetValue(index) switch
     {
-        _ when misread is { Count: > 0 } && misread.TryGetValue((reader.Depth, index), out var instead) => Value.OfError(instead),
+        _ when misread.Count > 0 && misread.TryGetValue((reader.Depth, index), out var instead) => Value.OfError(instead),
         null when reader.GetCellError(index) is { } error => Value.OfError(Name(error)),
         null => Value.Empty,
         string text => Value.Of(text),
@@ -172,11 +178,11 @@ internal sealed class ExcelFileReader : RawReader
         {
             return read();
         }
-        catch (InvalidPasswordException e)
+        catch (Exception e) when (e is InvalidPasswordException or CryptographicException || (e is InvalidOperationException or NotSupportedException && e.Message.Contains("ncrypt", StringComparison.Ordinal))) // also kinds of encryption the reader does not know
         {
             throw new ReadException(ReadProblem.PasswordProtected, inner: e);
         }
-        catch (Exception e) when (e is ExcelReaderException or InvalidDataException or System.Xml.XmlException or FormatException or IndexOutOfRangeException or ArgumentException or NullReferenceException or EndOfStreamException or KeyNotFoundException)
+        catch (Exception e) when (e is ExcelReaderException or InvalidDataException or ArithmeticException or System.Xml.XmlException or FormatException or IndexOutOfRangeException or ArgumentException or NullReferenceException or EndOfStreamException or KeyNotFoundException or InvalidOperationException or NotSupportedException)
         {
             throw new ReadException(ReadProblem.Damaged, e.Message, e);
         }

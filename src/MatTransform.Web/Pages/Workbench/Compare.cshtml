@@ -1,0 +1,10 @@
+@page "/workbench/{draft:long}/compare"
+@model CompareModel
+@{
+  var (pair, back) = (Model.Pair, $"/workbench/{Model.Pair.Draft}");
+  ViewData["Title"] = T["Profiles.Compare"];
+  ViewData["Sub"] = pair.Name;
+  ViewData["Parents"] = new Crumb[] { new(pair.Name, back) };
+}
+<partial name="Profiles/_Compared" model="Model.Table" />
+<mat-buttons><a class="mat-btn mat-btn--primary" id="back" href="@back">@UiHtml.Icon("back")<span>@T["Bench.Back"]</span></a></mat-buttons>

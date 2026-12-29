@@ -1,0 +1,83 @@
+@using MatTransform.Engine.Reading
+@using MatTransform.Engine.Values
+@model IndexModel
+@{
+  var view = Model.View;
+  var reading = view.Reading!;
+  var (profile, set, kind) = (view.Content.Profile, view.Content.Profile.Reading, reading.Used.Kind);
+  var changed = ReadingChoices.IsChanged(profile, reading);
+  var (kinds, lists, headers) = (ReadingChoices.Kinds(set, reading), ReadingChoices.Lists(set, reading), ReadingChoices.HeaderRows(set, reading));
+  var here = Model.Here;
+  var styles = new List<(string Name, string Label, Chosen Chosen, string? Warning)>
+  {
+    ("File.Numbers", "Bench.NumbersHead", ReadingChoices.Styles(profile.Numbers), reading.Unsure.Contains(ProblemCode.NumberUnsure) ? "Bench.UnsureNumbers" : null),
+    ("File.Dates", "Bench.DatesHead", ReadingChoices.Styles(profile.Dates), reading.Unsure.Contains(ProblemCode.DateUnsure) ? "Bench.UnsureDates" : null),
+  };
+  if (kind is FileKind.Delimited)
+  {
+    styles.Insert(0, ("File.Encoding", "Bench.Encoding", ReadingChoices.Encodings(set, reading), reading.DamagedCharacters > 0 ? "Bench.Damaged" : null));
+  }
+  var (look, state) = styles.Exists(style => style.Warning is not null) ? ("mat-pill--warn", "Bench.IsUnsure") : changed ? ("mat-pill--info", "Bench.IsChanged") : ("mat-pill--ok", "Bench.IsRecognised");
+}
+<div class="tf-pane__head"><h2 id="options-title">@T["Bench.HowRead"]</h2><span class="mat-pill @look">@T[state]</span></div>
+<div class="tf-pane__body" data-scroll="options">
+  @if (view.Failure is not null)
+  {
+    <partial name="_Failure" model="Model" />
+  }
+  @if (view.Draft.Saved is null)
+  {
+  <form method="post" action="@here?handler=Supplier" asp-antiforgery="true" data-choose="@here?handler=Supplier" novalidate>
+    <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+    <mat-field name="Name" label="@T["Bench.Supplier"]" value="@(ViewData.ModelState["Name"]?.Errors.Count > 0 ? Model.Name : view.Draft.Name)" required msg-required="@T["Rule.SupplierMissing"]" maxlength="@Limits.Name" autocomplete="off" />
+    @if (Model.Taken is { } other)
+    {
+      <a class="mat-btn mat-btn--secondary mat-btn--sm" id="taken" href="/workbench/@other">@T["Choose.Taken"]</a>
+    }
+  </form>
+  }
+  @if (Model.Targets.Count > 1)
+  {
+    <form method="post" action="@here?handler=Target" asp-antiforgery="true" data-choose="@here?handler=Target" data-ask="@T["Bench.Target.Then"]" data-ask-title="@T["Bench.Target.Ask"]" data-ask-ok="@T["Bench.Target.Ok"]" novalidate>
+      <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+      <mat-field name="File.Target" kind="select" label="@T["Bench.Target"]" value="@view.Content.Target" options="@Model.Targets.Select(target => new Choice(target.Key, target.Name))" />
+    </form>
+  }
+  <form class="tf-options" id="bench" method="post" action="@here?handler=Reading" asp-antiforgery="true" data-choose="@here?handler=Reading" novalidate>
+    <input type="hidden" name="Revision" value="@view.Draft.Revision" data-now />
+    @foreach (var style in styles.Where(style => style.Warning is not null)) @* what has to be looked at comes first *@
+    {
+      <partial name="_ReadingSelect" model="style" />
+    }
+    <mat-field name="File.Kind" kind="select" label="@T["Bench.Kind"]" value="@kinds.Value" options="@kinds.Choices" />
+    @if (reading.Lists.Count > 1)
+    {
+      <mat-field name="File.List" kind="select" label="@T["Bench.List." + (kind is FileKind.Json or FileKind.Xml ? kind : FileKind.Excel)]" value="@lists.Value" options="@lists.Choices" />
+    }
+    else if (set.List is not null)
+    {
+      <input type="hidden" name="File.List" value="@set.List" />
+    }
+    @if (kind is FileKind.Delimited)
+    {
+      var delimiters = ReadingChoices.Delimiters(set, reading);
+      <mat-field name="File.Delimiter" kind="select" label="@T["Bench.Delimiter"]" value="@delimiters.Value" options="@delimiters.Choices" />
+    }
+    @if (kind is FileKind.Delimited or FileKind.Excel)
+    {
+      <mat-field name="File.HeaderRow" kind="select" label="@T["Bench.HeaderRow"]" value="@headers.Value" options="@headers.Choices" />
+    }
+    @foreach (var style in styles.Where(style => style.Warning is null))
+    {
+      <partial name="_ReadingSelect" model="style" />
+    }
+    @if (changed)
+    {
+      <button type="submit" class="mat-btn mat-btn--secondary" id="reset" formaction="@here?handler=Reset" data-fetch>@UiHtml.Icon("undo")<span>@T["Bench.Reset"]</span></button>
+    }
+  </form>
+</div>
+@if (view.IsOpen)
+{
+  <div class="tf-pane__foot"><a class="mat-btn mat-btn--primary" id="next" href="/workbench/@Model.Draft/rows" data-fetch><span>@T["Bench.ToRows"]</span>@UiHtml.Icon("chevron-right")</a></div>
+}

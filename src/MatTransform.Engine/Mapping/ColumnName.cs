@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using MatTransform.Engine.Reading;
 
 namespace MatTransform.Engine.Mapping;
 
@@ -182,6 +183,12 @@ internal sealed partial class ColumnName
     public int RankOf(ColumnName part, bool anywhere) => part._words.Max(wanted =>
         _words.Contains(wanted) ? 0 : anywhere && Array.Exists(_words, word => word.EndsWith(wanted, StringComparison.Ordinal)) ? 1 : 2);
 
+    /// <summary>The word "netto" is missing, so the price is only a net one when nothing speaks against it.</summary>
+    public bool LacksNet(ColumnName wanted) => wanted._words.Any(IsNet) && !_words.Any(IsNet) && _words.Any(ValueName.IsPriceWord);
+
+    /// <summary>With a discount beside it a price is the one before the discount.</summary>
+    public bool IsDiscount => _words.Any(word => word.StartsWith("rabatt", StringComparison.Ordinal) || word is "discount" or "nachlass");
+
     /// <summary>How far apart two names are, null when they do not belong together. Smaller is closer.</summary>
     public int? DistanceTo(ColumnName other)
     {
@@ -202,15 +209,17 @@ internal sealed partial class ColumnName
         }
 
         var (small, big) = _words.Length <= other._words.Length ? (this, other) : (other, this);
-        if (small._words.Any(word => word.Length > 1 && !IsNumber(word)) && small._words.All(big._words.Contains))
+        var common = small._words.Where(big._words.Contains).ToList();
+        if (common.Exists(word => word.Length > 1 && !IsNumber(word)))
         {
-            if (small._words.Any(Ordering.Contains) && !big._words.Where(small._words.Contains).SequenceEqual(small._words))
-            {
-                return null;
-            }
+            var (less, more) = (small._words.Except(common).ToList(), big._words.Except(common).ToList());
 
-            var more = big._words.Except(small._words).ToList();
-            return more.TrueForAll(word => big.IsHarmless(word, small)) ? 10 + more.Count : null;
+            // "Preis EUR" and "Preis netto" are both a price with a word that changes nothing
+            if (less.TrueForAll(word => Harmless.Contains(word)) && !(less.Count > 0 && common.TrueForAll(Harmless.Contains)))
+            {
+                var isTurned = common.Exists(Ordering.Contains) && !big._words.Where(common.Contains).SequenceEqual(common);
+                return !isTurned && more.TrueForAll(word => big.IsHarmless(word, small)) ? 10 + less.Count + more.Count : null;
+            }
         }
 
         var typos = small._words.Zip(big._words).Where(pair => pair.First != pair.Second).ToList();
@@ -240,6 +249,8 @@ internal sealed partial class ColumnName
 
     /// <summary>The numbers that tell two columns apart. EAN 13 is only the length of the EAN.</summary>
     private IEnumerable<string> Counting() => _words.Where(word => IsNumber(word) && !(_isGtin && word == "13"));
+
+    private static bool IsNet(string word) => word is "netto" or "net";
 
     private static bool IsNumber(string word) => char.IsDigit(word[0]);
 

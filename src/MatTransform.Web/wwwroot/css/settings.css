@@ -1,0 +1,53 @@
+/* ---- the settings ---- */
+.tf-settings { display: grid; gap: var(--mat-space-5); }
+.tf-settings__page { display: flex; flex-direction: column; gap: var(--mat-space-5); min-width: 0; }
+.tf-host { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: start; gap: var(--mat-space-4); }
+@media (min-width: 1000px) {
+  .tf-settings { grid-template-columns: 210px minmax(0, 1fr); align-items: start; gap: var(--mat-space-6); }
+}
+@media (max-width: 999px) { /* no room beside the page: the tabs lie above it as a row */
+  .tf-settings__tabs { flex-direction: row; padding-right: 0; border-right: 0; overflow-x: auto; }
+}
+
+/* ---- the lists of people: both with the same columns, and a long name takes no room from the others ---- */
+.tf-people .mat-avatar { width: 30px; height: 30px; font-size: var(--mat-fs-xs); }
+@media (min-width: 721px) {
+  .tf-people table { table-layout: fixed; }
+  .tf-people th:nth-child(2) { width: 150px; }
+  .tf-people th:nth-child(3) { width: 190px; }
+  .tf-people th:nth-child(4) { width: 136px; }
+  .tf-people td:nth-child(3) { white-space: nowrap; }
+}
+@media (max-width: 720px) { /* a card: what is known about the person stands in one line below the address */
+  .tf-people { --mat-table-pad-y: var(--mat-space-2); }
+  .tf-people td:nth-child(2) { margin-left: calc(30px + var(--mat-space-3)); }
+  .tf-people td:nth-child(2)::after { content: "·"; margin-left: var(--mat-space-3); }
+}
+
+/* ---- backups ---- */
+.tf-head { justify-content: space-between; }
+.tf-head .mat-btn .mat-icon { color: inherit; font-size: 1.15em; }
+.tf-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-5); }
+.tf-foot p, .tf-restore + .mat-card__foot p { margin: 0; }
+.tf-restore + .mat-card__foot { flex-direction: column; align-items: flex-start; gap: var(--mat-space-1); }
+.tf-restore .tf-sub { padding-left: calc(20px + var(--mat-space-3)); }
+.tf-nothing { padding: var(--mat-space-5); }
+.tf-nothing h2 { display: flex; align-items: center; gap: var(--mat-space-3); margin: 0; font-size: var(--mat-fs-lg); }
+.tf-nothing h2 .mat-icon { flex: none; color: var(--mat-success); font-size: 1.4em; }
+.tf-nothing p { margin: var(--mat-space-2) 0 0; }
+.tf-foot p { flex: 1 1 300px; font-size: var(--mat-fs-sm); }
+.tf-foot .mat-btn { margin-inline: calc(var(--mat-space-3) * -1); }
+.tf-backups, .tf-restore { --mat-table-pad-x: var(--mat-card-pad, var(--mat-space-6)); } /* the first column begins where the heading of the card does */
+.tf-keep { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--mat-space-4); }
+.tf-keep .mat-field { flex: 0 1 280px; }
+.tf-same { display: flex; align-items: center; gap: var(--mat-space-3); color: var(--mat-text-muted); }
+.tf-restore .mat-check { align-items: center; min-height: 0; }
+.tf-restore .mat-check input { margin: 0; }
+.tf-restore .tf-news { font-weight: 650; }
+.tf-restore td:not(.tf-news, .mat-table__primary) { color: var(--mat-text-muted); }
+@media (max-width: 720px) {
+  .tf-head { flex-direction: column; align-items: stretch; }
+  .tf-head .mat-btn { width: 100%; }
+
+  .tf-restore .tf-zero { display: none !important; } /* only what there is; the rows as cards come from the toolkit with a stronger rule */
+}

@@ -1,0 +1,13 @@
+@page "/error"
+@model ErrorModel
+@{
+  Layout = "_LayoutPublic";
+  ViewData["Title"] = T["Error." + Model.Code];
+  ViewData["Sub"] = T["Error." + Model.Code + ".Text"];
+  ViewData["LanguageBack"] = "/";
+}
+@if (Model.Again is { } again)
+{
+  <a class="mat-btn mat-btn--primary mat-btn--block" href="@again">@UiHtml.Icon("refresh")<span>@T["Error.Again"]</span></a>
+}
+<a class="mat-btn @(Model.Again is null ? "mat-btn--primary" : "mat-btn--secondary") mat-btn--block" href="/">@UiHtml.Icon("home")<span>@T["Error.Home"]</span></a>

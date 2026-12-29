@@ -1,0 +1,22 @@
+@model ComparedTable
+@if (Model.Parts.Count == 0)
+{
+  <div class="mat-empty mat-empty--framed"><span class="mat-empty__icon">@UiHtml.Icon("check-circle")</span><div class="mat-empty__title">@T["Profiles.Same"]</div></div>
+}
+else
+{
+  <p class="mat-muted">@T.Count(Model.Parts.Count, "Profiles.Differences")</p>
+  <mat-table caption="@T["Profiles.Compare.Title"]" class="tf-compare">
+    <thead><tr><th scope="col">@T["Profiles.What"]</th>@foreach (var (name, sub) in new[] { (Model.Before, Model.BeforeSub), (Model.After, Model.AfterSub) }) { <th scope="col">@name@if (sub is not null) { <small>@sub</small> }</th> }</tr></thead>
+    <tbody>
+      @foreach (var part in Model.Parts)
+      {
+        <tr>
+          <th scope="row">@part.Name</th>
+          <td data-label="@Model.Before">@part.Before</td>
+          <td data-label="@Model.After"><strong>@part.After</strong></td>
+        </tr>
+      }
+    </tbody>
+  </mat-table>
+}

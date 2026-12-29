@@ -1,0 +1,62 @@
+@page "/deliveries/{id:long}/rows"
+@model RowsModel
+@{
+  ViewData["Title"] = T["Out.HeldBack"];
+  ViewData["Sub"] = T.Rows(Model.Run.Read, Model.Run.Dropped, Model.Run.HeldBack);
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries"), new(Model.FileName, $"/deliveries/{Model.Id}") };
+  var here = $"/deliveries/{Model.Id}/rows";
+}
+@if (Model.HasBoth)
+{
+  <mat-tabs label="@T["Out.HeldBack"]">
+    <mat-tab href="@here" active="@(!Model.ShowsLeft)">@T["Rows.Show.Wrong"] <span class="tf-count">@UiHtml.Number(Model.Run.HeldBack)</span></mat-tab>
+    <mat-tab href="@(here)?left=true" active="@Model.ShowsLeft">@T["RowRules.LeftBy"] <span class="tf-count">@UiHtml.Number(Model.Run.Dropped)</span></mat-tab>
+  </mat-tabs>
+}
+<form method="post" action="/deliveries/@Model.Id?handler=Open" asp-antiforgery="true">
+  <section class="mat-card tf-lines">
+    <div class="tf-result" tabindex="0" role="region" aria-label="@T["Out.HeldBack"]">
+      <table class="tf-sheet tf-held">
+        <thead><tr><th scope="col" class="tf-right">@T["Bench.Row"]</th><th scope="col">@T["Rows.Why"]</th>@foreach (var column in Model.Run.Held.Columns) { <th scope="col">@T.Column(column)</th> }</tr></thead>
+        <tbody>
+          @foreach (var row in Model.Rows)
+          {
+            <tr>
+              <th scope="row" class="tf-right">@row.Number</th>
+              <td data-label="@T["Rows.Why"]" class="tf-held__why">
+                @if (row.By is { } by)
+                {
+                  var rule = RowRuleLook.Sentence(Model.Run.Input, by);
+                  <span>@rule @if (Model.MayOpen) { <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" name="Place" value="@WorkPlace.Of(by, row.Number)" aria-label="@T["Rows.Rule.Row", row.Number, rule]">@T["Rows.Rule"]</button> }</span>
+                }
+                @foreach (var reason in row.Reasons)
+                {
+                  var text = reason.Text(PageTexts.Language, Model.Names);
+                  <span>@text @if (Model.MayOpen) { <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" name="Place" value="@(reason.Rule is { } rule ? WorkPlace.Of(rule, row.Number) : WorkPlace.Of(reason.Field, row.Number))" aria-label="@T["Rows.Fix.Row", row.Number, text]">@T["Rows.Fix"]</button> }</span>
+                }
+              </td>
+              @foreach (var (at, cell) in row.Cells.Index())
+              {
+                <td data-label="@T.Column(Model.Run.Held.Columns[at])">@(cell is null ? "" : EngineText.Of(PageTexts.Language, cell))</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (Model.Whole is not null || Model.IsCut)
+    {
+      <div class="mat-card__foot">
+        @if (Model.IsCut)
+        {
+          <p class="mat-muted">@T["Rows.First", Model.Rows.Count, UiHtml.Number(Model.All)]</p>
+        }
+        @if (Model.Whole is { } file)
+        {
+          <a class="mat-btn mat-btn--ghost mat-btn--sm" id="all" href="/deliveries/@Model.Id/files/@file.Id" download="@file.FileName">@UiHtml.Icon("download")<span>@T["Rows.Download", T.Count(file.Rows, "Deliveries.Rows")]</span></a>
+        }
+      </div>
+    }
+  </section>
+</form>
+<div class="mat-btn-row"><a class="mat-btn mat-btn--secondary" href="/deliveries/@Model.Id">@UiHtml.Icon("chevron-left")<span>@T["Bench.ToDelivery"]</span></a></div>

@@ -1,0 +1,18 @@
+@page "/account/email"
+@model EmailModel
+@{
+  ViewData["Title"] = T["Email.Title"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Account"], "/account") };
+  ViewData["Narrow"] = true;
+  var focus = Model.FocusOn("Email");
+}
+<form class="mat-form" method="post" action="/account/email" novalidate asp-antiforgery="true">
+  <partial name="_Problem" model="ViewData.ModelState" />
+  <div class="mat-card">
+    <div class="mat-card__body mat-form">
+      <partial name="_Email" model="@(new EmailField(Model.Email, focus == "Email", "email", T["Email.New"]))" />
+      <partial name="_Password" model="@(new PasswordField(New: false, focus == "Password"))" />
+    </div>
+  </div>
+  <mat-buttons save="@T["Page.Save"]" back="/account" />
+</form>

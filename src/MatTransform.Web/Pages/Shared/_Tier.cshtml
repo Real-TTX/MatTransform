@@ -1,0 +1,8 @@
+@model (string? From, string? To, IReadOnlyList<Choice> Names)
+<div class="tf-pair" data-line>
+  @foreach (var (name, value, label) in new[] { ("From", Model.From, T["RowRules.Quantity"]), ("To", Model.To, T["RowRules.Price"]) })
+  {
+    <label><span>@label</span><select class="mat-select" name="@name"><option value=""></option>@foreach (var choice in Model.Names) { <option value="@choice.Value" selected="@(choice.Value == value)">@choice.Label</option> }</select></label>
+  }
+  <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon" data-remove-line aria-label="@T["RowRules.Tier.Remove"]" data-tip="@T["RowRules.Tier.Remove"]">@UiHtml.Icon("x")</button>
+</div>

@@ -1,0 +1,24 @@
+@page "/settings/people/invite"
+@model InviteModel
+@{
+  ViewData["Title"] = T["People.Invite"];
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Settings"], "/settings"), new(T["People.Title"], "/settings/people") };
+  ViewData["Narrow"] = true;
+}
+@if (Model.Link is { } link)
+{
+  <partial name="_OnceLink" model="link" />
+  <div class="mat-btn-row mat-btn-row--plain"><a class="mat-btn mat-btn--secondary" href="/settings/people">@UiHtml.Icon("check")<span>@T["Page.Done"]</span></a></div>
+}
+else
+{
+  <form class="mat-form" method="post" action="/settings/people/invite" novalidate asp-antiforgery="true">
+    <partial name="_Problem" model="ViewData.ModelState" />
+    <div class="mat-card">
+      <div class="mat-card__body mat-form">
+        <partial name="_PersonFields" model="@(new PersonFields(Model.Name, Model.Email, Model.Role, Model.FocusOn("Name")))" />
+      </div>
+    </div>
+    <mat-buttons save="@T["People.Invite"]" save-icon="mail" back="/settings/people" />
+  </form>
+}

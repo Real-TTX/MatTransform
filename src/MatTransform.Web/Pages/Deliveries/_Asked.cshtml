@@ -1,0 +1,92 @@
+@using MatTransform.Core.Profiles
+@model (AskedColumn One, QuestionModel Page)
+@* One missing column: what stood in it last time beside the column that it may be now, and the answers. *@
+@{
+  var (asked, input, name) = (Model.One.Asked, Model.One.Input, $"Answers[{Model.One.Place}]");
+  var (id, page) = ($"asked-{Model.One.Place}", Model.Page);
+  var candidate = input.Candidate is { Length: > 0 } proposed ? page.Question.Offers.FirstOrDefault(offer => offer.Name == proposed) : null;
+  var choices = new List<(AnswerChoice Value, string Text)>();
+  if (candidate is not null)
+  {
+    if (page.MayTeach)
+    {
+      choices.Add((AnswerChoice.Always, T["Question.Always", T.Column(candidate.Name)]));
+    }
+    choices.Add((AnswerChoice.Once, T["Question.Once", T.Column(candidate.Name)]));
+  }
+  if (candidate is not null || asked.CanStayEmpty)
+  {
+    choices.Add((AnswerChoice.Other, T[candidate is null ? "Question.InFile" : "Question.Other"]));
+  }
+  if (asked.CanStayEmpty)
+  {
+    choices.Add((AnswerChoice.Empty, T[asked.IsForRules ? "Question.WithoutRule" : "Question.Empty"]));
+  }
+  var samples = new List<(string Name, string When, FoundColumn Column)>();
+  if (asked.Before is { } before)
+  {
+    samples.Add((asked.Column, page.Question.Before is { } at ? T["Question.Before", T.When(at)] : "", before));
+  }
+  if (candidate is not null)
+  {
+    samples.Add((candidate.Name, T["Question.Now"], candidate));
+  }
+}
+<fieldset class="mat-card tf-asked @(Model.One.Error is null ? "" : "is-invalid")" id="@id" aria-describedby="@id-error">
+  <input type="hidden" name="@(name).Column" value="@asked.Column" />
+  <input type="hidden" name="@(name).Candidate" value="@input.Candidate" />
+  <legend class="mat-sr-only">@T.Column(asked.Column)</legend>
+  <div class="mat-card__head">
+    <h2 class="mat-card__title">@T["Question.Column", T.Column(asked.Column)]</h2>
+    <div class="mat-card__sub">
+      @if (asked.Fields.Count > 0)
+      {
+        <p>@T["Question.For", T.And(asked.Fields)]</p>
+      }
+      @foreach (var rule in QuestionText.Rules(asked))
+      {
+        <p>@rule</p>
+      }
+    </div>
+  </div>
+  <div class="mat-card__body">
+    @if (samples.Count > 0)
+    {
+      <div class="tf-sides">
+        @foreach (var side in samples)
+        {
+          <div>
+            <strong>@T.Column(side.Name)</strong><small>@side.When</small>
+            <ul>
+              @foreach (var sample in side.Column.Samples)
+              {
+                <li>@EngineText.Of(PageTexts.Language, sample)</li>
+              }
+              @if (side.Column.Samples.Count == 0)
+              {
+                <li class="mat-muted">@T["Question.NoSamples"]</li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    }
+    <div class="mat-checks @(candidate is null ? "is-open" : "")">
+      @if (choices.Count == 0)
+      {
+        <input type="hidden" name="@(name).Choice" value="@AnswerChoice.Other" />
+        <label class="mat-label" for="@id-column">@T["Question.InFile"]</label>
+        <partial name="_AskedOther" model="Model" />
+      }
+      @foreach (var (value, text) in choices)
+      {
+        <label class="mat-check"><input type="radio" id="@id-@value" name="@(name).Choice" value="@value" checked="@(input.Choice == value)" /><span class="mat-check__text">@text</span></label>
+        @if (value == AnswerChoice.Other)
+        {
+          <partial name="_AskedOther" model="Model" />
+        }
+      }
+    </div>
+    <p class="mat-error" id="@id-error">@Model.One.Error</p>
+  </div>
+</fieldset>

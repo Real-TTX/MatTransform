@@ -1,0 +1,39 @@
+@using MatTransform.Core.Bench
+@model IndexModel
+@* A known supplier: what is different from the version that new lists are calculated with. *@
+@{
+  var draft = Model.View.Draft;
+  var saved = draft.Saved!;
+  var next = saved.Current + 1;
+  var onOutput = Model.View.Place.Station == BenchStation.Output; // there the buttons stand at the end
+}
+@if (saved.IsSame)
+{
+  <div class="mat-alert mat-alert--info" role="status" id="same">@UiHtml.Icon("info")<div class="mat-alert__body">@T["Bench.Same", saved.By]</div></div>
+}
+else if (saved.IsOvertaken)
+{
+  <form method="post" action="@Model.Here?handler=Discard" asp-antiforgery="true" class="mat-alert mat-alert--warning" role="alert">
+    <input type="hidden" name="Revision" value="@draft.Revision" data-now />
+    <input type="hidden" name="Over" value="@saved.Current" />
+    @UiHtml.Icon("alert")
+    <div class="mat-alert__body">
+      <strong class="mat-alert__title">@T["Bench.Overtaken", saved.By, saved.Current]</strong>
+      <p>@T["Bench.Overtaken.Then", saved.Current]</p>
+      <div class="mat-alert__actions">
+        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="save-over" formaction="@Model.Here?handler=Save">@T["Bench.Overtaken.Save", next]</button>
+        <a class="mat-btn mat-btn--ghost mat-btn--sm" id="compare" href="/workbench/@draft.Id/compare">@T["Profiles.Compare"]</a>
+        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" id="discard" data-confirm-title="@T["Bench.Discard.Ask"]" data-confirm="@T["Bench.Discard.Then", saved.Current]" data-confirm-ok="@T["Bench.Discard"]" data-confirm-danger>@T["Bench.Overtaken.Load", saved.Current]</button>
+      </div>
+    </div>
+  </form>
+}
+else if (saved.Changes > 0 && !onOutput)
+{
+  <form method="post" action="@Model.Here?handler=Save" asp-antiforgery="true" class="tf-savebar">
+    <input type="hidden" name="Revision" value="@draft.Revision" data-now />
+    <span class="mat-pill mat-pill--warn">@T["Bench.NotSaved"]</span>
+    <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" id="discard" formaction="@Model.Here?handler=Discard" data-confirm-title="@T["Bench.Discard.Ask"]" data-confirm="@T["Bench.Discard.Then", saved.Current]" data-confirm-ok="@T["Bench.Discard"]" data-confirm-danger>@T["Bench.Discard"]</button>
+    <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" id="save">@UiHtml.Icon("save")<span>@T["Bench.SaveAs", next]</span></button>
+  </form>
+}

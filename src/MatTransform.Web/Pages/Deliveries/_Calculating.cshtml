@@ -1,0 +1,14 @@
+@model ShowModel
+@* How far the calculation is. The page looks again every two seconds. *@
+<div class="mat-card"><div class="mat-card__body tf-progress">
+  <strong>@T[Model.Result.Progress?.Mode == RunMode.Write ? "Delivery.Writing" : "Delivery.Calculating"]</strong>
+  @if (Model.Result.Progress is { Rows: > 0 } at)
+  {
+    <progress max="100" value="@at.Percent" aria-label="@T["Delivery.Calculating"]">@at.Percent %</progress>
+    <span class="mat-muted">@T["Delivery.Progress", UiHtml.Number(at.Done), UiHtml.Number(at.Rows)]@(at.Files > 1 ? ", " + T["Delivery.Progress.File", at.File, at.Files] : "")</span>
+  }
+  else
+  {
+    <progress aria-label="@T["Delivery.Calculating"]"></progress>
+  }
+</div></div>

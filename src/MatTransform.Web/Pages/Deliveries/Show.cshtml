@@ -1,0 +1,221 @@
+@page "/deliveries/{id:long}"
+@model ShowModel
+@{
+  var one = Model.Delivery;
+  var number = one.State == DeliveryState.Question ? 0 : Math.Max(one.Learned ?? 0, Model.Result.Shown?.VersionNumber ?? 0); // while a question is open nothing is calculated yet
+  ViewData["Title"] = one.FileName;
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Deliveries"], "/deliveries") };
+  ViewData["Pill"] = DeliveryLook.Of(one.State);
+  ViewData["Heading"] = one.Supplier;
+  ViewData["Sub"] = string.Join(" · ", new[] { one.Supplier is null ? null : one.FileName, T.At(one.At), one.PersonName, one.ProfileId is null && number > 0 ? T["Delivery.Version", number] : null }.OfType<string>());
+  ViewData["SubLink"] = one.ProfileId is { } profile ? new Crumb(number > 0 ? T["Delivery.Version", number] : T["Choose.Profile"], $"/profiles/{profile}") : null;
+  var run = Model.Result.Run;
+  var isDone = one.State == DeliveryState.Done;
+  var stopped = isDone ? Model.Result.Stopped : one.State == DeliveryState.Check && run is { IsBlocked: true } ? run.Reasons : [];
+  var mayOpen = Model.MayOpen && stopped.Count == 0;
+  var waits = one.State == DeliveryState.Check && stopped.Count == 0 && run is not null ? run.Reasons.Where(reason => !reason.IsHint && reason.Code != CheckCode.KnownLists).ToList() : [];
+  var alone = !mayOpen && (!Model.MayWork || one.State is not (DeliveryState.Unreadable or DeliveryState.Failed) && !one.CanRelease && !one.CanAnswerAgain); // without another button beside it there is room for its word on a phone
+  ViewData["Again"] = Model.Again;
+}
+<partial name="_FormNotes" model="Model" />
+@if (Model.Asking is { } asking)
+{
+  <form method="post" action="@Model.Here?handler=Open" asp-antiforgery="true" class="mat-alert mat-alert--warning" role="alert" id="asking">
+    <input type="hidden" name="Place" value="@Model.Place" />
+    @UiHtml.Icon("alert")
+    <div class="mat-alert__body">
+      @(asking.From is { } from ? T["Delivery.Asking", from] : T["Delivery.Asking.Gone"])
+      <div class="mat-alert__actions">
+        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" name="Keep" value="true">@T["Delivery.Asking.Keep"]</button>
+        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" name="Keep" value="false">@T["Bench.Discard"]</button>
+      </div>
+    </div>
+  </form>
+}
+@if (!one.HasOriginal || Model.Result.Gone.Count > 0)
+{
+  <div class="mat-alert mat-alert--warning" role="status" id="gone">@UiHtml.Icon("alert")<div class="mat-alert__body">@T["Delivery.Gone"]</div></div>
+}
+@if (one.Before is { } before)
+{
+  <div class="mat-alert mat-alert--info">@UiHtml.Icon("copy")<div class="mat-alert__body">@T["Delivery.Before"] <a href="/deliveries/@before.Id">@T.When(before.At)</a>.</div></div>
+}
+@if (one.State is DeliveryState.Choosing or DeliveryState.Drafting && Model.MayWork)
+{
+  <div class="mat-card tf-next-step">
+    <p>@(one.Draft is { } draft ? ShowModel.StateOf(draft) : T[one.HasChoice ? "Choose.Which" : Model.MayEdit ? "Choose.Sub" : "Choose.Others"])</p>
+    @if (Model.MayEdit || Model.MayChoose)
+    {
+      <a class="mat-btn mat-btn--primary" href="@(one.Draft is null ? $"/import/{one.Id}" : $"/workbench/{one.Draft.Id}")"><span>@T[one.Draft is null ? "Delivery.Choose" : "Delivery.GoOn"]</span>@UiHtml.Icon("chevron-right")</a>
+    }
+  </div>
+}
+@if (one.State == DeliveryState.Question)
+{
+  <div class="mat-card tf-next-step" data-news>
+    <p>@QuestionText.Short(Model.Questions)</p>
+    @if (Model.MayWork)
+    {
+      <a class="mat-btn mat-btn--primary" id="answer" href="@Model.Here/question"><span>@T["Delivery.Answer"]</span>@UiHtml.Icon("chevron-right")</a>
+    }
+  </div>
+}
+@if (Model.MayWork && one.Changed is not null)
+{
+  <form method="post" action="@Model.Here?handler=Calculate" asp-antiforgery="true" class="mat-alert mat-alert--info" id="changed">
+    <input type="hidden" name="Run" value="@run!.Id" />
+    @UiHtml.Icon("refresh")
+    <div class="mat-alert__body">
+      @T[one.Changed.IsProfile ? "Delivery.Changed.Profile" : "Delivery.Changed.Program"]
+      <div class="mat-alert__actions"><button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm">@T["Delivery.Calculate"]</button></div>
+    </div>
+  </form>
+}
+@if (stopped.Count > 0)
+{
+  <div class="mat-alert mat-alert--danger" data-news>
+    @UiHtml.Icon("x-circle")
+    <div class="mat-alert__body">
+      <strong class="mat-alert__title">@T[isDone ? "Delivery.Blocked.Again" : "Delivery.Blocked"]</strong>
+      @foreach (var line in BlockedText.Lines(stopped.Where(reason => reason.IsNews || reason.Blocks), run!.Input))
+      {
+        <p>@line</p>
+      }
+      @if (Model.MayOpen)
+      {
+        <form class="mat-alert__actions" method="post" action="@Model.Here?handler=Open" asp-antiforgery="true"><button type="submit" class="mat-btn mat-btn--primary mat-btn--sm" name="Place" value="@BlockedText.PlaceOf(stopped, run!.Input, run.Rules)">@UiHtml.Icon("edit")<span>@T["Rows.Fix"]</span></button></form>
+      }
+      else if (!Model.MayEdit)
+      {
+        <p>@T["Delivery.Blocked.Others"]</p>
+      }
+    </div>
+  </div>
+}
+else if (waits.Count > 0)
+{
+  var isOdd = waits.Exists(reason => reason.IsOdd || reason.IsNews);
+  var last = isOdd ? one.Last : null;
+  var earlier = waits.Select(reason => reason.Delivery).OfType<long>().Distinct().Where(id => id != last?.Id).ToList(); // the lists that the reasons speak of
+  <div class="mat-alert @(isOdd ? "mat-alert--warning" : "mat-alert--info")" id="reasons" data-news>
+    @UiHtml.Icon(isOdd ? "alert" : "info")
+    <div class="mat-alert__body tf-reasons">
+      <strong class="mat-alert__title">@T[Model.Result.Written is null ? "Delivery.NotYet" : "Delivery.NotYet.Again"]</strong>
+      @foreach (var reason in waits)
+      {
+        <p>@reason.Text(PageTexts.Language)</p>
+      }
+      @if (last is not null || earlier.Count > 0)
+      {
+        <div class="mat-alert__actions">
+          @foreach (var id in earlier)
+          {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/deliveries/@id">@T["Delivery.Earlier"]</a>
+          }
+          @if (last is not null)
+          {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" id="last" href="/deliveries/@last.Id">@T["Delivery.Last", T.From(last.At)]</a>
+          }
+        </div>
+      }
+    </div>
+  </div>
+}
+@if (one.State is DeliveryState.Choosing or DeliveryState.Drafting && one.Found?.Others is { } others)
+{
+  <div class="mat-alert mat-alert--warning">@UiHtml.Icon("alert")<div class="mat-alert__body">@CheckReason.Of(others).Text(PageTexts.Language)</div></div>
+}
+<div class="tf-split tf-split--wide">
+  <div class="tf-column">
+  @switch (one.State)
+  {
+    case DeliveryState.Reading:
+      <div class="mat-card"><div class="mat-card__body tf-state"><span class="mat-spinner mat-spinner--lg" aria-hidden="true"></span><strong>@T["Delivery.Reading"]</strong></div></div>
+      break;
+    case DeliveryState.Calculating:
+      <partial name="_Calculating" model="Model" />
+      break;
+    case DeliveryState.Check when run is not null:
+      @if (run.Read > 0 && (stopped.Count == 0 || run.Findings.Count + run.Dropped > 0))
+      {
+        <partial name="_Hints" model="Model" />
+      }
+      @if (stopped.Count > 0 && one.Found is not null)
+      {
+        <partial name="_Columns" model="Model" />
+      }
+      break;
+    case DeliveryState.Done when Model.Result.Written is not null:
+      <partial name="_Written" model="Model" />
+      <partial name="_Hints" model="Model" />
+      break;
+    case DeliveryState.Unreadable when one.Reason is { } reason:
+      <div class="mat-alert mat-alert--danger" data-news>
+        @UiHtml.Icon("x-circle")
+        <div class="mat-alert__body"><strong class="mat-alert__title">@reason.Heading(PageTexts.Language)</strong><p>@reason.WayOut(PageTexts.Language)</p></div>
+      </div>
+      break;
+    case DeliveryState.Failed:
+      <div class="mat-alert mat-alert--danger" data-news>
+        @UiHtml.Icon("alert")
+        <div class="mat-alert__body"><strong class="mat-alert__title">@(one.Reason?.Heading(PageTexts.Language) ?? T[one.Kind is null ? "Deliveries.Failed" : "Deliveries.NotCalculated"])</strong><p>@(one.Reason?.WayOut(PageTexts.Language) ?? T["Delivery.Failed.Do"])</p></div>
+      </div>
+      break;
+    default:
+      <partial name="_Columns" model="Model" />
+      break;
+  }
+  @if (one.State != DeliveryState.Done && Model.Result.Written is not null)
+  {
+    <partial name="_Written" model="Model" />
+  }
+  </div>
+  <div class="tf-column">
+  @if (one.State == DeliveryState.Check && stopped.Count == 0 && run is { Read: > 0 })
+  {
+    <partial name="_PutOut" model="Model" />
+  }
+  <section class="mat-card">
+    <div class="mat-card__head"><h2 class="mat-card__title">@T["Delivery.History"]</h2></div>
+    <div class="mat-card__body">
+      <ol class="mat-timeline">
+        @foreach (var line in one.History)
+        {
+          <li class="@ShowModel.Look(line.Level)"><time class="mat-timeline__time">@T.At(line.At)</time>@line.Text@if (line.Who is not null) { <span class="mat-muted"> · @line.Who</span> }</li>
+        }
+      </ol>
+    </div>
+  </section>
+  </div>
+</div>
+<form method="post" action="@Model.Here?handler=Delete" asp-antiforgery="true" class="mat-btn-row mat-btn-row--form">
+  @if (Model.MayWork && one.State == DeliveryState.Unreadable)
+  {
+    <a class="mat-btn mat-btn--primary" href="/import">@UiHtml.Icon("upload")<span>@T["Delivery.Other"]</span></a>
+  }
+  @if (Model.MayWork && one.State == DeliveryState.Failed)
+  {
+    <button type="submit" class="mat-btn mat-btn--primary" formaction="@Model.Here?handler=Retry">@UiHtml.Icon("refresh")<span>@T["Delivery.Retry"]</span></button>
+  }
+  @if (Model.MayWork && one.CanAnswerAgain)
+  {
+    <a class="mat-btn mat-btn--secondary" href="@Model.Here/question">@UiHtml.Icon("help-circle")<span>@T["Delivery.AnswerAgain"]</span></a>
+  }
+  @if (mayOpen)
+  {
+    <button type="submit" class="mat-btn mat-btn--secondary" formaction="@Model.Here?handler=Open">@UiHtml.Icon("edit")<span>@T["Delivery.Open"]</span></button>
+  }
+  @if (Model.MayWork && one.CanRelease)
+  {
+    <a class="mat-btn mat-btn--secondary" id="release" href="/import/@one.Id">@UiHtml.Icon("refresh")<span>@T["Delivery.Release"]</span></a>
+  }
+  @if (one.HasOriginal)
+  {
+    <a class="mat-btn mat-btn--secondary @(alone ? "" : "mat-btn--collapse")" href="@Model.Here/original" download aria-label="@T["Delivery.Original"]">@UiHtml.Icon("download")<span>@T["Delivery.Original"]</span></a>
+  }
+  @if (Model.MayDelete)
+  {
+    <span class="mat-btn-row__spacer"></span>
+    <button type="submit" class="mat-btn mat-btn--danger mat-btn--collapse" aria-label="@T["Page.Delete"]" data-tip="@T["Page.Delete"]" data-confirm-title="@T["Page.DeleteAsk", one.FileName]" data-confirm="@T[one.Draft is not null ? "Delivery.Delete.ThenDraft" : Model.Result.Written is not null ? "Delivery.Delete.ThenFiles" : "Delivery.Delete.Then"]" data-confirm-ok="@T["Page.Delete"]" data-confirm-danger>@UiHtml.Icon("trash")<span>@T["Page.Delete"]</span></button>
+  }
+</form>

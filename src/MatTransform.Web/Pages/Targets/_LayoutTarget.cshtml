@@ -1,0 +1,19 @@
+@model TargetPage
+@{
+  // The frame of a target: its tabs.
+  Layout = "_Layout";
+  var (target, path) = (Model.Target, Context.Request.Path.Value);
+  ViewData["Title"] = target.Name;
+  ViewData["Sub"] = target.Description;
+  ViewData["Parents"] = new Crumb[] { new(T["Nav.Targets"], "/targets") };
+}
+<mat-tabs label="@target.Name">
+  <mat-tab href="@Model.Here" active="@(path == Model.Here)">@T["Targets.Fields"] <span class="tf-count">@target.Parts.Fields.Rows.Count</span></mat-tab>
+  <mat-tab href="@Model.Here/words" active="@(path == Model.Here + "/words")">@T["Targets.Words"] <span class="tf-count">@target.Parts.Words.Rows.Count</span></mat-tab>
+  <mat-tab href="@Model.Here/outputs" active="@(path == Model.Here + "/outputs")">@T["Targets.Outputs"] <span class="tf-count">@target.Outputs.Count</span></mat-tab>
+  @if (Model.MayEdit)
+  {
+    <mat-tab href="@Model.Here/details" active="@(path == Model.Here + "/details")">@T["Targets.Details"]</mat-tab>
+  }
+</mat-tabs>
+@RenderBody()

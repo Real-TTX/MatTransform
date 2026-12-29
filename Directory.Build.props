@@ -15,6 +15,14 @@
     <Company>Matthias Schmoldt</Company>
     <Product>MatTransform</Product>
     <Authors>Matthias Schmoldt</Authors>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <!-- The toolkit MatUi is a copy of the tag matui-v0.22.0 of MatDesign in lib/MatUi. scripts/update-matui.sh refreshes it. -->
+  <PropertyGroup>
+    <MatUiVersion>0.22.0</MatUiVersion>
+    <EfCoreVersion>10.0.11</EfCoreVersion>
+    <NpgsqlEfVersion>10.0.3</NpgsqlEfVersion>
   </PropertyGroup>
 
   <!-- ============================================================= -->
@@ -41,7 +49,7 @@
     <!-- Numeric AssemblyVersion/FileVersion components are capped at 65534, so they are kept stable
          at <major>.<minor>.0.0 and the (potentially large) build number lives only in the string
          Version / InformationalVersion below. -->
-    <Version>$(MatTransformMajor).$(MatTransformMinor).$(BuildNumber)</Version>
+    <Version Condition="'$(MSBuildProjectName)' != 'MatUi'">$(MatTransformMajor).$(MatTransformMinor).$(BuildNumber)</Version>
     <AssemblyVersion>$(MatTransformMajor).$(MatTransformMinor).0.0</AssemblyVersion>
     <FileVersion>$(MatTransformMajor).$(MatTransformMinor).0.0</FileVersion>
 

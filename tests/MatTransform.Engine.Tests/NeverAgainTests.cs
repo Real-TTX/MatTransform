@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using MatTransform.Engine.Mapping;
 using MatTransform.Engine.Reading;
 using MatTransform.Engine.Rules;
@@ -84,6 +85,43 @@ public sealed class NeverAgainTests
         using var table = Make.Csv("Nr;Preis\nA1;12,50\nA2;13,50\nA3;14.50");
         var finding = Assert.Single(Make.Run(table, null, null, Article[0], Article[1]).Check().Findings);
         Assert.Equal((ProblemCode.EnglishNumber, 1, "14.50"), (finding.Code, finding.Rows, finding.Example));
+    }
+
+    /// <summary>Forty blank lines behind the first one made the search for a web page try each of a million million ways. Every request that opens such a file would have hung.</summary>
+    [Theory]
+    [InlineData("<?xml version=\"1.0\"?>", "<list><item><sku>A1</sku></item><item><sku>A2</sku></item></list>")]
+    [InlineData("<!-- prices -->", "<list><item><sku>A1</sku></item><item><sku>A2</sku></item></list>")]
+    [InlineData("<?xml version=\"1.0\"?>", "Workbook")]
+    [InlineData("", "sku\nA1\nA2")]
+    public void Blank_lines_do_not_stop_the_reader(string first, string rest)
+    {
+        var bytes = Encoding.UTF8.GetBytes($"{first}{new string('\n', 40)}{rest}");
+        AssertQuick(() => Record.Exception(() => FileKinds.Detect(new MemoryStream(bytes), "list.csv")));
+        AssertQuick(() => Record.Exception(() => FileKinds.Detect(new MemoryStream(bytes), "list.xml")));
+    }
+
+    [Theory]
+    [InlineData("12,50", "x")]
+    [InlineData("12,50 EUR", "x")]
+    [InlineData("12,50 EUR/", "x")]
+    [InlineData("12,50 (", ")")]
+    [InlineData("x", "12,50")]
+    [InlineData("-", "12,50 x")]
+    [InlineData("", "- 12,50 x")]
+    public void A_thousand_blanks_in_a_cell_do_not_stop_the_reader(string first, string rest)
+    {
+        var cell = $"{first}{new string(' ', 1000)}{rest}";
+        AssertQuick(() => Make.One(FieldType.Money, cell, new FirstNumber()));
+        AssertQuick(() => Make.One(FieldType.Number, cell));
+    }
+
+    /// <summary>The first call is left out, because it is the one that compiles.</summary>
+    private static void AssertQuick(Action work)
+    {
+        work();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        work();
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 100);
     }
 
     /// <summary>The recipe for German lists, on a cell or a whole file the supplier has written the other way.</summary>
@@ -251,7 +289,7 @@ public sealed class NeverAgainTests
         {
             var run = Make.Run(table, profile);
             Assert.Equal([2, 4, 5], run.Rows().Where(row => !row.HeldBack).Select(row => row.Number));
-            Assert.Equal([3, 6], Assert.Single(run.Check().Findings).FirstRows);
+            Assert.Equal([3, 6], Assert.Single(run.Check().Findings, finding => finding.Blocks).FirstRows); // the blank in front of what was cut off is a hint
         }
     }
 
@@ -262,4 +300,50 @@ public sealed class NeverAgainTests
         Assert.Equal(new Problem(ProblemCode.AboveMaximum, "190", 100), Make.One(tax, "190").Problem);
         Assert.Equal(new Problem(ProblemCode.BelowMinimum, "-1", 0), Make.One(tax, "-1").Problem);
     }
+
+    /// <summary>A small file once ended the whole program: every element inside another one took a piece of the stack.</summary>
+    [Fact]
+    public void A_template_inside_itself_a_thousand_times_is_refused()
+    {
+        var deep = string.Concat(Enumerable.Repeat("<a>", 5000)) + string.Concat(Enumerable.Repeat("</a>", 5000));
+        Assert.Equal(OutputProblem.TooDeep, Refused(new XmlFormat { Template = deep }));
+        Assert.Equal(OutputProblem.TooDeep, Refused(new XmlFormat { Path = string.Concat(Enumerable.Repeat("a/", 5000)) }));
+        Assert.Equal(OutputProblem.TemplateInvalid, Refused(new JsonFormat { Template = new string('[', 5000) + new string(']', 5000) }));
+    }
+
+    /// <summary>Half of an emoji is valid JSON and no text.</summary>
+    [Theory]
+    [InlineData("""{"title":"\ud800","items":[]}""")]
+    [InlineData("""{"\ud800":1,"items":[]}""")]
+    [InlineData("""{"a":[{"b":"\udc00"}],"items":[]}""")]
+    public void A_template_with_half_a_character_is_refused(string template)
+    {
+        Assert.Equal(OutputProblem.TemplateInvalid, Refused(new JsonFormat { Template = template }));
+        Assert.Equal(OutputProblem.TemplateInvalid, Refused(new JsonFormat { Template = template, Path = "items" }));
+    }
+
+    /// <summary>Two steps once made a text of 12 million characters out of one with 49, in every row.</summary>
+    [Fact]
+    public void No_step_blows_up_a_text()
+    {
+        var twice = new ReplaceText("a", new string('a', 500));
+        var outcome = Make.One(FieldType.Text, new string('a', 49), twice, twice);
+        Assert.Equal((ProblemCode.TooLong, Value.Empty), (outcome.Problem?.Code, outcome.Value));
+        Assert.Equal(500, Make.One(FieldType.Text, "a", twice).Value.AsText().Length);
+
+        var whole = new string('a', 120_000);
+        Assert.Equal(whole, Make.One(FieldType.Text, whole, new TidySpaces()).Value.AsText()); // it came like this
+    }
+
+    /// <summary>What is stored as a number means another choice as soon as somebody adds one, and 99 means none.</summary>
+    [Theory]
+    [InlineData("99")]
+    [InlineData("1")]
+    [InlineData("\"1\"")]
+    [InlineData("\"99\"")]
+    [InlineData("\"dividedBy, plusPercent\"")]
+    public void A_choice_is_stored_as_a_word(string choice) =>
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Step>($$"""{"step":"calculate","by":2,"calculation":{{choice}} }""", Profile.Json));
+
+    private static OutputProblem Refused(OutputFormat format) => Assert.Throws<OutputException>(() => Make.Write(format, Make.Csv("Nr;Name\nA1;Rohr"))).Problem;
 }

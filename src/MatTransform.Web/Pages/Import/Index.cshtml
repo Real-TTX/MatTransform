@@ -1,0 +1,38 @@
+@page "/import"
+@model IndexModel
+@{
+  ViewData["Title"] = T["Nav.Import"];
+  ViewData["Narrow"] = true;
+  ViewData["Profile"] = Model.Profile;
+  if (Model.Supplier is { } supplier)
+  {
+    ViewData["Sub"] = T["Import.Of", supplier];
+    ViewData["Parents"] = new Crumb[] { new(T["Nav.Profiles"], "/profiles"), new(supplier, $"/profiles/{Model.Profile}") };
+  }
+}
+<partial name="_Problem" model="ViewData.ModelState" />
+@if (Model.Arrival is { } arrival)
+{
+  <div class="mat-alert mat-alert--danger" role="alert">
+    @UiHtml.Icon("x-circle")
+    <div class="mat-alert__body">
+      <ul class="tf-refused">
+        @foreach (var file in arrival.Refused)
+        {
+          <li><strong>@file.Name</strong><span>@T[file.Reason, [.. file.Values]]</span></li>
+        }
+      </ul>
+    </div>
+  </div>
+  @if (arrival.Added.Count > 0)
+  {
+    <div class="mat-alert mat-alert--success">
+      @UiHtml.Icon("check-circle")
+      <div class="mat-alert__body">
+        @T.Count(arrival.Added.Count, "Import.Others")
+        <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/deliveries">@UiHtml.Icon("box")<span>@T["Import.Show"]</span></a></div>
+      </div>
+    </div>
+  }
+}
+<partial name="_Drop" model="true" />

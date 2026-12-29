@@ -1,0 +1,94 @@
+@using MatTransform.Core.Bench
+@using MatTransform.Core.Profiles
+@model ShowModel
+@* What was found in the rows. Whoever may change the profile gets from each line to its place in the workbench. *@
+@{
+  var run = Model.Result.Shown!;
+  var reasons = run.Reasons.Where(reason => reason.IsHint).ToList();
+  var isOdd = Model.Delivery.State == DeliveryState.Check && Model.IsOdd; // the rows are right, and still something is wrong with the list
+  var known = run.Reasons.FirstOrDefault(reason => reason.Code == CheckCode.KnownLists);
+  var findings = CountedFinding.Sorted(run.Findings).ToList();
+  var shown = Model.ShowsAll ? findings : findings.Take(ShowModel.FirstHints).ToList();
+  var fields = run.Input.Fields.ToDictionary(field => field.Id, field => (field.Name, IsFilled: run.Input.Profile.Fields.FirstOrDefault(mapping => mapping.FieldId == field.Id) is { } mapping && ProfileEdit.IsFilled(mapping)));
+  var hasRows = run.Held.Rows.Count > 0 || run.Held.Left is not null;
+  var left = RowRuleLook.LeftOut(run.Input, run.Rules);
+}
+<section class="mat-card tf-lines">
+  <div class="mat-card__head"><h2 class="mat-card__title">@T["Bench.Hints"]</h2><p class="mat-card__sub">@T.Rows(run.Read, run.Dropped, run.HeldBack)</p></div>
+  @if (reasons.Count + findings.Count == 0 && !run.IsBlocked)
+  {
+    <p class="tf-clear @(isOdd ? "is-plain" : "")">@UiHtml.Icon(isOdd ? "check" : "check-circle")<span>@T[isOdd ? "Rows.NoError" : "Bench.Hints.None"]</span></p>
+  }
+  else if (reasons.Count + findings.Count > 0)
+  {
+    <form method="post" action="@Model.Here?handler=Open" asp-antiforgery="true">
+      <ul class="mat-itemlist tf-hints">
+        @foreach (var reason in reasons)
+        {
+          <li class="mat-item">
+            @if (Model.MayOpen && reason.Code is CheckCode.OtherLists or CheckCode.DamagedCharacters)
+            {
+              <button type="submit" class="mat-item__main" name="Place" value="@WorkPlace.Reading"><partial name="_Reason" model="reason" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></button>
+            }
+            else
+            {
+              <div class="mat-item__main"><partial name="_Reason" model="reason" /></div>
+            }
+          </li>
+        }
+        @foreach (var finding in shown)
+        {
+          var field = finding.Field is { } id && fields.TryGetValue(id, out var one) ? one : default;
+          <li class="mat-item">
+            @if (Model.MayOpen)
+            {
+              <button type="submit" class="mat-item__main" name="Place" value="@(finding.By() is { } rule ? WorkPlace.Of(rule) : WorkPlace.Of(finding.Field))"><partial name="_Hint" model="(finding, field.Name, field.IsFilled, RowRuleLook.Reported(run.Input, finding))" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></button>
+            }
+            else
+            {
+              <div class="mat-item__main"><partial name="_Hint" model="(finding, field.Name, field.IsFilled, RowRuleLook.Reported(run.Input, finding))" /></div>
+            }
+          </li>
+        }
+      </ul>
+    </form>
+  }
+  @if (left.Count > 0)
+  {
+    <form class="tf-left" method="post" action="@Model.Here?handler=Open" asp-antiforgery="true" aria-labelledby="left-title">
+      <h3 id="left-title">@T["RowRules.LeftBy"]</h3>
+      <ul class="mat-itemlist tf-hints">
+        @foreach (var one in left)
+        {
+          <li class="mat-item">
+            @if (Model.MayOpen)
+            {
+              <button type="submit" class="mat-item__main" name="Place" value="@one.Place"><partial name="_LeftOut" model="one" /><span class="mat-item__end">@UiHtml.Icon("chevron-right", "mat-item__chevron")</span></button>
+            }
+            else
+            {
+              <div class="mat-item__main"><partial name="_LeftOut" model="one" /></div>
+            }
+          </li>
+        }
+      </ul>
+    </form>
+  }
+  @if (shown.Count < findings.Count || hasRows || known is not null)
+  {
+    <div class="mat-card__foot">
+      @if (known is not null)
+      {
+        <p class="mat-muted">@known.Text(PageTexts.Language)</p>
+      }
+      @if (hasRows)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--sm" id="rows" href="@Model.Here/rows">@T["Rows.Look"]</a>
+      }
+      @if (shown.Count < findings.Count)
+      {
+        <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@Model.Here?all=true">@T["Home.AllWaiting", UiHtml.Number(findings.Count)]</a>
+      }
+    </div>
+  }
+</section>

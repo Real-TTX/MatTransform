@@ -1,0 +1,46 @@
+@page "/targets/{id:long}"
+@using MatTransform.Core.Documents
+@model FieldsModel
+@{
+  Layout = "_LayoutTarget";
+  var target = Model.Target;
+  var groups = target.Parts.Fields.Rows.GroupBy(row => row.Group).ToList();
+}
+<div data-part="notes"><partial name="_Problem" model="ViewData.ModelState" /></div>
+<div class="tf-groups">
+  @foreach (var group in groups)
+  {
+    <form method="post" action="@Model.Here?handler=Order" asp-antiforgery="true" data-part="@group.Key">
+      <input type="hidden" name="Group" value="@group.Key" />
+      <input type="hidden" name="Seen" value="@target.Parts.SeenOrder(group.Key)" />
+      <h2 class="mat-itemlist__header" id="group-@group.Key">@EngineText.Of(PageTexts.Language, group.Key)</h2>
+      <ul class="mat-itemlist mat-itemlist--inset tf-list" aria-labelledby="group-@group.Key" data-itemlist data-reorder data-sort="@Model.Here?handler=Order">
+        @foreach (var row in group)
+        {
+          <li class="mat-item" data-item-key="@row.Field.Id">
+            @if (Model.MayEdit)
+            {
+              <a class="mat-item__main" href="@Model.Here/fields/@row.Field.Id"><partial name="_FieldLine" model="row.Field" /></a>
+              <div class="mat-item__aside">
+                <input type="hidden" name="Keys" value="@row.Field.Id" />
+                <button type="button" class="mat-item__handle" id="move-@row.Field.Id">@UiHtml.Icon("menu")</button>
+              </div>
+            }
+            else
+            {
+              <div class="mat-item__main"><partial name="_FieldLine" model="row.Field" /></div>
+            }
+          </li>
+        }
+      </ul>
+    </form>
+  }
+  @if (groups.Count == 0)
+  {
+    <div class="mat-list"><partial name="_MatEmpty" model="@(new EmptyStateModel("table", T["Fields.None"], T["Fields.None.Text"], First: true, Model.MayEdit ? Model.Here + "/fields/new" : null, T["Fields.New"]))" /></div>
+  }
+  else if (Model.MayEdit)
+  {
+    <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="@Model.Here/fields/new">@UiHtml.Icon("plus")<span>@T["Fields.New"]</span></a></div>
+  }
+</div>

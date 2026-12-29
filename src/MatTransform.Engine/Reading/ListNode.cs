@@ -16,6 +16,9 @@ internal sealed class ListNode(string name, ListNode? parent)
     private int _looks;
     private bool _hasWords;
 
+    /// <summary>Counted when the whole file is known.</summary>
+    private int? _inside;
+
     public string Name { get; } = name;
 
     public ListNode? Parent { get; } = parent;
@@ -31,6 +34,17 @@ internal sealed class ListNode(string name, ListNode? parent)
 
     /// <summary>A list in JSON, or an element that occurs at least twice inside of the same parent.</summary>
     public bool Repeats { get; set; }
+
+    /// <summary>The most entries a single list here has.</summary>
+    public int Longest { get; set; } = 1;
+
+    /// <summary>The values inside get columns of their own.</summary>
+    public bool Opens => ValuesInside.Fit(Longest, Inside);
+
+    /// <summary>How many columns come out of it.</summary>
+    private int Width => Opens ? Longest * Inside : 1;
+
+    private int Inside => _inside ??= Children.Count == 0 ? 1 : Children.Values.Sum(child => child.Width);
 
     /// <summary>The entries of the list are objects or lists and not just words.</summary>
     public bool HoldsRecords { get; set; }

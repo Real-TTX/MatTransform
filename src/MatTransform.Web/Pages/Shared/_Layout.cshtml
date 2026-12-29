@@ -1,0 +1,133 @@
+@inject Visitor Visitor
+@inject DeliveryService Deliveries
+@{
+  // A page with the menu. It sets Title and, if it helps, Heading (another h1 than the title), Pill (a DeliveryLook beside it) or Badge (a word), Sub (a sentence below), SubLink (what it ends with), Parents (the steps of the breadcrumb before it) Narrow (forms) and Bench (the workbench: the whole width, the menu as a rail, and what it needs to draw itself again).
+  Layout = "_Document";
+  var person = Visitor.Person ?? throw new InvalidOperationException("A page with the menu is only for somebody who is signed in.");
+  var path = Context.Request.Path.Value ?? "/";
+  var menu = Menu.For(person, person.Can(Right.Deliver) ? await Deliveries.CountOpenAsync(person, Context.RequestAborted) : 0); // for whoever may only look nothing waits
+  var active = menu.Active(path);
+  var title = ViewData["Title"] as string;
+  var bench = ViewData["Bench"] is true;
+  var parents = ViewData["Parents"] as IReadOnlyList<Crumb> ?? [];
+}
+<div class="mat-app">
+  <aside class="mat-nav" id="mat-nav">
+    <div class="mat-nav__brand">
+      <a href="/" aria-label="MatTransform">
+        <span class="mat-logo"><svg viewBox="0 0 256 256" aria-hidden="true"><use href="#tf-logo" /></svg></span>
+        <span class="mat-nav__name">MatTransform</span>
+      </a>
+      <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-nav__close" data-nav-close aria-label="@T["Shell.CloseMenu"]">@UiHtml.Icon("x")</button>
+    </div>
+
+    <nav class="mat-nav__scroll" aria-label="@T["Shell.Menu"]">
+      <ul class="mat-nav__list">
+        @foreach (var group in menu.Groups)
+        {
+          if (group.Title is not null)
+          {
+            <li class="mat-nav__group" role="presentation">@group.Title</li>
+          }
+          foreach (var item in group.Items)
+          {
+            <li>
+              <a class="mat-nav__item @(item.Primary ? "mat-nav__item--primary" : "") @(item == active ? "is-active" : "")" href="@item.Url" aria-current="@(item == active ? "page" : null)">
+                @UiHtml.Icon(item.Icon)<span>@item.Text</span>
+                @if (item.Waiting > 0)
+                {
+                  <span class="mat-nav__badge mat-nav__badge--warn">@UiHtml.Number(item.Waiting)<span class="mat-sr-only"> @T["Nav.Waiting"]</span></span>
+                }
+              </a>
+            </li>
+          }
+        }
+      </ul>
+    </nav>
+
+    <div class="mat-nav__foot">
+      <div class="mat-nav__account">
+        <button type="button" class="mat-user" title="@person.Name" data-menu-toggle="user-menu" data-menu-place="top" aria-haspopup="menu" aria-expanded="false">
+          <span class="mat-avatar" aria-hidden="true">@UiHtml.Initials(PersonName.Plain(person.Name))</span>
+          <span class="mat-user__text"><span class="mat-user__name">@person.Name</span><span class="mat-user__role">@T["Role." + person.Role]</span></span>
+          @UiHtml.Icon("chevron-up", "mat-user__chev")
+        </button>
+        <button type="button" class="mat-theme" data-theme-toggle data-theme-state="@(person.Theme ?? "system")" data-theme-save-url="/account/theme" aria-label="@T["Theme.Label"]">
+          <svg class="mat-icon" data-theme-icon="system" aria-hidden="true" focusable="false"><use href="#mat-i-monitor"></use></svg>
+          <svg class="mat-icon" data-theme-icon="light" aria-hidden="true" focusable="false"><use href="#mat-i-sun"></use></svg>
+          <svg class="mat-icon" data-theme-icon="dark" aria-hidden="true" focusable="false"><use href="#mat-i-moon"></use></svg>
+        </button>
+      </div>
+      <div class="mat-nav__version">@T["Shell.Version", AppVersion.Current]</div>
+    </div>
+  </aside>
+
+  <div class="mat-main">
+    <header class="mat-topbar">
+      <button type="button" class="mat-burger" data-nav-toggle aria-label="@T["Shell.OpenMenu"]" aria-controls="mat-nav" aria-expanded="false">@UiHtml.Icon("menu")</button>
+      <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-topbar__fold" data-nav-fold aria-label="@T["Shell.Menu"]" aria-controls="mat-nav" aria-expanded="true">@UiHtml.Icon("sidebar")</button>
+      <nav class="mat-crumbs" aria-label="@T["Shell.Crumbs"]">
+        <ol>
+          @if (path != "/")
+          {
+            <li><a href="/">@T["Nav.Home"]</a></li>
+          }
+          @foreach (var crumb in parents)
+          {
+            <li><a href="@crumb.Url">@crumb.Text</a></li>
+          }
+          <li aria-current="page">@title</li>
+        </ol>
+      </nav>
+    </header>
+
+    <main class="mat-page @(ViewData["Narrow"] is true ? "mat-page--narrow" : bench ? "mat-page--wide tf-bench" : "")" id="main" tabindex="-1">
+      <div class="mat-page__head @(bench ? "mat-sr-only" : "")">
+        <div class="mat-page__title">
+          @if (ViewData["Pill"] is DeliveryLook look)
+          {
+            <div class="tf-title"><h1>@(ViewData["Heading"] ?? title)</h1><partial name="_State" model="look" /></div>
+          }
+          else if (ViewData["Badge"] is string badge)
+          {
+            <div class="tf-title"><h1>@(ViewData["Heading"] ?? title)</h1><span class="mat-badge mat-badge--soft">@badge</span></div>
+          }
+          else
+          {
+            <h1>@(ViewData["Heading"] ?? title)</h1>
+          }
+          @if (ViewData["Sub"] is string sub)
+          {
+            <p class="mat-page__sub">@sub@if (ViewData["SubLink"] is Crumb about) { <text> · </text><a href="@about.Url">@about.Text</a> }</p>
+          }
+        </div>
+      </div>
+
+      <partial name="_Left" />
+      @RenderBody()
+    </main>
+  </div>
+</div>
+
+<div class="mat-menu" id="user-menu" role="menu" aria-label="@person.Name" hidden>
+  <div class="mat-menu__head">
+    <span class="mat-avatar" aria-hidden="true">@UiHtml.Initials(PersonName.Plain(person.Name))</span>
+    <div><strong>@person.Name</strong><small>@person.Email</small></div>
+  </div>
+  <a class="mat-menu__item" role="menuitem" href="/account">@UiHtml.Icon("user")<span>@T["Nav.Account"]</span></a>
+  <a class="mat-menu__item" role="menuitem" href="/about">@UiHtml.Icon("info")<span>@T["Nav.About"]</span></a>
+  <button type="button" class="mat-menu__item" role="menuitem" data-install hidden>@UiHtml.Icon("download")<span>@T["Shell.Install"]</span></button>
+  <div class="mat-menu__sep" role="separator"></div>
+  <form method="post" action="/logout" asp-antiforgery="true">
+    <button type="submit" class="mat-menu__item" role="menuitem">@UiHtml.Icon("logout")<span>@T["Shell.SignOut"]</span></button>
+  </form>
+</div>
+@section Scripts {
+  <script src="~/js/parts.js" asp-append-version="true"></script>
+  @if (bench)
+  {
+    <script src="~/js/bench.js" asp-append-version="true"></script>
+  }
+  <script src="~/js/leave.js" asp-append-version="true"></script>
+  <script src="~/js/drop.js" asp-append-version="true"></script>
+}

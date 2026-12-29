@@ -386,6 +386,14 @@ public sealed class RowRuleTests
         Assert.Equal(1, run.Check().HitsOf(Stage.Rows, 0));
     }
 
+    /// <summary>Some suppliers tell two articles apart by nothing but a capital letter. Two lines too many are seen, a lost article is not.</summary>
+    [Fact]
+    public void Capital_letters_make_another_number()
+    {
+        using var table = Make.Csv("Nr;Preis\nAB1;1\nab1;2\nAB1 ;3");
+        Assert.Equal(["ab1|2", "AB1 |3"], Make.Run(table, new Profile { RowRules = [new DropRepeated("Nr", Occurrence.Last)] }).Lines());
+    }
+
     [Fact]
     public void The_last_row_is_the_last_one_that_other_rules_have_left()
     {
